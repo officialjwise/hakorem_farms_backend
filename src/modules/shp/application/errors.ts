@@ -20,6 +20,9 @@ registerMessages({
   'shp.momo_instructions': 'Approve GHS {amount} to HaKorem Farms on your {network} phone when the prompt appears.',
   'shp.difference_refund': 'refund the difference',
   'shp.difference_store_credit': 'keep the difference as store credit for your next order',
+  'shp.card_page_unavailable': 'Your order is placed, but the card payment page cannot open right now. Try again in a moment: your order is kept while it waits for payment.',
+  'shp.card_page_order_no': 'The order you placed.',
+  'shp.card_page_tracking_token': 'Track the order you placed with this.',
   'shp.product_charge_rule': 'Priced at GHS {price} per kg. Each pack is weighed before dispatch and you pay for the weighed amount, at most {tolerance}% above the estimate. If it weighs less we refund the difference.',
 });
 
@@ -114,6 +117,28 @@ export class CheckoutNotOpenError extends ApiError {
   readonly status = 409;
   readonly code = 'CHECKOUT_NOT_OPEN';
   readonly messageKey = 'shp.checkout_not_open';
+}
+
+/**
+ * 503 PAYMENT_PROVIDER_UNAVAILABLE after the order was placed (CR-065, A-403, ADR-0105): Paystack's card page could not
+ * be opened, so `details` names the order the customer placed, its number (`ORDER_NO`) and its tracking token
+ * (`TRACKING_TOKEN`), the same token `placeOrder` would have answered. A 503 where nothing was placed is PAY's own,
+ * with no details. The values live only in the answer: the error is logged by its type and message alone.
+ */
+export class CardPageUnavailableError extends ApiError {
+  readonly status = 503;
+  readonly code = 'PAYMENT_PROVIDER_UNAVAILABLE';
+  readonly messageKey = 'shp.card_page_unavailable';
+  constructor(placed: { readonly orderNo: string; readonly trackingToken: string }, cause: unknown) {
+    super(
+      'the card page could not be opened; the order is placed',
+      [
+        { ...detail(null, 'ORDER_NO', 'shp.card_page_order_no'), value: placed.orderNo },
+        { ...detail(null, 'TRACKING_TOKEN', 'shp.card_page_tracking_token'), value: placed.trackingToken },
+      ],
+      { cause },
+    );
+  }
 }
 
 /** Fills a registered message's `{placeholders}`. */

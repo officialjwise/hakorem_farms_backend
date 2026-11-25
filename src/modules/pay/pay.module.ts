@@ -2,7 +2,7 @@ import { Inject, Module, type OnModuleInit } from '@nestjs/common';
 import { createUuidV7Generator, type Clock } from '@hakorem/kernel';
 import type { Logger } from 'pino';
 import { AuditTrail } from '../../platform/audit/audit-trail';
-import { APP_CONFIG, type AppConfig } from '../../platform/config/app-config';
+import { APP_CONFIG, cardReturnUrl, type AppConfig } from '../../platform/config/app-config';
 import { UnitOfWork } from '../../platform/database/unit-of-work';
 import { DocumentRegistry } from '../../platform/documents/document-registry';
 import { DomainEvents } from '../../platform/events/domain-events';
@@ -166,7 +166,7 @@ import { MyStoreCreditController, PaymentsController, ReceivablesController, Ref
         config: AppConfig,
         clock: Clock,
         logger: Logger,
-      ) => new ProviderPayments(store, payments, refs, documents, events, audit, breaks, uow, authoriser, idempotency, provider, config.PAYSTACK_PAYER_EMAIL ?? null, clock, logger, config.PAYSTACK_CARD_CALLBACK_URL ?? null),
+      ) => new ProviderPayments(store, payments, refs, documents, events, audit, breaks, uow, authoriser, idempotency, provider, config.PAYSTACK_PAYER_EMAIL ?? null, clock, logger, cardReturnUrl(config)),
       inject: [PAYMENT_STORE, Payments, MasterDataRefs, DocumentRegistry, DomainEvents, AuditTrail, Breaks, UnitOfWork, Authoriser, Idempotency, PAYMENT_PROVIDER, APP_CONFIG, CLOCK, LOGGER],
     },
     {

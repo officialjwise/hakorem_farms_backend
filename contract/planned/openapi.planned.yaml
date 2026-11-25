@@ -6893,6 +6893,56 @@ components:
         - message
         - correlationId
         - details
+    ErrorWithValues:
+      type: object
+      description: "The single error envelope, as an operation whose error may name a value sends it (2.53.0, ADR-0105): the same `code`, `message`, `correlationId` and `details` as `Error`, each detail with an optional `value`. Today only `placeOrder`'s 503."
+      properties:
+        error:
+          $ref: "#/components/schemas/ErrorBodyWithValues"
+      required:
+        - error
+    ErrorBodyWithValues:
+      type: object
+      properties:
+        code:
+          type: string
+          description: "Stable machine code, as in `ErrorBody`."
+        message:
+          type: string
+          description: "A sentence safe to show to a user. Never contains internal detail."
+        correlationId:
+          type: string
+          format: uuid
+          description: "Quote this to support. It appears in every log line and trace of the request."
+        details:
+          type: array
+          items:
+            $ref: "#/components/schemas/ErrorDetailWithValue"
+      required:
+        - code
+        - message
+        - correlationId
+        - details
+    ErrorDetailWithValue:
+      type: object
+      description: "An `ErrorDetail` that may carry a value the caller needs to act on (2.53.0, ADR-0105). On `placeOrder`'s 503 `PAYMENT_PROVIDER_UNAVAILABLE` with the order placed: `ORDER_NO` with the order's number and `TRACKING_TOKEN` with its tracking token (CR-065). Never a secret of the farm."
+      properties:
+        field:
+          type:
+            - string
+            - "null"
+          description: "JSON pointer to the offending input, when the error is about one field."
+        code:
+          type: string
+        message:
+          type: string
+        value:
+          type: string
+          description: "The value this detail names, sent only where the error names one."
+      required:
+        - field
+        - code
+        - message
     BranchRef:
       type: object
       properties:
