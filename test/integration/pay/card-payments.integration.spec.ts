@@ -295,10 +295,9 @@ describe('CR-065: where the card page returns the customer, and which order a 50
     const token = failed.body.error.details[1].value as string;
     const stored = await admin().query(`SELECT 1 FROM platform.idempotency_key WHERE response_body::text LIKE '%' || $1 || '%'`, [token]);
     expect(stored.rowCount).toBe(0);
-    // Neither 503 logged it (the error is logged by its type and message only). The access line of this test's own
-    // trackOrder call is the request log's, made safe on its own (abuse case 75).
-    const logged = api.logLines().filter((line) => !String((line as { path?: unknown }).path ?? '').startsWith('/v1/shop/orders/track/'));
-    expect(JSON.stringify(logged).includes(token), 'a log line holds the tracking token').toBe(false);
+    // Neither 503 logged it (the error is logged by its type and message only), nor the access lines of this test's own
+    // trackOrder calls with it (abuse case 75: the request log names the route's template).
+    expect(JSON.stringify(api.logLines()).includes(token), 'a log line holds the tracking token').toBe(false);
   });
 
   it('names nothing in a 503 where no order was placed: the provider unavailable before placement', async () => {

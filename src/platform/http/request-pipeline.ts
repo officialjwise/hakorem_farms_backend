@@ -5,6 +5,7 @@ import type { Logger } from 'pino';
 import { runWithRequestContext, currentRequestContext } from '../context/request-context';
 import { MalformedJsonError, PayloadTooLargeError, UnsupportedMediaTypeError, type ApiError } from '../errors/api-error';
 import { toErrorEnvelope } from '../errors/error-envelope';
+import { loggedPath } from '../logging/safe-path';
 
 export const CORRELATION_ID_HEADER = 'X-Correlation-Id';
 /** Largest JSON body the API reads; endpoints that need more (sync batches, imports) raise it per route. */
@@ -38,14 +39,18 @@ export function correlationId(): RequestHandler {
   };
 }
 
-/** One line per request when the response is sent: method, path without the query string, status, duration. */
+/**
+ * One line per request when the response is sent: method, path without the query string, status, duration. The path is
+ * the matched route's template, or the path with every segment that could be a token redacted (abuse case 75, A-404):
+ * a customer link's token in the path never reaches a log line.
+ */
 export function requestLog(logger: Logger): RequestHandler {
   return (req: Request, res: Response, next: NextFunction) => {
     const started = process.hrtime.bigint();
     const context = currentRequestContext();
     res.on('finish', () => {
       const durationMs = Number((process.hrtime.bigint() - started) / NANOSECONDS_PER_MILLISECOND);
-      const fields = { method: req.method, path: req.path, status: res.statusCode, durationMs };
+      const fields = { method: req.method, path: loggedPath(req), status: res.statusCode, durationMs };
       const write = () => logger.info(fields, 'request completed');
       if (context === undefined) {
         write();
