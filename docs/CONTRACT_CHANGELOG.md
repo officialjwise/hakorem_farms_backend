@@ -5,6 +5,7 @@ Every change to `contract/openapi.yaml`, newest first. A breaking change needs a
 Version numbers follow semantic versioning: a major bump breaks an existing client, a minor bump adds operations or optional fields, a patch fixes descriptions or examples.
 
 **Read first (cold-read summary), rewritten for 2.0.0:** changes that alter an answer or a request a client already handles.
+- **2.53.0, minor, LOUD for `writeOffBadDebt`'s approver (behaviour):** no field, parameter or status removed or retyped; no operation added. A bad-debt write-off may now be approved by a Manager as well as an Owner, never by the person who asked (the owner, 2026-11-25, A-402).
 - **2.52.0, minor, LOUD for the daily exception report's items (behaviour) and `DailyExceptionReport.countLines` (a new field on an existing answer, always sent):** no field, parameter, status or kind removed, renamed or retyped. A till sale whose till sent no receipt token is no longer a `MESSAGE_SUPPRESSED` item: it is counted in `countLines` (`TILL_SALES_WITHOUT_RECEIPT_TOKEN`, one line per branch and day). A refused token stays its own `RECEIPT_TOKEN_REFUSED` item. `OrderFulfilmentView.pendingConsent` is new and always sent (CR-064). See its entry.
 - **2.51.0, minor, no existing shape changed:** `CounterSale.receiptToken` is new and optional (BL-133): a live counter sale's till sends its receipt link's token as an offline one does, and the sale's receipt text then goes as the owner chose (every till sale where the buyer gave a phone number). Without it nothing changes; a refused token never refuses the sale.
 - **2.50.0, minor, LOUD for `QuoteVersion.approvedBy` (a new field on an existing answer, always sent, null unless the version was approved below the margin floor):** no field, parameter or status removed or retyped; no operation added. Issuing an approved version whose line is held by one reservation no longer answers 500 (migration 0376). The receipt SMS is still sent only for a synced till sale: a live counter sale's till makes no receipt link (ADR-0083), so it sends none (A-397, BL-133).
@@ -64,6 +65,12 @@ Version numbers follow semantic versioning: a major bump breaks an existing clie
 - **1.53.0, LOUD for the Farm hand:** `reportCareMortality` and `submitCareMortalityRecord` refuse a report without its `EVIDENCE` photograph from a reporter who cannot see its value (the Farm hand), whatever the value, with 422 `MORTALITY_PHOTO_REQUIRED`. `markSupplierPaymentPaid` and the payment reads answer `paymentNo` (`SPY-…`) where it was null. Every list's single `example` is now an `examples` map (`default` and `empty`).
 - **1.50.0, LOUD:** `createOrder` answers **202 `ApprovalPending`** (kind `PRICE_OVERRIDE`) where it answered 422 `PRICE_OVERRIDE_NEEDS_APPROVAL` for a price outside the band or below list beyond the seller's limit.
 - Earlier LOUD changes, each on an operation that was still planned when it changed, are in their entries below and in "Reading 1.5.0 to 1.37.0 cold".
+
+## 2.53.0 (2026-11-25, B12g, the frontend's F10p follow-ups)
+
+Minor (the owner, 2026-11-25, A-402; migration 0379). No field, parameter, status or kind removed, renamed or retyped; no operation added.
+
+- **LOUD, `writeOffBadDebt`'s approver (behaviour):** a `BAD_DEBT_WRITE_OFF` approval is decided by an Owner or, new, a Manager who did not ask (`whl.bad_debt.approve`); until 2.52.0 the Owner only. The person who asked is still refused (`MAKER_CANNOT_CHECK`) whatever their role; the askers are unchanged (the Accountant and the Owner). The description also says a part written off leaves the rest owed and ageing by the document's original due date, payable exactly or written off again. The seeded role matrix (`x-seeded-roles`) shows the Manager's new grant.
 
 ## 2.52.0 (2026-11-25, B12 continued 6, the till sales without a receipt token counted, and CR-064)
 

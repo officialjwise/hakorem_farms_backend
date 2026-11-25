@@ -66,3 +66,13 @@ with nothing written off, the database enforcing it, a rollback restoring the ol
 - BIL's credit note approval handler does not translate a database refusal into 422 (true already for the credit cap
   race); a credit note reaching a written-off amount is refused with 500 until BL-093.
 - Lane A's till paths that call `apply_settlement` are unchanged in behaviour; the rebase keeps their changes.
+
+## Amendments
+
+- **2026-11-25, B12g (the owner's decision, A-402, from the frontend's F10p): "approval by an Owner or Manager who did
+  not raise it".** The approver's `whl.bad_debt.approve` is granted to the Manager as well as the Owner (migration
+  0379, contract 2.53.0, LOUD in `writeOffBadDebt`'s description). The askers are unchanged (the Accountant and the
+  Owner; the Manager never asks), and the maker never checks whatever the role: IAM (`MAKER_CANNOT_CHECK`), WHL's
+  handler and the database's checks stand unchanged. A partial write-off leaves the rest owed and ageing by the
+  document's original due date, tying to 1200, payable exactly or written off again; every other rule here stands.
+  Tested in `test/integration/whl/bad-debt.integration.spec.ts`.

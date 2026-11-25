@@ -46,6 +46,11 @@ describe('the seeded role matrix in the contract (CR-023, ADR-0071)', () => {
     expect(holders('bil.credit_note.create')).not.toContain('CASHIER');
   });
 
+  it('shows the bad-debt grants the owner set on 2026-11-25 (0379, A-402): asked by the Accountant and the Owner, approved by the Owner and the Manager', () => {
+    expect(holders('whl.bad_debt.write_off')).toEqual(['OWNER', 'ACCOUNTANT']);
+    expect(holders('whl.bad_debt.approve')).toEqual(['OWNER', 'MANAGER']);
+  });
+
   it("confirms the Farm hand's death report reads: the report, its reasons, locations, products and the evidence upload", () => {
     const farmHand = published.find((role) => role.code === 'FARM_HAND')!;
     expect(farmHand.permissions).toEqual(

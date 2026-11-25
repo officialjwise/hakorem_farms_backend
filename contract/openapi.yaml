@@ -1,7 +1,7 @@
 openapi: "3.1.0"
 info:
   title: "HaKorem Farms Platform API"
-  version: "2.52.0"
+  version: "2.53.0"
   summary: "The only interface between the HaKorem Farms backend and its frontends."
   description: "Trading, stock, money and investor reporting for a livestock, meat and produce business in Ghana.\n\nThis contract was written by hand in backend session B1, before any endpoint exists, so the frontend can build against a mock server. From B2 the backend generates it from code and CI fails if the generated file differs from this one.\n\nConventions, which apply to every operation, are in `docs/API.md`. In brief:\n\n- Money is integer pesewas in fields named `...Pesewas`, never a float and never negative; each object that carries money also carries `currency`.\n\n- Weights are decimal strings in kilograms with three places (`...Kg`), quantities are decimal strings with three places, and every captured weight carries its `weightSource`.\n\n- Every state-changing request sends `Idempotency-Key`; cookie-authenticated ones also send `X-CSRF-Token`.\n\n- Lists use cursor pagination. Errors use one envelope that carries a `correlationId`.\n\n- Times are UTC in RFC 3339; business dates are calendar dates in Africa/Accra.\n\n- A business refusal is 422 with a stable code; an action that needs a second person returns 202 with `ApprovalPending`.\n\nChanges are versioned and recorded in `docs/CONTRACT_CHANGELOG.md`."
   contact:
@@ -66076,7 +66076,7 @@ paths:
       tags:
         - whl
       summary: "Write off an uncollectable invoice"
-      description: "Asks for an unrecoverable open item (an issued invoice, receipt or debit note of a named customer), all of it or part, to be written off as bad debt with a reason (FR-WHL-012): always 202 with an approval of kind `BAD_DEBT_WRITE_OFF`, decided with step-up by a holder of `whl.bad_debt.approve` (the Owner) who did not ask (`MAKER_CANNOT_CHECK`); the database refuses it otherwise. On approval, in one transaction: the document's outstanding amount drops by the amount (the invoice itself is never edited), Dr 6940 Bad debts Cr 1200 against the customer is posted, and the write-off records that journal. No payment or credit note can then be put onto the amount written off. A document the caller cannot write off at its branch, real or not, is 404. Refusals: 422 `BAD_DEBT_WRITE_OFF_INVALID` (`NOT_AN_OPEN_ITEM`, `NO_CUSTOMER`, `NOTHING_OUTSTANDING`, `NOT_POSITIVE`, `MORE_THAN_OUTSTANDING`, `APPROVAL_PENDING`).\n\nPermission: `whl.bad_debt.write_off`."
+      description: "Asks for an unrecoverable open item (an issued invoice, receipt or debit note of a named customer), all of it or part, to be written off as bad debt with a reason (FR-WHL-012): always 202 with an approval of kind `BAD_DEBT_WRITE_OFF`, decided with step-up by a holder of `whl.bad_debt.approve` who did not ask: an Owner or, since 2.53.0, a Manager (the owner, 2026-11-25, A-402; LOUD: until 2.52.0 the Owner only). The person who asked never approves it, whatever their role (`MAKER_CANNOT_CHECK`), and the database refuses it otherwise. The askers are the Accountant and the Owner. A reason is always required (400 `VALIDATION_FAILED` without one or with a blank one). On approval, in one transaction: the document's outstanding amount drops by the amount (the invoice itself is never edited), Dr 6940 Bad debts Cr 1200 against the customer is posted, and the write-off records that journal. No payment or credit note can then be put onto the amount written off. A part written off leaves the rest still owed: it stays outstanding on the document, keeps ageing by the document's original due date (`getAgeingReport`, tied to 1200), and can be paid exactly or written off again by another ask. A document the caller cannot write off at its branch, real or not, is 404. Refusals: 422 `BAD_DEBT_WRITE_OFF_INVALID` (`NOT_AN_OPEN_ITEM`, `NO_CUSTOMER`, `NOTHING_OUTSTANDING`, `NOT_POSITIVE`, `MORE_THAN_OUTSTANDING`, `APPROVAL_PENDING`).\n\nPermission: `whl.bad_debt.write_off`."
       x-permission: whl.bad_debt.write_off
       parameters:
         - $ref: "#/components/parameters/IdempotencyKey"
@@ -110558,6 +110558,7 @@ components:
         - whl.account.read
         - whl.account.release
         - whl.ageing.read
+        - whl.bad_debt.approve
         - whl.credit.override
         - whl.dunning.manage
         - whl.dunning.read

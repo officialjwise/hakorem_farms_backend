@@ -1337,9 +1337,9 @@ Default session: B10. Brief bullets: business accounts (001, 002); bulk, standin
 - Test: `test/int/whl/dunning.int.spec.ts › sends each level once per invoice`
 
 **FR-WHL-012** Bad-debt write-off
-- Actor: Accountant (maker), Owner (checker)
+- Actor: Accountant or Owner (maker), Owner or Manager who did not ask (checker; the Manager since the owner's decision of 2026-11-25, A-402)
 - Trigger: `writeOffBadDebt`
-- Rule: An unrecoverable open item is written off with a reason after approval by a different user: debit 6940 bad debts, credit 1200 receivables. The customer record keeps the history; the invoice is not edited.
+- Rule: An unrecoverable open item, all of it or part of it up to what is owed, is written off with a reason after approval by a different user: debit 6940 bad debts, credit 1200 receivables. A part written off leaves the rest owed and ageing by the original due date (A-402). The customer record keeps the history; the invoice is not edited.
 - Outcome: The open item closes with a link to the write-off journal.
 - Acceptance: Writing off 50,000 returns 202; on approval 6940 is debited 50,000 and 1200 credited 50,000 with the customer as subledger; the original invoice is unchanged.
 - Test: `test/int/whl/bad-debt.int.spec.ts › writes off with approval and a journal`
