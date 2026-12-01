@@ -2,7 +2,7 @@ operationId: listReportDefinitions
 tags:
   - rpt
 summary: "List the reports available to me"
-description: "The reports the caller may run, in this order, each with the parameters it takes as a JSON schema and whether the caller may export it. `from` and `to` are business dates in Africa/Accra, both included, at most 92 days apart and not after today; `branchId` narrows to one branch, and without it a report covers every branch where the caller holds the report's permissions for the whole branch. From 2.54.0 (B12 continued 7): `SALES_SUMMARY` (sales by day, channel and payment method: each completed order's total split over the methods that paid it, the rest on account), `SALES_BY_CASHIER` (counter sales and voids by cashier) and `PURCHASES` (posted purchase receipts at cost, approved supplier invoices and credit notes at their net), which are `FINANCIAL`, take `from` and `to` and an optional `branchId`; `CUSTOMER_LIST`, `OPERATIONAL`, takes none and every export of it is a bulk export (`isBulk`: step-up). The Accountant is listed the financial reports only. `STOCK_ON_HAND`, `AGEING_STOCK`, `EXPIRING_LOTS`, `MORTALITY_RATE`, `FEED_CONVERSION` and `DELIVERY_PERFORMANCE` are listed from B12 continued 8, when `runReport` answers them.\n\nPermission: `rpt.report.read`."
+description: "The reports the caller may run, in this order, each with the parameters it takes as a JSON schema and whether the caller may export it. `from` and `to` are business dates in Africa/Accra, both included, at most 92 days apart and not after today; `branchId` narrows to one branch, and without it a report covers every branch where the caller holds the report's permissions for the whole branch. From 2.54.0 (B12 continued 7): `SALES_SUMMARY` (sales by day, channel and payment method: each completed order's total split over the methods that paid it, the rest on account), `SALES_BY_CASHIER` (counter sales and voids by cashier) and `PURCHASES` (posted purchase receipts at cost, approved supplier invoices and credit notes at their net), which are `FINANCIAL`, take `from` and `to` and an optional `branchId`; `CUSTOMER_LIST`, `OPERATIONAL`, takes none and every export of it is a bulk export (`isBulk`: step-up). The Accountant is listed the financial reports only. From 2.55.0 (B12 continued 8): `STOCK_ON_HAND` and `AGEING_STOCK` (an optional `to`, today only, and an optional `branchId`), `EXPIRING_LOTS` (`from` and `to`, a window of expiry dates that may run into the future) and `MORTALITY_RATE`, `FEED_CONVERSION` and `DELIVERY_PERFORMANCE` (`from` and `to`), all `OPERATIONAL`: the Owner and the Manager.\n\nPermission: `rpt.report.read`."
 x-permission: rpt.report.read
 parameters:
   - name: cursor
@@ -116,6 +116,138 @@ responses:
                   - XLSX
                 canExport: true
                 isBulk: true
+              - code: STOCK_ON_HAND
+                name: "Stock on hand at cost"
+                category: OPERATIONAL
+                parameters:
+                  type: object
+                  properties:
+                    to:
+                      type: string
+                      format: date
+                    branchId:
+                      type: string
+                      format: uuid
+                formats:
+                  - SCREEN
+                  - PDF
+                  - XLSX
+                canExport: true
+                isBulk: false
+              - code: AGEING_STOCK
+                name: "Ageing stock"
+                category: OPERATIONAL
+                parameters:
+                  type: object
+                  properties:
+                    to:
+                      type: string
+                      format: date
+                    branchId:
+                      type: string
+                      format: uuid
+                formats:
+                  - SCREEN
+                  - PDF
+                  - XLSX
+                canExport: true
+                isBulk: false
+              - code: EXPIRING_LOTS
+                name: "Expiring lots"
+                category: OPERATIONAL
+                parameters:
+                  type: object
+                  properties:
+                    from:
+                      type: string
+                      format: date
+                    to:
+                      type: string
+                      format: date
+                    branchId:
+                      type: string
+                      format: uuid
+                  required:
+                    - from
+                    - to
+                formats:
+                  - SCREEN
+                  - PDF
+                  - XLSX
+                canExport: true
+                isBulk: false
+              - code: MORTALITY_RATE
+                name: "Mortality per 1,000 head-days"
+                category: OPERATIONAL
+                parameters:
+                  type: object
+                  properties:
+                    from:
+                      type: string
+                      format: date
+                    to:
+                      type: string
+                      format: date
+                    branchId:
+                      type: string
+                      format: uuid
+                  required:
+                    - from
+                    - to
+                formats:
+                  - SCREEN
+                  - PDF
+                  - XLSX
+                canExport: true
+                isBulk: false
+              - code: FEED_CONVERSION
+                name: "Feed conversion by pen and batch"
+                category: OPERATIONAL
+                parameters:
+                  type: object
+                  properties:
+                    from:
+                      type: string
+                      format: date
+                    to:
+                      type: string
+                      format: date
+                    branchId:
+                      type: string
+                      format: uuid
+                  required:
+                    - from
+                    - to
+                formats:
+                  - SCREEN
+                  - PDF
+                  - XLSX
+                canExport: true
+                isBulk: false
+              - code: DELIVERY_PERFORMANCE
+                name: "Deliveries on time by driver"
+                category: OPERATIONAL
+                parameters:
+                  type: object
+                  properties:
+                    from:
+                      type: string
+                      format: date
+                    to:
+                      type: string
+                      format: date
+                    branchId:
+                      type: string
+                      format: uuid
+                  required:
+                    - from
+                    - to
+                formats:
+                  - SCREEN
+                  - PDF
+                  - XLSX
+                canExport: true
+                isBulk: false
               page:
                 nextCursor: null
                 limit: 25

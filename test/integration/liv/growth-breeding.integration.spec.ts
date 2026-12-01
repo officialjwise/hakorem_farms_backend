@@ -254,6 +254,20 @@ describe('growth and feed conversion against a hand calculation (FR-LIV-005, FR-
   });
 });
 
+describe('the feed conversion report states LIV’s own growth figures (FR-RPT-002, FR-LIV-016, A-414)', () => {
+  it('states the flock and the pen’s goats over the window as the growth read does', async () => {
+    const response = await post(manager, '/reports/FEED_CONVERSION/run', { parameters: { from: FROM, to: TO, branchId: id('branch:DDW') }, format: 'SCREEN' });
+    expect(response.status, JSON.stringify(response.body)).toBe(201);
+    const rows = response.body.result.rows as Array<Record<string, string | null>>;
+    const flock = (await get(manager, `/livestock/growth?groupBy=BATCH&from=${FROM}&to=${TO}`)).body.data.find((r: { group: { code: string } }) => r.group.code === 'BRG-01');
+    expect(rows.find((r) => r['batch'] === 'BRG-01')).toEqual({ pen: 'Broiler house 3', batch: 'BRG-01', feedKg: flock.feedQty, gainKg: '40.000', conversion: flock.feedConversionRatio });
+    expect(flock.feedConversionRatio).toBe('2.500');
+    const goats = (await get(manager, `/livestock/growth?groupBy=PEN&from=${FROM}&to=${TO}&speciesId=${id('species:GOAT')}`)).body.data.find((r: { group: { code: string } }) => r.group.code === 'PEN-GR');
+    expect(rows.find((r) => r['pen'] === 'Goat growing pen')).toEqual({ pen: 'Goat growing pen', batch: expect.stringMatching(/ GR-A, GR-B$/), feedKg: goats.feedQty, gainKg: '13.200', conversion: goats.feedConversionRatio });
+    expect(response.body.result.totals).toMatchObject({ feedKg: expect.any(String), gainKg: expect.any(String) });
+  });
+});
+
 describe('editing an animal (FR-LIV-002)', () => {
   it('changes purpose from GROWING to BREEDING, audited, so the next feed is expensed instead of capitalised', async () => {
     const before = await animal('GR-A');
@@ -389,6 +403,22 @@ describe('batches (FR-LIV-006)', () => {
     const listed = await get(accountant, '/batches?status=ACTIVE');
     expect(listed.body.data.map((b: { batchNo: string }) => b.batchNo)).toEqual(expect.arrayContaining(['BRL-HATCH-01', 'BR-2026-1110']));
     expect(listed.body.data.map((b: { batchNo: string }) => b.batchNo)).not.toContain('BRG-01');
+  });
+});
+
+describe('the mortality report, per 1,000 head-days (FR-RPT-002, A-413)', () => {
+  it('states the broiler house’s two deaths over its head-days by hand: 20 head at the start of each of three days, 2 deaths, 33.333', async () => {
+    const response = await post(manager, '/reports/MORTALITY_RATE/run', { parameters: { from: dayOf(2), to: dayOf(0), branchId: id('branch:DDW') }, format: 'SCREEN' });
+    expect(response.status, JSON.stringify(response.body)).toBe(201);
+    const result = response.body.result as { rows: Array<Record<string, string | number>>; totals: Record<string, string | number> };
+    // Written off today at 2 of 20 head of a pool of 95,000: 9,500 (the batches test above).
+    expect(result.rows.find((r) => r['pen'] === 'Broiler house 3')).toEqual({ pen: 'Broiler house 3', headKept: 60, deaths: 2, ratePerThousandHeadDays: '33.333', lossPesewas: 9_500 });
+    const posted = await admin().query<{ n: number }>(
+      `SELECT COALESCE(sum(head), 0)::int AS n FROM liv.mortality_record
+        WHERE status = 'POSTED' AND kind = 'DEATH' AND branch_id = $1 AND (posted_at AT TIME ZONE 'Africa/Accra')::date BETWEEN $2::date AND $3::date`,
+      [id('branch:DDW'), dayOf(2), dayOf(0)],
+    );
+    expect(result.totals['deaths']).toBe(posted.rows[0]!.n);
   });
 });
 

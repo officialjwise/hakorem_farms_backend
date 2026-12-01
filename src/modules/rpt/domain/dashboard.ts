@@ -73,7 +73,7 @@ export function isPending(figure: string): boolean {
 /** A rule a requested period breaks. */
 export interface PeriodRule {
   readonly field: string;
-  readonly rule: 'FROM_AFTER_TO' | 'PERIOD_TOO_LONG' | 'IN_THE_FUTURE';
+  readonly rule: 'FROM_AFTER_TO' | 'PERIOD_TOO_LONG' | 'IN_THE_FUTURE' | 'BEFORE_TODAY';
 }
 
 export interface Period {

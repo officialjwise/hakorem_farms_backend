@@ -68,3 +68,4 @@ export {
   StockUnitExpiredError,
 } from './application/errors';
 export { capitalise, emptyPool, issue, receive, valueAtAverage, type CostPool, type IssueResult } from './domain/valuation/cost-pool';
+export { balanceLineKey, valueBalanceLines, type PublishedBalance, type PublishedPool } from './domain/valuation/pool-lines';

@@ -1,6 +1,6 @@
 import { Money, Quantity } from '@hakorem/kernel';
 import { describe, expect, it } from 'vitest';
-import { splitEvenly, unitCost, valueLines } from './pool-lines';
+import { balanceLineKey, splitEvenly, unitCost, valueBalanceLines, valueLines } from './pool-lines';
 
 const q = (text: string) => Quantity.parse(text);
 const pesewas = (n: bigint) => Money.ofPesewas(n);
@@ -78,5 +78,44 @@ describe('a receipt value spread over the animals of one line (FR-INV-009, FR-IN
   it('gives nothing to anyone from a zero value, and refuses no animals', () => {
     expect(splitEvenly(pesewas(0n), 2).map((p) => p.pesewas)).toEqual([0n, 0n]);
     expect(() => splitEvenly(pesewas(10n), 0)).toThrow('at least one part');
+  });
+});
+
+describe('the value at cost of every published balance line (CR-001, B12 continued 8)', () => {
+  const P = 'prod-a';
+  it("shares a product's pool over its lines at its branch, and a unit's pool over its lines wherever they stand, in location order", () => {
+    const values = valueBalanceLines(
+      [
+        { productId: P, stockUnitId: null, branchId: 'b1', qty: '3.000', valuePesewas: 100_001n },
+        { productId: P, stockUnitId: 'u1', branchId: 'b1', qty: '2.000', valuePesewas: 50_001n },
+      ],
+      [
+        { productId: P, stockUnitId: null, locationId: 'l2', branchId: 'b1', onHandQty: '1.000', unitBranchId: null },
+        { productId: P, stockUnitId: null, locationId: 'l1', branchId: 'b1', onHandQty: '2.000', unitBranchId: null },
+        { productId: P, stockUnitId: 'u1', locationId: 'l9', branchId: 'b2', onHandQty: '1.000', unitBranchId: 'b1' },
+        { productId: P, stockUnitId: 'u1', locationId: 'l3', branchId: 'b1', onHandQty: '1.000', unitBranchId: 'b1' },
+      ],
+    );
+    const at = (locationId: string, stockUnitId: string | null) => values.get(balanceLineKey({ locationId, productId: P, stockUnitId }))!;
+    expect([at('l1', null).value.pesewas, at('l2', null).value.pesewas]).toEqual([66_667n, 33_334n]);
+    expect([at('l3', 'u1').value.pesewas, at('l9', 'u1').value.pesewas]).toEqual([25_001n, 25_000n]);
+    expect(at('l1', null).unitCost.pesewas).toBe(33_334n);
+  });
+
+  it('holds nothing on a line whose pool is missing, or whose stock unit names no branch', () => {
+    const values = valueBalanceLines([], [
+      { productId: P, stockUnitId: null, locationId: 'l1', branchId: 'b1', onHandQty: '2.000', unitBranchId: null },
+      { productId: P, stockUnitId: 'u2', locationId: 'l1', branchId: 'b1', onHandQty: '1.000', unitBranchId: null },
+      { productId: 'prod-0', stockUnitId: null, locationId: 'l1', branchId: 'b1', onHandQty: '1.000', unitBranchId: null },
+      { productId: P, stockUnitId: 'u0', locationId: 'l1', branchId: 'b1', onHandQty: '1.000', unitBranchId: null },
+      { productId: P, stockUnitId: 'u9', locationId: 'l1', branchId: 'b1', onHandQty: '1.000', unitBranchId: null },
+    ]);
+    expect([...values.values()].map((v) => [v.value.pesewas, v.unitCost.pesewas])).toEqual([
+      [0n, 0n],
+      [0n, 0n],
+      [0n, 0n],
+      [0n, 0n],
+      [0n, 0n],
+    ]);
   });
 });

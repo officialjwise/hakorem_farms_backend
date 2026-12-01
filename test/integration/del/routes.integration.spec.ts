@@ -360,3 +360,26 @@ describe("a driver's run: planned, ordered, started, and closed only with nothin
     expect(await sqlStateOf(app.query('UPDATE del.delivery SET driver_id = $2, version = version + 1 WHERE id = $1', [fresh.deliveryId, id('otherDriver')]))).toBe(SQLSTATE.documentFrozen);
   });
 });
+
+describe('the delivery performance report (FR-RPT-002, A-415)', () => {
+  it("states the day's deliveries on time by driver as DEL holds them: each ended one counted, delivered by the end of its slot or day on time", async () => {
+    const response = await post('manager', '/reports/DELIVERY_PERFORMANCE/run', { parameters: { from: today, to: today, branchId }, format: 'SCREEN' });
+    expect(response.status, JSON.stringify(response.body)).toBe(201);
+    const result = response.body.result as { rows: Array<{ driver: string; deliveries: number; onTime: number; onTimePercent: string }>; totals: Record<string, number | string> };
+    const held = (
+      await admin().query<{ driver: string; n: number; on_time: number }>(
+        `SELECT p.display_name AS driver, count(*)::int AS n,
+                (count(*) FILTER (WHERE d.status = 'DELIVERED' AND d.delivered_at <= COALESCE((s.slot_date + s.ends_at) AT TIME ZONE 'Africa/Accra',
+                   ((d.dispatched_at AT TIME ZONE 'Africa/Accra')::date + 1)::timestamp AT TIME ZONE 'Africa/Accra')))::int AS on_time
+           FROM del.delivery d JOIN iam.principal p ON p.id = d.driver_id LEFT JOIN del.delivery_slot s ON s.id = d.slot_id
+          WHERE d.branch_id = $1 AND d.status IN ('DELIVERED', 'FAILED', 'RETURNED') AND COALESCE(s.slot_date, (d.dispatched_at AT TIME ZONE 'Africa/Accra')::date) = $2::date
+          GROUP BY p.display_name ORDER BY p.display_name`,
+        [branchId, today],
+      )
+    ).rows;
+    expect(held.length).toBeGreaterThan(0);
+    expect(held.some((h) => h.on_time < h.n)).toBe(true);
+    expect(result.rows.map((r) => [r.driver, r.deliveries, r.onTime])).toEqual(held.map((h) => [h.driver, h.n, h.on_time]));
+    expect(result.totals['deliveries']).toBe(held.reduce((sum, h) => sum + h.n, 0));
+  });
+});

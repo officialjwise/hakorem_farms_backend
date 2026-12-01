@@ -129,4 +129,55 @@ export interface ReportSource {
   goodsReceipts(tx: Transaction, period: Period, branchIds: readonly string[]): Promise<GoodsReceiptRow[]>;
   supplierInvoices(tx: Transaction, period: Period, branchIds: readonly string[]): Promise<SupplierInvoiceRow[]>;
   customers(tx: Transaction): Promise<CustomerListRow[]>;
+  /** Every balance line of every pool the branches' stock shares, the pools and their stock units (A-411). */
+  stock(tx: Transaction, branchIds: readonly string[]): Promise<StockFigures>;
+  /** Each physical location's head-days of live stock, deaths and their value over the period (A-413). */
+  penMortality(tx: Transaction, period: Period, branchIds: readonly string[]): Promise<PenMortalityRow[]>;
+  /** The deliveries falling due in the period at the branches, with when each fell due (A-415). */
+  deliveries(tx: Transaction, period: Period, branchIds: readonly string[]): Promise<DeliveryRow[]>;
+  /** What the feed conversion report reads over the period at the branches (A-414). */
+  feed(tx: Transaction, period: Period, branchIds: readonly string[]): Promise<FeedFigures>;
+}
+
+/** What the stock reports read: the balance lines of every pool they touch, the pools, and the pools' stock units. */
+export interface StockFigures {
+  readonly balances: ReadonlyArray<{ readonly productId: string; readonly stockUnitId: string | null; readonly locationId: string; readonly branchId: string; readonly onHandQty: string }>;
+  readonly pools: ReadonlyArray<{ readonly productId: string; readonly stockUnitId: string | null; readonly branchId: string; readonly qty: string; readonly valuePesewas: bigint }>;
+  readonly units: ReadonlyArray<{
+    readonly stockUnitId: string;
+    readonly tracking: 'SERIAL' | 'LOT';
+    readonly branchId: string;
+    readonly identifier: string;
+    readonly producedOn: string | null;
+    readonly expiresOn: string | null;
+    readonly firstMovementOn: string | null;
+  }>;
+}
+
+/** A pen's head-days, deaths and their value over a period, from inventory's movements of live stock. */
+export interface PenMortalityRow {
+  readonly locationId: string;
+  readonly headDays: string;
+  readonly deaths: string;
+  readonly lossPesewas: bigint;
+}
+
+/** A delivery due in a period, as DEL publishes it, its due time worked out in Africa/Accra. */
+export interface DeliveryRow {
+  readonly driverId: string | null;
+  readonly status: 'SCHEDULED' | 'ASSIGNED' | 'OUT_FOR_DELIVERY' | 'DELIVERED' | 'FAILED' | 'RETURNED' | 'CANCELLED';
+  readonly deliveredAt: Date | null;
+  readonly dueAt: Date;
+}
+
+/** What the feed conversion report reads of LIV's and INV's published records over a period. */
+export interface FeedFigures {
+  readonly batches: ReadonlyArray<{ readonly batchNo: string; readonly stockUnitId: string; readonly locationId: string | null }>;
+  readonly animals: ReadonlyArray<{ readonly stockUnitId: string; readonly tagNo: string; readonly speciesId: string }>;
+  /** Where each flock and animal stood, and how much of it, at the start and at the end of the period. */
+  readonly atStart: ReadonlyArray<{ readonly stockUnitId: string; readonly locationId: string; readonly qty: string }>;
+  readonly atEnd: ReadonlyArray<{ readonly stockUnitId: string; readonly locationId: string; readonly qty: string }>;
+  readonly weighings: ReadonlyArray<{ readonly stockUnitId: string; readonly weightKg: string; readonly measuredAt: Date }>;
+  /** Every head-day share of every posted feed issue in the period at the branches. */
+  readonly feed: ReadonlyArray<{ readonly consumptionId: string; readonly locationId: string; readonly qty: string; readonly stockUnitId: string; readonly headDays: bigint }>;
 }
