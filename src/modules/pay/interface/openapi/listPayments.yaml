@@ -108,6 +108,7 @@ responses:
                   clearedAt: "2026-11-13T09:06:00Z"
                   reversesPaymentId: null
                   failureReason: null
+                  pendingApproval: null
                   allocations:
                     - id: "019a7ae6-7e59-7a45-bf7d-ad2966042607"
                       billingDocument:
@@ -149,6 +150,7 @@ responses:
                   clearedAt: "2026-11-13T09:07:00Z"
                   reversesPaymentId: null
                   failureReason: null
+                  pendingApproval: null
                   allocations:
                     - id: "019a7ae6-bc37-7e0c-9344-e99859666276"
                       billingDocument:
@@ -194,6 +196,7 @@ responses:
                   clearedAt: "2026-11-12T09:08:00Z"
                   reversesPaymentId: null
                   failureReason: null
+                  pendingApproval: null
                   allocations:
                     - id: "019a7ae6-fa15-71d3-b70b-26074cc89ee5"
                       billingDocument:
@@ -235,6 +238,7 @@ responses:
                   clearedAt: null
                   reversesPaymentId: null
                   failureReason: null
+                  pendingApproval: null
                   allocations: []
                   branchId: "019a7a83-2aef-79e3-9f1b-a708a7ae1fe6"
                 - id: "019a7ae7-37f3-759a-9ad2-6276402adb54"
@@ -271,6 +275,7 @@ responses:
                   clearedAt: "2026-11-10T09:10:00Z"
                   reversesPaymentId: null
                   failureReason: null
+                  pendingApproval: null
                   allocations:
                     - id: "019a7ae7-56e2-7f7d-a4b6-00adb9db798b"
                       billingDocument:
@@ -309,6 +314,7 @@ responses:
                   clearedAt: null
                   reversesPaymentId: null
                   failureReason: null
+                  pendingApproval: null
                   allocations: []
                   branchId: "019a7a83-2aef-79e3-9f1b-a708a7ae1fe6"
               page:

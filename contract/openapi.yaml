@@ -1,7 +1,7 @@
 openapi: "3.1.0"
 info:
   title: "HaKorem Farms Platform API"
-  version: "2.58.0"
+  version: "2.59.0"
   summary: "The only interface between the HaKorem Farms backend and its frontends."
   description: "Trading, stock, money and investor reporting for a livestock, meat and produce business in Ghana.\n\nThis contract was written by hand in backend session B1, before any endpoint exists, so the frontend can build against a mock server. From B2 the backend generates it from code and CI fails if the generated file differs from this one.\n\nConventions, which apply to every operation, are in `docs/API.md`. In brief:\n\n- Money is integer pesewas in fields named `...Pesewas`, never a float and never negative; each object that carries money also carries `currency`.\n\n- Weights are decimal strings in kilograms with three places (`...Kg`), quantities are decimal strings with three places, and every captured weight carries its `weightSource`.\n\n- Every state-changing request sends `Idempotency-Key`; cookie-authenticated ones also send `X-CSRF-Token`.\n\n- Lists use cursor pagination. Errors use one envelope that carries a `correlationId`.\n\n- Times are UTC in RFC 3339; business dates are calendar dates in Africa/Accra.\n\n- A business refusal is 422 with a stable code; an action that needs a second person returns 202 with `ApprovalPending`.\n\nChanges are versioned and recorded in `docs/CONTRACT_CHANGELOG.md`."
   contact:
@@ -46734,6 +46734,7 @@ paths:
                 clearedAt: null
                 reversesPaymentId: null
                 failureReason: null
+                pendingApproval: null
                 allocations:
                   - id: "019a7ae6-fa15-71d3-b70b-26074cc89ee5"
                     billingDocument:
@@ -46869,6 +46870,7 @@ paths:
                         clearedAt: "2026-11-13T09:06:00Z"
                         reversesPaymentId: null
                         failureReason: null
+                        pendingApproval: null
                         allocations:
                           - id: "019a7ae6-7e59-7a45-bf7d-ad2966042607"
                             billingDocument:
@@ -46910,6 +46912,7 @@ paths:
                         clearedAt: "2026-11-13T09:07:00Z"
                         reversesPaymentId: null
                         failureReason: null
+                        pendingApproval: null
                         allocations:
                           - id: "019a7ae6-bc37-7e0c-9344-e99859666276"
                             billingDocument:
@@ -46955,6 +46958,7 @@ paths:
                         clearedAt: "2026-11-12T09:08:00Z"
                         reversesPaymentId: null
                         failureReason: null
+                        pendingApproval: null
                         allocations:
                           - id: "019a7ae6-fa15-71d3-b70b-26074cc89ee5"
                             billingDocument:
@@ -46996,6 +47000,7 @@ paths:
                         clearedAt: null
                         reversesPaymentId: null
                         failureReason: null
+                        pendingApproval: null
                         allocations: []
                         branchId: "019a7a83-2aef-79e3-9f1b-a708a7ae1fe6"
                       - id: "019a7ae7-37f3-759a-9ad2-6276402adb54"
@@ -47032,6 +47037,7 @@ paths:
                         clearedAt: "2026-11-10T09:10:00Z"
                         reversesPaymentId: null
                         failureReason: null
+                        pendingApproval: null
                         allocations:
                           - id: "019a7ae7-56e2-7f7d-a4b6-00adb9db798b"
                             billingDocument:
@@ -47070,6 +47076,7 @@ paths:
                         clearedAt: null
                         reversesPaymentId: null
                         failureReason: null
+                        pendingApproval: null
                         allocations: []
                         branchId: "019a7a83-2aef-79e3-9f1b-a708a7ae1fe6"
                     page:
@@ -47100,7 +47107,7 @@ paths:
       tags:
         - pay
       summary: "Get a payment"
-      description: "Poll this after initiating mobile money; or listen for the order or shift to update.\n\nPermission: `pay.payment.read`."
+      description: "Poll this after initiating mobile money; or listen for the order or shift to update. **Since 2.59.0 (CR-067)** `pendingApproval` names the approval waiting on the payment: its reversal, else the oldest waiting resolution of a check about it, to every caller who may read it, null when nothing waits; `approvalRequestId` opens the request only for a holder of `iam.approval.read`.\n\nPermission: `pay.payment.read`."
       x-permission: pay.payment.read
       parameters:
         - name: id
@@ -47154,6 +47161,24 @@ paths:
                 clearedAt: "2026-11-13T09:06:00Z"
                 reversesPaymentId: null
                 failureReason: null
+                pendingApproval:
+                  approvalRequestId: "019a7af1-0c3e-7d52-9b4e-62a1f0d8c7a4"
+                  kind: PAYMENT_REVERSAL
+                  status: PENDING
+                  action: REVERSE_OTHER
+                  summary: "Reverse a mobile money payment of GH₵500.00 (recorded in error)"
+                  amountPesewas: 50000
+                  currency: GHS
+                  requestedBy:
+                    id: "019a7a86-4f35-7afd-b035-b8ab03a83188"
+                    displayName: "Akosua Boateng"
+                  requestedAt: "2026-11-13T10:42:00Z"
+                  expiresAt: null
+                  waitsOn:
+                    permission: pay.reversal.approve
+                    roleCodes:
+                      - OWNER
+                    requesterCanDecide: false
                 allocations:
                   - id: "019a7ae6-7e59-7a45-bf7d-ad2966042607"
                     billingDocument:
@@ -47245,6 +47270,7 @@ paths:
                 clearedAt: null
                 reversesPaymentId: null
                 failureReason: null
+                pendingApproval: null
                 allocations: []
                 branchId: "019a7a83-2aef-79e3-9f1b-a708a7ae1fe6"
         "400":
@@ -47324,6 +47350,7 @@ paths:
                 clearedAt: "2026-11-13T09:06:00Z"
                 reversesPaymentId: null
                 failureReason: null
+                pendingApproval: null
                 allocations:
                   - id: "019a7ae6-7e59-7a45-bf7d-ad2966042607"
                     billingDocument:
@@ -47422,6 +47449,7 @@ paths:
                 clearedAt: "2026-11-13T09:06:00Z"
                 reversesPaymentId: null
                 failureReason: null
+                pendingApproval: null
                 allocations:
                   - id: "019a7ae6-7e59-7a45-bf7d-ad2966042607"
                     billingDocument:
@@ -47519,6 +47547,7 @@ paths:
                 clearedAt: "2026-11-13T09:06:00Z"
                 reversesPaymentId: null
                 failureReason: null
+                pendingApproval: null
                 allocations:
                   - id: "019a7ae6-7e59-7a45-bf7d-ad2966042607"
                     billingDocument:
@@ -47616,6 +47645,7 @@ paths:
                 clearedAt: "2026-11-13T09:06:00Z"
                 reversesPaymentId: null
                 failureReason: null
+                pendingApproval: null
                 allocations:
                   - id: "019a7ae6-7e59-7a45-bf7d-ad2966042607"
                     billingDocument:
@@ -47728,6 +47758,7 @@ paths:
                 clearedAt: "2026-11-13T09:06:00Z"
                 reversesPaymentId: null
                 failureReason: null
+                pendingApproval: null
                 allocations:
                   - id: "019a7ae6-7e59-7a45-bf7d-ad2966042607"
                     billingDocument:
@@ -47818,6 +47849,7 @@ paths:
                         clearedAt: null
                         reversesPaymentId: null
                         failureReason: null
+                        pendingApproval: null
                         allocations: []
                         branchId: "019a7a83-2aef-79e3-9f1b-a708a7ae1fe6"
                       - id: "019a7ae8-107c-7ad2-800a-b5fa94012ed8"
@@ -47848,6 +47880,7 @@ paths:
                         clearedAt: null
                         reversesPaymentId: null
                         failureReason: null
+                        pendingApproval: null
                         allocations: []
                         branchId: "019a7a83-2aef-79e3-9f1b-a708a7ae1fe6"
                       - id: "019a7ae8-2f6b-74b6-99ee-54320db2cd0f"
@@ -47878,6 +47911,7 @@ paths:
                         clearedAt: null
                         reversesPaymentId: null
                         failureReason: null
+                        pendingApproval: null
                         allocations: []
                         branchId: "019a7a83-2aef-79e3-9f1b-a708a7ae1fe6"
                       - id: "019a7ae8-4e5a-7e99-a3d1-f26987636b47"
@@ -47908,6 +47942,7 @@ paths:
                         clearedAt: null
                         reversesPaymentId: null
                         failureReason: null
+                        pendingApproval: null
                         allocations: []
                         branchId: "019a7a83-2aef-79e3-9f1b-a708a7ae1fe6"
                       - id: "019a7ae8-6d49-787c-bdb5-90a10114097e"
@@ -47938,6 +47973,7 @@ paths:
                         clearedAt: null
                         reversesPaymentId: null
                         failureReason: null
+                        pendingApproval: null
                         allocations: []
                         branchId: "019a7a83-2aef-79e3-9f1b-a708a7ae1fe6"
                     page:
@@ -49816,6 +49852,7 @@ paths:
                         resolvedBy: null
                         resolvedAt: null
                         resolutionNote: null
+                        pendingApproval: null
                       - id: "019a7aee-b5d5-7ab1-bfe9-b3e5b9082cc3"
                         kind: UNVERIFIED_PAYMENT
                         branchId: "019a7a83-2aef-79e3-9f1b-a708a7ae1fe6"
@@ -49833,6 +49870,7 @@ paths:
                         resolvedBy: null
                         resolvedAt: null
                         resolutionNote: null
+                        pendingApproval: null
                       - id: "019a7aee-f3b3-7e78-93b0-f054ac6a6932"
                         kind: REFUND_FAILED
                         branchId: "019a7a83-2aef-79e3-9f1b-a708a7ae1fe6"
@@ -49850,6 +49888,7 @@ paths:
                         resolvedBy: null
                         resolvedAt: null
                         resolutionNote: null
+                        pendingApproval: null
                       - id: "019a7aef-3191-723f-b777-2cc39fcca5a1"
                         kind: BANK_LINE_UNMATCHED
                         branchId: "019a7a83-2aef-79e3-9f1b-a708a7ae1fe6"
@@ -49865,6 +49904,7 @@ paths:
                         resolvedBy: null
                         resolvedAt: null
                         resolutionNote: null
+                        pendingApproval: null
                       - id: "019a7aef-5080-7c22-815a-cafb197d43d9"
                         kind: WEBHOOK_UNKNOWN_ORDER
                         branchId: "019a7a83-2aef-79e3-9f1b-a708a7ae1fe6"
@@ -49882,6 +49922,7 @@ paths:
                         resolvedBy: null
                         resolvedAt: null
                         resolutionNote: null
+                        pendingApproval: null
                       - id: "019a7aef-8e5e-7fe9-a521-076a0cdf8047"
                         kind: LEDGER_CASH_DIFFERS
                         branchId: "019a7a83-2aef-79e3-9f1b-a708a7ae1fe6"
@@ -49899,6 +49940,7 @@ paths:
                           displayName: "Efua Asante"
                         resolvedAt: "2026-11-13T11:00:00Z"
                         resolutionNote: "Cash drop of GHS 120.00 posted to the wrong shift; corrected by journal"
+                        pendingApproval: null
                     page:
                       nextCursor: eyJpZCI6IjAxOWE3YyJ9
                       limit: 25
@@ -49927,7 +49969,7 @@ paths:
       tags:
         - pay
       summary: "Get a reconciliation break"
-      description: "One break with the records on each side in `details` (FR-PAY-017, 1.44.0).\n\nPermission: `pay.reconciliation.read`."
+      description: "One break with the records on each side in `details` (FR-PAY-017, 1.44.0). **Since 2.59.0 (CR-067)** `pendingApproval` names the approval waiting on the check: its resolution, else a waiting reversal of its payment, to every caller who may read it, null when nothing waits; `approvalRequestId` opens the request only for a holder of `iam.approval.read`.\n\nPermission: `pay.reconciliation.read`."
       x-permission: pay.reconciliation.read
       parameters:
         - name: id
@@ -49970,6 +50012,25 @@ paths:
                 resolvedBy: null
                 resolvedAt: null
                 resolutionNote: null
+                pendingApproval:
+                  approvalRequestId: "019a7af3-5b21-7e08-8c6d-0f3e9a71b25c"
+                  kind: RECONCILIATION_BREAK
+                  status: PENDING
+                  action: RESOLVE
+                  summary: "Resolve settlement not found of GH₵180.00"
+                  amountPesewas: 18000
+                  currency: GHS
+                  requestedBy:
+                    id: "019a7a86-8d13-7ec4-93fc-f519f70a6df7"
+                    displayName: "Yaw Agyeman"
+                  requestedAt: "2026-11-13T11:05:00Z"
+                  expiresAt: null
+                  waitsOn:
+                    permission: pay.reconciliation.approve
+                    roleCodes:
+                      - MANAGER
+                      - OWNER
+                    requesterCanDecide: false
         "400":
           $ref: "#/components/responses/BadRequest"
         "401":
@@ -98272,6 +98333,11 @@ components:
         branchId:
           type: string
           format: uuid
+        pendingApproval:
+          description: "Since 2.59.0 (CR-067): the approval waiting on this payment, always sent, null when nothing waits: its reversal (`PAYMENT_REVERSAL`), else the oldest waiting resolution of a check about it (`RECONCILIATION_BREAK`). Null again once it is approved, rejected or cancelled; the payment then shows the outcome as before."
+          anyOf:
+            - $ref: "#/components/schemas/PendingApproval"
+            - type: "null"
       required:
         - id
         - paymentNo
@@ -98299,6 +98365,7 @@ components:
         - failureReason
         - allocations
         - branchId
+        - pendingApproval
     AllocationInput:
       type: object
       properties:
@@ -98730,6 +98797,90 @@ components:
         - feePesewas
         - matchedPayment
         - matchStatus
+    PendingApproval:
+      type: object
+      description: "An approval waiting on a payment or a check (CR-067, since 2.59.0), sent to every caller who may read the record: no new permission. `approvalRequestId` opens the request (`getApproval`) only for a holder of `iam.approval.read`. `waitsOn` names who may decide it by permission and role, never by person."
+      properties:
+        approvalRequestId:
+          type: string
+          format: uuid
+        kind:
+          type: string
+          enum:
+            - PAYMENT_REVERSAL
+            - RECONCILIATION_BREAK
+        status:
+          type: string
+          enum:
+            - PENDING
+            - EXPIRED
+          description: "`EXPIRED` once past `expiresAt`, until someone asks again. A payment's and a check's requests carry no expiry today, so they read `PENDING` until decided or cancelled."
+        action:
+          type: string
+          enum:
+            - REVERSE_NOT_RECEIVED
+            - REVERSE_OTHER
+            - CONFIRM_RECEIVED
+            - HOLD_IN_SUSPENSE
+            - RESOLVE
+          description: "What it does once approved: a reversal of a mobile money tender the provider never paid (`MOBILE_MONEY_NOT_RECEIVED`) or any other reversal; a resolution confirming a tender as received (`VERIFIED`), holding money in suspense (`UNIDENTIFIED_RECEIPT`) or closing with a note (`NONE`)."
+        summary:
+          type: string
+          description: "The request's own summary, as the approval inbox shows it."
+        amountPesewas:
+          anyOf:
+            - $ref: "#/components/schemas/Pesewas"
+            - type: "null"
+          description: "The request's own amount."
+        currency:
+          $ref: "#/components/schemas/Currency"
+        requestedBy:
+          $ref: "#/components/schemas/PrincipalRef"
+        requestedAt:
+          type: string
+          format: date-time
+        expiresAt:
+          type:
+            - string
+            - "null"
+          format: date-time
+        waitsOn:
+          $ref: "#/components/schemas/ApprovalWaitsOn"
+      required:
+        - approvalRequestId
+        - kind
+        - status
+        - action
+        - summary
+        - amountPesewas
+        - currency
+        - requestedBy
+        - requestedAt
+        - expiresAt
+        - waitsOn
+    ApprovalWaitsOn:
+      type: object
+      description: "Who may decide a waiting request (CR-067): the permission its kind's policy names at the branch, and the codes of the roles that hold it there through someone other than the requester (an empty list means nobody else at the branch can decide it yet). Role codes only: no person is named."
+      properties:
+        permission:
+          type:
+            - string
+            - "null"
+          description: "For example `pay.reversal.approve` or `pay.reconciliation.approve`; null only if no policy names the kind."
+        roleCodes:
+          type: array
+          items:
+            type: string
+          description: "Sorted, for example `[MANAGER, OWNER]`."
+        requesterCanDecide:
+          type: boolean
+          enum:
+            - false
+          description: "Always false: the person who asked can never decide it (maker and checker are never the same person)."
+      required:
+        - permission
+        - roleCodes
+        - requesterCanDecide
     PaymentRefLite:
       type: object
       properties:
@@ -99025,6 +99176,11 @@ components:
           type:
             - string
             - "null"
+        pendingApproval:
+          description: "Since 2.59.0 (CR-067): the approval waiting on this check, always sent, null when nothing waits: its resolution (`RECONCILIATION_BREAK`), else a waiting reversal of its payment (`PAYMENT_REVERSAL`). Null again once it is approved, rejected or cancelled; the check then shows the outcome as before (`RESOLVED`, `resolvedBy`)."
+          anyOf:
+            - $ref: "#/components/schemas/PendingApproval"
+            - type: "null"
       required:
         - id
         - kind
@@ -99040,6 +99196,7 @@ components:
         - resolvedBy
         - resolvedAt
         - resolutionNote
+        - pendingApproval
     ReconciliationBreakPage:
       type: object
       description: "A page of `ReconciliationBreak` results."

@@ -4,8 +4,9 @@ import type { Actor } from '../../../platform/context/request-context';
 import type { Transaction } from '../../../platform/database/unit-of-work';
 import { NotFoundError, UnauthenticatedError } from '../../../platform/errors/api-error';
 import type { DomainEvents } from '../../../platform/events/domain-events';
-import { cancelApproval, decideApproval, type ApprovalRefusal, type ApprovalStatus } from '../domain/approval';
+import { cancelApproval, decideApproval, shownStatus, type ApprovalRefusal, type ApprovalStatus } from '../domain/approval';
 import type { Authoriser } from './authoriser';
+import type { PrincipalRef } from './principal-names';
 import { ApprovalAlreadyDecidedError, ApprovalExpiredError, ApprovalNotRequesterError, ApprovalSubjectChangedError, MakerCannotCheckError } from './errors';
 
 /** What the owning module of an approval kind provides (MODULE_BOUNDARIES section 6, "Approval handlers"). */
@@ -68,6 +69,31 @@ export interface ApprovalFilter {
   readonly now: Date;
 }
 
+/**
+ * A request still waiting on a subject, as the owning module shows it on the subject's own read (CR-067). It names
+ * what it waits on by permission and role codes, never by person.
+ */
+export interface WaitingApproval {
+  readonly id: string;
+  readonly kind: string;
+  readonly subjectDocumentId: string;
+  /** `PENDING`, or `EXPIRED` once past `expiresAt` (the inbox's rule) until someone asks again. */
+  readonly status: 'PENDING' | 'EXPIRED';
+  readonly summary: string;
+  readonly amountPesewas: bigint | null;
+  readonly requestedBy: PrincipalRef;
+  readonly requestedAt: Date;
+  readonly expiresAt: Date | null;
+  readonly waitsOn: {
+    /** The permission the kind's policy names at the request's branch; null when no policy names it (nobody can decide it). */
+    readonly permission: string | null;
+    /** The live roles that hold it through a current branch-wide grant at the branch of an active person other than the requester. */
+    readonly roleCodes: readonly string[];
+    /** The maker is never the checker (ADR-0017). */
+    readonly requesterCanDecide: false;
+  };
+}
+
 /** What a kind's policy asks of the checker at a branch. */
 export interface ApproverRule {
   readonly permission: string;
@@ -100,6 +126,13 @@ export interface ApprovalStore {
   ofSubject(tx: Transaction, subjectDocumentId: string, kind: string): Promise<ApprovalListing[]>;
   /** The ids among `ids` that the viewer could decide now, by the same rule as `decidableByMe`. */
   decidableBy(tx: Transaction, viewerId: string, ids: readonly string[], now: Date): Promise<Set<string>>;
+  /** The PENDING requests of the kind on any of the subjects (one at most per subject and kind: the partial unique key). */
+  pendingOfSubjects(tx: Transaction, kind: string, subjectDocumentIds: readonly string[]): Promise<ApprovalListing[]>;
+  /**
+   * The codes, sorted, of the live roles holding the permission through a current branch-wide grant at the branch at
+   * `now` of an active principal other than `excludedPrincipalId` (CR-067: who else could decide it, by role).
+   */
+  approverRoleCodes(tx: Transaction, permission: string, branchId: string, excludedPrincipalId: string, now: Date): Promise<string[]>;
 }
 
 export const APPROVAL_STORE = Symbol('APPROVAL_STORE');
@@ -149,6 +182,36 @@ export class Approvals {
    */
   ofSubjectIn(tx: Transaction, subjectDocumentId: string, kind: string): Promise<ApprovalListing[]> {
     return this.store.ofSubject(tx, subjectDocumentId, kind);
+  }
+
+  /**
+   * CR-067: the request of a kind still waiting on each of the subjects, keyed by subject, with what it waits on: the
+   * permission the kind's policy names at its branch and the codes of the roles that hold it there through someone
+   * other than the requester (role codes, never people). A request past its expiry reads `EXPIRED`. Read only, in the
+   * owning module's transaction after its own read is authorised: it authorises nothing, and the request itself still
+   * opens only for `iam.approval.read`.
+   */
+  async waitingOnSubjectsIn(tx: Transaction, kind: string, subjectDocumentIds: readonly string[]): Promise<Map<string, WaitingApproval>> {
+    const waiting = new Map<string, WaitingApproval>();
+    if (subjectDocumentIds.length === 0) return waiting;
+    const now = this.clock.now();
+    for (const request of await this.store.pendingOfSubjects(tx, kind, [...new Set(subjectDocumentIds)])) {
+      const rule = await this.store.approverRule(tx, request.kind, request.branchId);
+      const roleCodes = rule === null ? [] : await this.store.approverRoleCodes(tx, rule.permission, request.branchId, request.requestedBy, now);
+      waiting.set(request.subjectDocumentId, {
+        id: request.id,
+        kind: request.kind,
+        subjectDocumentId: request.subjectDocumentId,
+        status: shownStatus(request, now) === 'EXPIRED' ? 'EXPIRED' : 'PENDING',
+        summary: request.summary,
+        amountPesewas: request.amountPesewas,
+        requestedBy: { id: request.requestedBy, displayName: request.requestedByName },
+        requestedAt: request.requestedAt,
+        expiresAt: request.expiresAt,
+        waitsOn: { permission: rule?.permission ?? null, roleCodes, requesterCanDecide: false },
+      });
+    }
+    return waiting;
   }
 
   async judgeIn(tx: Transaction, kind: string, branchId: string, amountPesewas: bigint): Promise<ApprovalJudgement> {

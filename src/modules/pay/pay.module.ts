@@ -23,6 +23,7 @@ import { PAYMENT_STORE, type PaymentStore } from './application/payment-store';
 import { PAY_LEDGER_EVENTS, Payments } from './application/payments';
 import { ProviderPayments } from './application/provider-payments';
 import { TillShiftRegistry } from './application/till-shifts';
+import { PendingApprovals } from './application/pending-approvals';
 import { PAYMENT_REVERSAL_KIND, Receipts } from './application/receipts';
 import { Receivables } from './application/receivables';
 import { ALLOCATIONS_AS_AT_STORE, AllocationsAsAt, type AllocationsAsAtStore } from './application/allocations-as-at';
@@ -90,8 +91,14 @@ import { MyStoreCreditController, PaymentsController, ReceivablesController, Ref
         principals: PrincipalNames,
         cursors: Cursors,
         clock: Clock,
-      ) => new BreakQueue(store, refs, documents, events, audit, uow, authoriser, idempotency, approvals, principals, cursors, clock),
-      inject: [RECONCILIATION_STORE, MasterDataRefs, DocumentRegistry, DomainEvents, AuditTrail, UnitOfWork, Authoriser, Idempotency, Approvals, PRINCIPAL_NAMES, Cursors, CLOCK],
+        pending: PendingApprovals,
+      ) => new BreakQueue(store, refs, documents, events, audit, uow, authoriser, idempotency, approvals, principals, cursors, clock, pending),
+      inject: [RECONCILIATION_STORE, MasterDataRefs, DocumentRegistry, DomainEvents, AuditTrail, UnitOfWork, Authoriser, Idempotency, Approvals, PRINCIPAL_NAMES, Cursors, CLOCK, PendingApprovals],
+    },
+    {
+      provide: PendingApprovals,
+      useFactory: (payments: PaymentStore, reconciliation: ReconciliationStore, approvals: Approvals) => new PendingApprovals(payments, reconciliation, approvals),
+      inject: [PAYMENT_STORE, RECONCILIATION_STORE, Approvals],
     },
     {
       provide: Breaks,
@@ -115,8 +122,9 @@ import { MyStoreCreditController, PaymentsController, ReceivablesController, Ref
         bankAccounts: BankAccounts,
         tills: TillShiftRegistry,
         principals: PrincipalNames,
-      ) => new Payments(store, refs, billing, documents, events, audit, clock, uow, authoriser, idempotency, cursors, bankAccounts, tills, principals),
-      inject: [PAYMENT_STORE, MasterDataRefs, Billing, DocumentRegistry, DomainEvents, AuditTrail, CLOCK, UnitOfWork, Authoriser, Idempotency, Cursors, BankAccounts, TillShiftRegistry, PRINCIPAL_NAMES],
+        pending: PendingApprovals,
+      ) => new Payments(store, refs, billing, documents, events, audit, clock, uow, authoriser, idempotency, cursors, bankAccounts, tills, principals, pending),
+      inject: [PAYMENT_STORE, MasterDataRefs, Billing, DocumentRegistry, DomainEvents, AuditTrail, CLOCK, UnitOfWork, Authoriser, Idempotency, Cursors, BankAccounts, TillShiftRegistry, PRINCIPAL_NAMES, PendingApprovals],
     },
     { provide: TillShiftRegistry, useFactory: () => new TillShiftRegistry() },
     {

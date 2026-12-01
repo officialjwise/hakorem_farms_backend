@@ -166,6 +166,12 @@ export interface ReconciliationStore {
   breaks(tx: Transaction, filter: BreakFilter, after: { readonly raisedAt: Date; readonly id: string } | null, limit: number): Promise<BreakRecord[]>;
   break(tx: Transaction, id: string, forUpdate: boolean): Promise<BreakRecord | null>;
   openResolutionOf(tx: Transaction, breakId: string): Promise<ResolutionRecord | null>;
+  /** The resolutions waiting for approval of any of the breaks or of any break about one of the payments, unlocked (CR-067). */
+  pendingResolutionsAbout(
+    tx: Transaction,
+    breakIds: readonly string[],
+    paymentIds: readonly string[],
+  ): Promise<{ readonly id: string; readonly breakId: string; readonly paymentId: string | null; readonly posting: ResolutionPosting }[]>;
   resolution(tx: Transaction, id: string): Promise<ResolutionRecord | null>;
   resolutionByApproval(tx: Transaction, approvalRequestId: string): Promise<ResolutionRecord | null>;
   insertResolution(tx: Transaction, r: { readonly id: string; readonly breakId: string; readonly posting: ResolutionPosting; readonly note: string; readonly branchId: string; readonly createdBy: string }): Promise<void>;

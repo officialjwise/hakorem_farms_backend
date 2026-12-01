@@ -17,6 +17,7 @@ import type { BreakResolutionRequested, UnidentifiedReceiptHeld, UnverifiedPayme
 import { ReconciliationInvalidError } from './errors';
 import { UNIDENTIFIED_RECEIPT_HELD, UNVERIFIED_PAYMENT_VERIFIED, type Page } from './payments';
 import type { BreakRecord, ReconciliationStore, ResolutionRecord } from './reconciliation-store';
+import type { PendingApprovals, PendingApprovalView } from './pending-approvals';
 import type { ApprovalPendingView } from './refunds';
 
 export const RECONCILIATION_BREAK_KIND = 'RECONCILIATION_BREAK';
@@ -41,6 +42,8 @@ export interface ReconciliationBreakView {
   readonly resolvedBy: { readonly id: string; readonly displayName: string } | null;
   readonly resolvedAt: string | null;
   readonly resolutionNote: string | null;
+  /** CR-067: the approval waiting on the check (its resolution, else its payment's reversal); null when nothing waits. */
+  readonly pendingApproval: PendingApprovalView | null;
 }
 
 /**
@@ -66,6 +69,7 @@ export class BreakQueue {
     private readonly principals: PrincipalNames,
     private readonly cursors: Cursors,
     private readonly clock: Clock,
+    private readonly pending: PendingApprovals,
   ) {
     this.nextId = createUuidV7Generator(clock);
   }
@@ -236,6 +240,7 @@ export class BreakQueue {
   private async views(tx: Transaction, rows: readonly BreakRecord[], headOffice: string | null): Promise<ReconciliationBreakView[]> {
     const sources = await this.documents.numberedRefs(tx, rows.flatMap((r) => (r.sourceDocumentId === null ? [] : [r.sourceDocumentId])));
     const names = await this.principals.refs(tx, rows.flatMap((r) => (r.resolvedBy === null ? [] : [r.resolvedBy])));
+    const waiting = await this.pending.ofBreaksIn(tx, rows.map((r) => ({ id: r.id, paymentId: r.paymentId })));
     return rows.map((r) => ({
       id: r.id,
       kind: r.kind,
@@ -251,6 +256,7 @@ export class BreakQueue {
       resolvedBy: r.resolvedBy === null ? null : (names.get(r.resolvedBy) ?? { id: r.resolvedBy, displayName: r.resolvedBy }),
       resolvedAt: r.resolvedAt?.toISOString() ?? null,
       resolutionNote: r.resolutionNote,
+      pendingApproval: waiting.get(r.id) ?? null,
     }));
   }
 }
