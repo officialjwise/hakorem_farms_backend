@@ -143,3 +143,8 @@ An allocation reaches the row only through `bil.apply_settlement(document, amoun
 ### `bil.pub_document` · view
 
 Published for costing and reporting: issued documents only, with id, kind, number, branch, customer, issue date, due date, net, tax, gross, credited, allocated, outstanding, order and original document references. No names or addresses. RPT reads it for overdue receivables (B08 continued 2).
+
+
+### `bil.pub_document_line_tax` · view
+
+Each levy row of an issued invoice, receipt, credit note or debit note line (B12 continued 10, migration 0397, ADR-0109): `line_id`, `document_id`, `kind`, `branch_id`, `issue_date`, `levy_id`, `levy_code`, `treatment`, `rate_percent`, `base_pesewas`, `amount_pesewas`; no customer. Read by RPT's VAT return for the taxable base and the rate charged.

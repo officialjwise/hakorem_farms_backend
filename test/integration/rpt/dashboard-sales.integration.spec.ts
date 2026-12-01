@@ -207,7 +207,7 @@ describe('the owner dashboard answers its sales figures exactly from completed o
     expect(body.salesSeries.points).toHaveLength(7);
     expect(body.salesSeries.points.at(-1)).toEqual(SERIES_OF_TODAY(DAY_TOTAL, 3));
     expect(body.salesSeries.points.slice(0, 6).every((p: { salesPesewas: number; orderCount: number }) => p.salesPesewas === 0 && p.orderCount === 0)).toBe(true);
-    expect(body.pendingFigures.map((f: { figure: string }) => f.figure)).toEqual(['alerts', 'exceptionsToday']);
+    expect(body.pendingFigures).toEqual([]);
     expect(body.salesByChannel.reduce((sum: number, c: { amountPesewas: number }) => sum + c.amountPesewas, 0)).toBe(body.salesTodayPesewas);
   });
 

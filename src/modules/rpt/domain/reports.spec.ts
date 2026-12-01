@@ -33,6 +33,28 @@ describe('report parameters', () => {
     expect(reportParameters('SALES_SUMMARY', { from: '2026-08-16', to: '2026-11-15' }, TODAY).ok).toBe(true);
     expect(reportParameters('SALES_SUMMARY', { from: '2026-08-15', to: '2026-11-15' }, TODAY)).toEqual({ ok: false, error: { kind: 'PERIOD', rules: [{ field: '/parameters/to', rule: 'PERIOD_TOO_LONG' }] } });
   });
+
+  it('reads the VAT return as a period of at most 92 days ending by today', () => {
+    expect(reportParameters('VAT_RETURN', { from: '2026-10-01', to: '2026-10-31' }, TODAY)).toEqual({ ok: true, value: { from: '2026-10-01', to: '2026-10-31' } });
+    expect(reportParameters('VAT_RETURN', { from: '2026-11-01', to: '2026-11-16' }, TODAY)).toMatchObject({ ok: false, error: { kind: 'PERIOD' } });
+  });
+
+  it('reads the statements as their own operations do: any range from no later than to, a balance sheet as of any day', () => {
+    const branch = '019a7a83-2aef-79e3-9f1b-a708a7ae1fe6';
+    expect(reportParameters('PROFIT_AND_LOSS', { from: '2026-01-01', to: '2026-12-31', branchId: branch }, TODAY)).toEqual({ ok: true, value: { from: '2026-01-01', to: '2026-12-31', branchId: branch } });
+    expect(reportParameters('TRIAL_BALANCE', { from: '2025-01-01', to: '2026-11-15' }, TODAY)).toEqual({ ok: true, value: { from: '2025-01-01', to: '2026-11-15' } });
+    expect(reportParameters('TRIAL_BALANCE', { from: '2026-11-15', to: '2026-11-14' }, TODAY)).toEqual({ ok: false, error: { kind: 'PERIOD', rules: [{ field: '/parameters/from', rule: 'FROM_AFTER_TO' }] } });
+    expect(reportParameters('PROFIT_AND_LOSS', { to: '2026-11-14' }, TODAY)).toMatchObject({ ok: false, error: { kind: 'SHAPE', field: '/parameters/from' } });
+    expect(reportParameters('BALANCE_SHEET', { asOf: '2026-10-31' }, TODAY)).toEqual({ ok: true, value: { asOf: '2026-10-31' } });
+    expect(reportParameters('BALANCE_SHEET', {}, TODAY)).toMatchObject({ ok: false, error: { kind: 'SHAPE', field: '/parameters/asOf' } });
+    expect(reportParameters('BALANCE_SHEET', { asOf: '2026-10-31', to: '2026-10-31' }, TODAY)).toMatchObject({ ok: false, error: { kind: 'SHAPE', field: '/parameters/to' } });
+  });
+
+  it('reads the daily exception report as one day and a branch, as getDailyExceptionReport does', () => {
+    expect(reportParameters('DAILY_EXCEPTIONS', { date: '2026-11-15' }, TODAY)).toEqual({ ok: true, value: { date: '2026-11-15' } });
+    expect(reportParameters('DAILY_EXCEPTIONS', { date: '15/11/2026' }, TODAY)).toMatchObject({ ok: false, error: { kind: 'SHAPE', field: '/parameters/date' } });
+    expect(reportParameters('DAILY_EXCEPTIONS', { from: '2026-11-15', to: '2026-11-15' }, TODAY)).toMatchObject({ ok: false, error: { kind: 'SHAPE', field: '/parameters/from' } });
+  });
 });
 
 describe('the bulk export rule', () => {

@@ -99,6 +99,19 @@ export interface ExceptionListQuery {
 
 const json = (n: bigint): number => Number(n);
 
+export interface DailyQuery {
+  readonly date: string;
+  readonly branchId?: string | undefined;
+}
+
+/** What the day's report reads before anyone is named. */
+export interface DailyFigures {
+  readonly items: readonly ExceptionItemRecord[];
+  readonly sales: Awaited<ReturnType<ExceptionStore['completedSalesBySalesperson']>>;
+  readonly approvals: Awaited<ReturnType<ExceptionStore['approvalsOn']>>;
+  readonly unlinked: Awaited<ReturnType<ExceptionStore['unlinkedTillSalesOn']>>;
+}
+
 /**
  * The daily exception report and its items (FR-RPT-007, FR-RPT-008, CR-059, ADR-0103): what the projector and the
  * sweep raised, for the branches the caller holds `rpt.exceptions.read` at in full, urgent first, each with its abuse
@@ -124,72 +137,94 @@ export class ExceptionReports {
   }
 
   /** getDailyExceptionReport: one Africa/Accra day, one branch or every branch the caller reads. */
-  getDailyReport(actor: Actor | undefined, query: { readonly date: string; readonly branchId?: string | undefined }): Promise<DailyExceptionReportView> {
+  getDailyReport(actor: Actor | undefined, query: DailyQuery): Promise<DailyExceptionReportView> {
     return this.uow.run({ isolation: 'read committed' }, async (tx) => {
       const scope = await this.scopeIn(tx, actor, EXCEPTIONS_READ, query.branchId);
-      const filter: ItemFilter = { from: query.date, to: query.date, branchId: query.branchId };
-      const items = await this.store.itemsOn(tx, filter, scope);
-      const sales = await this.store.completedSalesBySalesperson(tx, query.date, scope.branchIds);
-      const approvals = await this.store.approvalsOn(tx, query.date, scope.branchIds);
-      const unlinked = await this.store.unlinkedTillSalesOn(tx, query.date, query.branchId === undefined ? scope.branchIds : [query.branchId]);
-      const counted = (pick: (i: ExceptionItemRecord) => boolean): Counted[] => items.filter((i) => pick(i) && i.actorId !== null).map((i) => ({ actorId: i.actorId!, amountPesewas: i.amountPesewas ?? 0n }));
-      const based = (pick: (i: ExceptionItemRecord) => boolean, baseKey: string) =>
-        items.filter((i) => pick(i) && i.actorId !== null).map((i) => ({ actorId: i.actorId!, amountPesewas: i.amountPesewas ?? 0n, basePesewas: BigInt(Number(i.details[baseKey] ?? 0)) }));
-      const tables = {
-        voidsByCashier: countRates(counted((i) => i.kind === 'SALE_VOID' && i.sourceKind === 'VOIDED'), sales),
-        overridesByUser: plainCounts(counted((i) => i.kind === 'PRICE_OVERRIDE' && i.sourceKind !== 'OVERRIDE_APPROVED')),
-        refundsByUser: plainCounts(counted((i) => i.kind === 'REFUND')),
-        mortalityByHandler: plainCounts(counted((i) => i.kind === 'MORTALITY')),
-        adjustmentsByUser: plainCounts(counted((i) => i.kind === 'STOCK_ADJUSTMENT')),
-        driverVariances: valueRates(based((i) => i.kind === 'DRIVER_VARIANCE' && i.sourceKind !== 'COD_SHORT', 'expectedPesewas')),
-        exportsByUser: plainCounts(counted((i) => i.kind === 'BULK_EXPORT')),
-        shiftOverShort: valueRates(based((i) => i.kind === 'SHIFT_OVER_SHORT' && i.sourceKind !== 'SHIFT_FORCE_CLOSED', 'expectedCashPesewas')),
-      };
-      const pairs = approvalPairs(approvals);
-      const people = await this.names.refs(tx, [
-        ...Object.values(tables).flatMap((rows) => rows.map((r) => r.actorId)),
-        ...pairs.flatMap((p) => [p.makerId, p.checkerId]),
-      ]);
-      const ref = (id: string): PrincipalRef => people.get(id) ?? { id, displayName: id };
-      const rated = (rows: readonly RateRow[]): RateByUserView[] => rows.map((r) => ({ actor: ref(r.actorId), count: r.count, amountPesewas: json(r.amountPesewas), ratePercent: r.ratePercent, comparisonRatePercent: r.comparisonRatePercent }));
-      const byKind = new Map<ExceptionKind, { count: number; amount: bigint }>();
-      for (const i of items) {
-        const row = byKind.get(i.kind) ?? { count: 0, amount: 0n };
-        row.count += 1;
-        row.amount += i.amountPesewas ?? 0n;
-        byKind.set(i.kind, row);
-      }
-      return {
-        date: query.date,
-        branchId: query.branchId ?? null,
-        counts: [...byKind.entries()].sort(([a], [b]) => (a < b ? -1 : 1)).map(([kind, r]) => ({ kind, count: r.count, amountPesewas: json(r.amount) })),
-        countLines: unlinked.map((u) => ({
-          code: 'TILL_SALES_WITHOUT_RECEIPT_TOKEN' as const,
-          branchId: u.branchId,
-          count: u.count,
-          abuseCases: [MESSAGE_LINK_ABUSE_CASE],
-          summary: `${u.count} till ${u.count === 1 ? 'sale' : 'sales'} sent no receipt token`,
-        })),
-        items: await this.viewsIn(tx, items),
-        voidsByCashier: rated(tables.voidsByCashier),
-        overridesByUser: rated(tables.overridesByUser),
-        refundsByUser: rated(tables.refundsByUser),
-        mortalityByHandler: rated(tables.mortalityByHandler),
-        adjustmentsByUser: rated(tables.adjustmentsByUser),
-        driverVariances: rated(tables.driverVariances),
-        exportsByUser: rated(tables.exportsByUser),
-        shiftOverShort: rated(tables.shiftOverShort),
-        approvalPairs: pairs.map((p) => ({
-          maker: ref(p.makerId),
-          checker: ref(p.checkerId),
-          count: p.count,
-          amountPesewas: json(approvals.filter((a) => a.makerId === p.makerId && a.checkerId === p.checkerId).reduce((sum, a) => sum + (a.amountPesewas ?? 0n), 0n)),
-          frequencyPercent: p.frequencyPercent,
-        })),
-        currency: 'GHS',
-        generatedAt: this.clock.now().toISOString(),
-      };
+      return this.dailyViewIn(tx, query, await this.dailyFiguresIn(tx, query, scope));
     });
+  }
+
+  /**
+   * What the day's report reads, in the given transaction (the application's for the operation, the reporting
+   * connection's for its export, CR-062): the items the scope may see, the counter sales by salesperson, the approvals
+   * and the till sales whose till sent no receipt token. RPT's own tables and published views only.
+   */
+  async dailyFiguresIn(rtx: Transaction, query: DailyQuery, scope: ItemScope): Promise<DailyFigures> {
+    const filter: ItemFilter = { from: query.date, to: query.date, branchId: query.branchId };
+    return {
+      items: await this.store.itemsOn(rtx, filter, scope),
+      sales: await this.store.completedSalesBySalesperson(rtx, query.date, scope.branchIds),
+      approvals: await this.store.approvalsOn(rtx, query.date, scope.branchIds),
+      unlinked: await this.store.unlinkedTillSalesOn(rtx, query.date, query.branchId === undefined ? scope.branchIds : [query.branchId]),
+    };
+  }
+
+  /** The day's report from its figures, people and documents named on the application's connection. */
+  async dailyViewIn(tx: Transaction, query: DailyQuery, figures: DailyFigures): Promise<DailyExceptionReportView> {
+    const { items, sales, approvals, unlinked } = figures;
+    const counted = (pick: (i: ExceptionItemRecord) => boolean): Counted[] => items.filter((i) => pick(i) && i.actorId !== null).map((i) => ({ actorId: i.actorId!, amountPesewas: i.amountPesewas ?? 0n }));
+    const based = (pick: (i: ExceptionItemRecord) => boolean, baseKey: string) =>
+      items.filter((i) => pick(i) && i.actorId !== null).map((i) => ({ actorId: i.actorId!, amountPesewas: i.amountPesewas ?? 0n, basePesewas: BigInt(Number(i.details[baseKey] ?? 0)) }));
+    const tables = {
+      voidsByCashier: countRates(counted((i) => i.kind === 'SALE_VOID' && i.sourceKind === 'VOIDED'), sales),
+      overridesByUser: plainCounts(counted((i) => i.kind === 'PRICE_OVERRIDE' && i.sourceKind !== 'OVERRIDE_APPROVED')),
+      refundsByUser: plainCounts(counted((i) => i.kind === 'REFUND')),
+      mortalityByHandler: plainCounts(counted((i) => i.kind === 'MORTALITY')),
+      adjustmentsByUser: plainCounts(counted((i) => i.kind === 'STOCK_ADJUSTMENT')),
+      driverVariances: valueRates(based((i) => i.kind === 'DRIVER_VARIANCE' && i.sourceKind !== 'COD_SHORT', 'expectedPesewas')),
+      exportsByUser: plainCounts(counted((i) => i.kind === 'BULK_EXPORT')),
+      shiftOverShort: valueRates(based((i) => i.kind === 'SHIFT_OVER_SHORT' && i.sourceKind !== 'SHIFT_FORCE_CLOSED', 'expectedCashPesewas')),
+    };
+    const pairs = approvalPairs(approvals);
+    const people = await this.names.refs(tx, [
+      ...Object.values(tables).flatMap((rows) => rows.map((r) => r.actorId)),
+      ...pairs.flatMap((p) => [p.makerId, p.checkerId]),
+    ]);
+    const ref = (id: string): PrincipalRef => people.get(id) ?? { id, displayName: id };
+    const rated = (rows: readonly RateRow[]): RateByUserView[] => rows.map((r) => ({ actor: ref(r.actorId), count: r.count, amountPesewas: json(r.amountPesewas), ratePercent: r.ratePercent, comparisonRatePercent: r.comparisonRatePercent }));
+    const byKind = new Map<ExceptionKind, { count: number; amount: bigint }>();
+    for (const i of items) {
+      const row = byKind.get(i.kind) ?? { count: 0, amount: 0n };
+      row.count += 1;
+      row.amount += i.amountPesewas ?? 0n;
+      byKind.set(i.kind, row);
+    }
+    return {
+      date: query.date,
+      branchId: query.branchId ?? null,
+      counts: [...byKind.entries()].sort(([a], [b]) => (a < b ? -1 : 1)).map(([kind, r]) => ({ kind, count: r.count, amountPesewas: json(r.amount) })),
+      countLines: unlinked.map((u) => ({
+        code: 'TILL_SALES_WITHOUT_RECEIPT_TOKEN' as const,
+        branchId: u.branchId,
+        count: u.count,
+        abuseCases: [MESSAGE_LINK_ABUSE_CASE],
+        summary: `${u.count} till ${u.count === 1 ? 'sale' : 'sales'} sent no receipt token`,
+      })),
+      items: await this.viewsIn(tx, items),
+      voidsByCashier: rated(tables.voidsByCashier),
+      overridesByUser: rated(tables.overridesByUser),
+      refundsByUser: rated(tables.refundsByUser),
+      mortalityByHandler: rated(tables.mortalityByHandler),
+      adjustmentsByUser: rated(tables.adjustmentsByUser),
+      driverVariances: rated(tables.driverVariances),
+      exportsByUser: rated(tables.exportsByUser),
+      shiftOverShort: rated(tables.shiftOverShort),
+      approvalPairs: pairs.map((p) => ({
+        maker: ref(p.makerId),
+        checker: ref(p.checkerId),
+        count: p.count,
+        amountPesewas: json(approvals.filter((a) => a.makerId === p.makerId && a.checkerId === p.checkerId).reduce((sum, a) => sum + (a.amountPesewas ?? 0n), 0n)),
+        frequencyPercent: p.frequencyPercent,
+      })),
+      currency: 'GHS',
+      generatedAt: this.clock.now().toISOString(),
+    };
+  }
+
+  /** The branches among those given where the reader also reads the investor books (an export's scope, CR-062). */
+  async investorBranchesIn(tx: Transaction, actor: Actor, branchIds: readonly string[]): Promise<string[]> {
+    const grants = await this.authoriser.scopes(tx, actor, INVESTOR_ITEM_PERMISSION);
+    return [...new Set(grants.filter((g) => g.locationId === null && branchIds.includes(g.branchId)).map((g) => g.branchId))];
   }
 
   /** listExceptions: newest first, by a day or a range (a range of at most 92 days), kind, severity, actor, branch, reviewed. */

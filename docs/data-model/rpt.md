@@ -19,6 +19,7 @@ The reports that exist and who may run and export them.
 | `export_permission_code` | `text` | NOT NULL | Export is a separate permission |
 | `parameters` | `jsonb` | NOT NULL | Parameter schema |
 | `is_bulk` | `boolean` | NOT NULL DEFAULT `false` | Export needs step-up authentication |
+| `formats` | `text[]` | NOT NULL DEFAULT `{SCREEN,PDF,XLSX}`, CHECK a subset | The formats it answers; the statement and exception exports `{PDF,XLSX}` (B12 continued 10, migration 0399, A-422) |
 
 ### `rpt.report_schedule` · MASTER
 

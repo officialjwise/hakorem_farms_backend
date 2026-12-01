@@ -16,6 +16,11 @@ export const REPORT_CODES = [
   'MORTALITY_RATE',
   'FEED_CONVERSION',
   'DELIVERY_PERFORMANCE',
+  'VAT_RETURN',
+  'PROFIT_AND_LOSS',
+  'BALANCE_SHEET',
+  'TRIAL_BALANCE',
+  'DAILY_EXCEPTIONS',
 ] as const;
 export type ReportCode = (typeof REPORT_CODES)[number];
 export type ReportFormat = 'SCREEN' | 'PDF' | 'XLSX';
@@ -49,6 +54,15 @@ export const BULK_EXPORT_ROWS = 100;
 export function isBulkExport(definitionIsBulk: boolean, rowCount: number): boolean {
   return definitionIsBulk || rowCount > BULK_EXPORT_ROWS;
 }
+
+/** The statement exports' columns: the amount without its sign, and whether it is negative, as the screens say it. */
+const STATEMENT_COLUMNS: readonly ReportColumn[] = [
+  { key: 'section', label: 'Section', type: 'TEXT' },
+  { key: 'account', label: 'Account', type: 'TEXT' },
+  { key: 'label', label: 'Line', type: 'TEXT' },
+  { key: 'amountPesewas', label: 'Amount', type: 'PESEWAS' },
+  { key: 'isNegative', label: 'Negative', type: 'TEXT' },
+];
 
 export const COLUMNS: Readonly<Record<ReportCode, readonly ReportColumn[]>> = {
   SALES_SUMMARY: [
@@ -120,6 +134,45 @@ export const COLUMNS: Readonly<Record<ReportCode, readonly ReportColumn[]>> = {
     { key: 'deliveries', label: 'Deliveries', type: 'INTEGER' },
     { key: 'onTime', label: 'On time', type: 'INTEGER' },
     { key: 'onTimePercent', label: 'On time %', type: 'PERCENT' },
+  ],
+  VAT_RETURN: [
+    { key: 'levy', label: 'Levy', type: 'TEXT' },
+    { key: 'levyName', label: 'Name', type: 'TEXT' },
+    { key: 'ratePercent', label: 'Rate %', type: 'PERCENT' },
+    { key: 'taxableBasePesewas', label: 'Taxable sales', type: 'PESEWAS' },
+    { key: 'creditedBasePesewas', label: 'Taxable sales credited', type: 'PESEWAS' },
+    { key: 'outputTaxPesewas', label: 'Output tax charged', type: 'PESEWAS' },
+    { key: 'outputCreditedPesewas', label: 'Output tax credited', type: 'PESEWAS' },
+    { key: 'inputTaxPesewas', label: 'Input tax reclaimable', type: 'PESEWAS' },
+    { key: 'inputReversedPesewas', label: 'Input tax reversed', type: 'PESEWAS' },
+    { key: 'netDuePesewas', label: 'Net due', type: 'PESEWAS' },
+    { key: 'netDueDirection', label: 'Due', type: 'TEXT' },
+  ],
+  PROFIT_AND_LOSS: STATEMENT_COLUMNS,
+  BALANCE_SHEET: STATEMENT_COLUMNS,
+  TRIAL_BALANCE: [
+    { key: 'account', label: 'Account', type: 'TEXT' },
+    { key: 'accountName', label: 'Name', type: 'TEXT' },
+    { key: 'type', label: 'Type', type: 'TEXT' },
+    { key: 'openingDebitPesewas', label: 'Opening debit', type: 'PESEWAS' },
+    { key: 'openingCreditPesewas', label: 'Opening credit', type: 'PESEWAS' },
+    { key: 'periodDebitPesewas', label: 'Debits', type: 'PESEWAS' },
+    { key: 'periodCreditPesewas', label: 'Credits', type: 'PESEWAS' },
+    { key: 'closingDebitPesewas', label: 'Closing debit', type: 'PESEWAS' },
+    { key: 'closingCreditPesewas', label: 'Closing credit', type: 'PESEWAS' },
+  ],
+  DAILY_EXCEPTIONS: [
+    { key: 'line', label: 'Line', type: 'TEXT' },
+    { key: 'kind', label: 'Kind', type: 'TEXT' },
+    { key: 'severity', label: 'Severity', type: 'TEXT' },
+    { key: 'raisedAt', label: 'Raised', type: 'DATETIME' },
+    { key: 'actor', label: 'Who', type: 'TEXT' },
+    { key: 'subjectDocument', label: 'Document', type: 'TEXT' },
+    { key: 'count', label: 'Count', type: 'INTEGER' },
+    { key: 'amountPesewas', label: 'Amount', type: 'PESEWAS' },
+    { key: 'summary', label: 'Summary', type: 'TEXT' },
+    { key: 'abuseCases', label: 'Abuse cases', type: 'TEXT' },
+    { key: 'review', label: 'Review', type: 'TEXT' },
   ],
 };
 

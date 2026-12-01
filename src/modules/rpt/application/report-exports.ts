@@ -64,16 +64,19 @@ export class ReportExports {
     const started = this.clock.now();
     const asker: Actor = { principalId: request.requestedBy, kind: 'USER', displayName: '', realm: 'STAFF', sessionId: null, steppedUpAt: null };
     try {
-      const definition = await this.uow.run({ isolation: 'read committed' }, async (tx) => {
+      const permitted = await this.uow.run({ isolation: 'read committed' }, async (tx) => {
         const found = (await this.store.definitions(tx)).find((d) => d.code === request.reportCode)!;
         const allowed =
           (await this.reports.mayRun(tx, asker, found)) &&
           (await this.authoriser.holds(tx, asker, found.exportPermissionCode)) &&
           (!request.isBulk || (await this.authoriser.holds(tx, asker, REPORT_EXPORT_BULK)));
-        return allowed ? found : null;
+        // The investor books as the asker reads them now, among the branches they read when they asked (CR-062).
+        return allowed ? { definition: found, investorBranchIds: await this.reports.investorBranchesIn(tx, asker, found.code, request.branchIds) } : null;
       });
-      if (definition === null) return await this.fail(request, started, 'NO_LONGER_PERMITTED');
-      const figures = await this.reporting.run({ isolation: 'read committed' }, (rtx) => this.reports.read(rtx, request.reportCode, request.parameters as ReportParameters, request.branchIds));
+      if (permitted === null) return await this.fail(request, started, 'NO_LONGER_PERMITTED');
+      const definition = permitted.definition;
+      const scope = { branchIds: request.branchIds, investorBranchIds: permitted.investorBranchIds };
+      const figures = await this.reporting.run({ isolation: 'read committed' }, (rtx) => this.reports.read(rtx, request.reportCode, request.parameters as ReportParameters, scope));
       const result = await this.uow.run({ isolation: 'read committed' }, (tx) => this.reports.tabulate(tx, figures));
       const rowCount = result.rows.length;
       if (!request.isBulk && isBulkExport(definition.isBulk, rowCount)) return await this.fail(request, started, 'BULK_NOT_CLEARED');

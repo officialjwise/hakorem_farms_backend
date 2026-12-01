@@ -19,6 +19,10 @@ export { BankAccounts, type PayoutAccountFacts } from './application/bank-accoun
 export { FixedAssets } from './application/fixed-assets';
 export { judgePayoutAccount } from './domain/bank-account';
 export { cashPosition, type CashPositionFigures } from './domain/statements';
+// B12 continued 10 (CR-062, ADR-0109): FIN's own statement rules, pure, for RPT's statement exports over the published
+// ledger views on the reporting connection, so a file always states what the screen does.
+export { balanceSheet, profitAndLoss, type StatementAccount } from './domain/statements';
+export { trialBalance } from './domain/trial-balance';
 export { LedgerCatalogueIncompleteError, LedgerPostingRefusedError } from './application/errors';
 export type { SubledgerSource } from './application/ledger-store';
 export type { TrialBalance } from './domain/trial-balance';

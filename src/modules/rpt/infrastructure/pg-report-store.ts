@@ -16,8 +16,12 @@ import type {
   RunListEntry,
   RunFilter,
   RunRecord,
+  StatementAccountRow,
   StockFigures,
   SupplierInvoiceRow,
+  TaxedLineRow,
+  TaxLedgerRow,
+  TaxLevyRow,
 } from '../application/report-store';
 
 interface RunRow {
@@ -92,10 +96,19 @@ const requestOf = (r: RequestRow): ExportRequestRecord => ({
 /** RPT's report tables (migration 0381), on the application's or the worker's connection. */
 export class PgReportStore implements ReportStore {
   async definitions(tx: Transaction): Promise<DefinitionRecord[]> {
-    const { rows } = await tx.query<{ code: ReportCode; name: string; category: DefinitionRecord['category']; permission_code: string; export_permission_code: string; parameters: Record<string, unknown>; is_bulk: boolean }>(
-      'SELECT code, name, category, permission_code, export_permission_code, parameters, is_bulk FROM rpt.report_definition ORDER BY code',
+    const { rows } = await tx.query<{ code: ReportCode; name: string; category: DefinitionRecord['category']; permission_code: string; export_permission_code: string; parameters: Record<string, unknown>; is_bulk: boolean; formats: ReportFormat[] }>(
+      'SELECT code, name, category, permission_code, export_permission_code, parameters, is_bulk, formats FROM rpt.report_definition ORDER BY code',
     );
-    return rows.map((r) => ({ code: r.code, name: r.name, category: r.category, permissionCode: r.permission_code, exportPermissionCode: r.export_permission_code, parameters: r.parameters, isBulk: r.is_bulk }));
+    return rows.map((r) => ({
+      code: r.code,
+      name: r.name,
+      category: r.category,
+      permissionCode: r.permission_code,
+      exportPermissionCode: r.export_permission_code,
+      parameters: r.parameters,
+      isBulk: r.is_bulk,
+      formats: r.formats,
+    }));
   }
 
   async insertRun(tx: Transaction, run: RunRecord): Promise<void> {
@@ -350,5 +363,93 @@ export class PgReportSource implements ReportSource {
       weighings: weighings.map((w) => ({ stockUnitId: w.stock_unit_id, weightKg: w.weight_kg, measuredAt: w.measured_at })),
       feed: feed.map((f) => ({ consumptionId: f.feed_consumption_id, locationId: f.location_id, qty: f.qty, stockUnitId: f.stock_unit_id, headDays: BigInt(f.head_days) })),
     };
+  }
+
+  async statementAccounts(tx: Transaction, range: Period, branchIds: readonly string[]): Promise<StatementAccountRow[]> {
+    // FIN's own statement read (PgStatementStore.accounts), over its published views and the branches read.
+    const { rows } = await tx.query<{ id: string; code: string; name: string; type: StatementAccountRow['type']; cash_flow_category: StatementAccountRow['cashFlowCategory']; od: string; oc: string; d: string; c: string; cd: string; cc: string }>(
+      `WITH covered AS (
+         SELECT p.id, (p.end_date < $1::date) AS before_range
+           FROM fin.pub_accounting_period p
+          WHERE p.status IN ('LOCKED', 'CLOSED') AND (p.end_date < $1::date OR (p.start_date >= $1::date AND p.end_date <= $2::date))
+       ),
+       projected AS (
+         SELECT b.account_id,
+                sum(b.debit_total_pesewas) FILTER (WHERE c.before_range) AS od, sum(b.credit_total_pesewas) FILTER (WHERE c.before_range) AS oc,
+                sum(b.debit_total_pesewas) FILTER (WHERE NOT c.before_range) AS d, sum(b.credit_total_pesewas) FILTER (WHERE NOT c.before_range) AS c,
+                sum(b.debit_total_pesewas) FILTER (WHERE NOT c.before_range AND b.is_closing) AS cd,
+                sum(b.credit_total_pesewas) FILTER (WHERE NOT c.before_range AND b.is_closing) AS cc
+           FROM fin.pub_period_balance b JOIN covered c ON c.id = b.period_id
+          WHERE b.branch_id = ANY($3::uuid[])
+          GROUP BY b.account_id
+       ),
+       lined AS (
+         SELECT l.account_id,
+                sum(l.amount_pesewas) FILTER (WHERE l.side = 'D' AND l.posting_date < $1::date) AS od,
+                sum(l.amount_pesewas) FILTER (WHERE l.side = 'C' AND l.posting_date < $1::date) AS oc,
+                sum(l.amount_pesewas) FILTER (WHERE l.side = 'D' AND l.posting_date >= $1::date) AS d,
+                sum(l.amount_pesewas) FILTER (WHERE l.side = 'C' AND l.posting_date >= $1::date) AS c,
+                sum(l.amount_pesewas) FILTER (WHERE l.side = 'D' AND l.posting_date >= $1::date AND l.entry_kind = 'CLOSING') AS cd,
+                sum(l.amount_pesewas) FILTER (WHERE l.side = 'C' AND l.posting_date >= $1::date AND l.entry_kind = 'CLOSING') AS cc
+           FROM fin.pub_journal_line l
+          WHERE l.posting_date <= $2::date AND l.branch_id = ANY($3::uuid[])
+            AND NOT EXISTS (SELECT 1 FROM covered c WHERE c.id = l.period_id)
+          GROUP BY l.account_id
+       )
+       SELECT a.id, a.code, a.name, a.type, a.cash_flow_category,
+              (COALESCE(p.od, 0) + COALESCE(l.od, 0))::text AS od, (COALESCE(p.oc, 0) + COALESCE(l.oc, 0))::text AS oc,
+              (COALESCE(p.d, 0) + COALESCE(l.d, 0))::text AS d, (COALESCE(p.c, 0) + COALESCE(l.c, 0))::text AS c,
+              (COALESCE(p.cd, 0) + COALESCE(l.cd, 0))::text AS cd, (COALESCE(p.cc, 0) + COALESCE(l.cc, 0))::text AS cc
+         FROM fin.pub_account a LEFT JOIN projected p ON p.account_id = a.id LEFT JOIN lined l ON l.account_id = a.id
+        ORDER BY a.code`,
+      [range.from, range.to, branchIds],
+    );
+    return rows.map((r) => ({
+      accountId: r.id,
+      code: r.code,
+      name: r.name,
+      type: r.type,
+      cashFlowCategory: r.cash_flow_category,
+      openingDebit: BigInt(r.od),
+      openingCredit: BigInt(r.oc),
+      debit: BigInt(r.d),
+      credit: BigInt(r.c),
+      closingEntryDebit: BigInt(r.cd),
+      closingEntryCredit: BigInt(r.cc),
+    }));
+  }
+
+  async taxLevies(tx: Transaction): Promise<TaxLevyRow[]> {
+    const { rows } = await tx.query<{ id: string; code: string; name: string; is_active: boolean }>('SELECT id, code, name, is_active FROM mdm.pub_tax_levy ORDER BY sort_order, code');
+    return rows.map((r) => ({ levyId: r.id, code: r.code, name: r.name, active: r.is_active }));
+  }
+
+  async taxLedger(tx: Transaction, period: Period, branchIds: readonly string[]): Promise<TaxLedgerRow[]> {
+    const { rows } = await tx.query<{ levy_id: string | null; oc: string; od: string; id: string; ic: string }>(
+      `SELECT l.tax_levy_id AS levy_id,
+              COALESCE(sum(l.amount_pesewas) FILTER (WHERE a.type = 'LIABILITY' AND l.side = 'C'), 0)::text AS oc,
+              COALESCE(sum(l.amount_pesewas) FILTER (WHERE a.type = 'LIABILITY' AND l.side = 'D'), 0)::text AS od,
+              COALESCE(sum(l.amount_pesewas) FILTER (WHERE a.type = 'ASSET' AND l.side = 'D'), 0)::text AS id,
+              COALESCE(sum(l.amount_pesewas) FILTER (WHERE a.type = 'ASSET' AND l.side = 'C'), 0)::text AS ic
+         FROM fin.pub_journal_line l
+         JOIN fin.pub_account a ON a.id = l.account_id
+        WHERE a.subledger_kind = 'TAX_LEVY' AND a.type IN ('LIABILITY', 'ASSET') AND l.entry_kind IN ('AUTO', 'REVERSAL')
+          AND l.posting_date BETWEEN $1::date AND $2::date AND l.branch_id = ANY($3::uuid[])
+        GROUP BY l.tax_levy_id
+        ORDER BY l.tax_levy_id`,
+      [period.from, period.to, branchIds],
+    );
+    return rows.map((r) => ({ levyId: r.levy_id, outputCredit: BigInt(r.oc), outputDebit: BigInt(r.od), inputDebit: BigInt(r.id), inputCredit: BigInt(r.ic) }));
+  }
+
+  async taxedLines(tx: Transaction, period: Period, branchIds: readonly string[]): Promise<TaxedLineRow[]> {
+    const { rows } = await tx.query<{ line_id: string; levy_id: string; kind: string; treatment: TaxedLineRow['treatment']; rate: string; base: string }>(
+      `SELECT t.line_id, t.levy_id, t.kind, t.treatment, t.rate_percent::numeric(7,2)::text AS rate, t.base_pesewas::text AS base
+         FROM bil.pub_document_line_tax t
+        WHERE t.issue_date BETWEEN $1::date AND $2::date AND t.branch_id = ANY($3::uuid[])
+        ORDER BY t.line_id, t.levy_id`,
+      [period.from, period.to, branchIds],
+    );
+    return rows.map((r) => ({ lineId: r.line_id, levyId: r.levy_id, direction: r.kind === 'CREDIT_NOTE' ? 'CREDIT' : 'SALE', treatment: r.treatment, ratePercent: r.rate, basePesewas: BigInt(r.base) }));
   }
 }
