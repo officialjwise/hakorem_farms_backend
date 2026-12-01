@@ -95,8 +95,9 @@ import type { Logger } from 'pino';
         audit: AuditTrail,
         cursors: Cursors,
         clock: Clock,
-      ) => new Reports(uow, reporting, store, source, authoriser, names, refs, files, idempotency, audit, cursors, clock),
-      inject: [UnitOfWork, REPORT_UNIT_OF_WORK, REPORT_STORE, REPORT_SOURCE, Authoriser, PRINCIPAL_NAMES, MasterDataRefs, FileStore, Idempotency, AuditTrail, Cursors, CLOCK],
+        exceptions: ExceptionReports,
+      ) => new Reports(uow, reporting, store, source, authoriser, names, refs, files, idempotency, audit, cursors, clock, exceptions),
+      inject: [UnitOfWork, REPORT_UNIT_OF_WORK, REPORT_STORE, REPORT_SOURCE, Authoriser, PRINCIPAL_NAMES, MasterDataRefs, FileStore, Idempotency, AuditTrail, Cursors, CLOCK, ExceptionReports],
     },
     {
       provide: ReportExports,

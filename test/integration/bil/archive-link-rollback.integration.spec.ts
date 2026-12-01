@@ -48,6 +48,10 @@ describe('0155 rolls back and applies again over archived documents', () => {
       rolledBack.push(step.name);
     }
     expect(rolledBack).toEqual([
+      '0399_rpt_statement_exports_vat_return',
+      '0398_mdm_publish_tax_levies',
+      '0397_bil_publish_document_line_taxes',
+      '0396_fin_publish_statement_lines',
       '0395_ntf_scheduled_report_message',
       '0394_rpt_report_schedules',
       '0393_iam_grant_rpt_schedule_permissions',

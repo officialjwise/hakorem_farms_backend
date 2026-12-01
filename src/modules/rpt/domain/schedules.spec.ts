@@ -57,6 +57,9 @@ describe('a schedule’s parameters', () => {
     expect(runParameters('STOCK_ON_HAND', 'TODAY', '2026-11-14', null)).toEqual({ to: '2026-11-14' });
     expect(runParameters('EXPIRING_LOTS', 'TODAY', '2026-11-14', null)).toEqual({ from: '2026-11-14', to: '2026-11-14' });
     expect(runParameters('CUSTOMER_LIST', 'TODAY', '2026-11-14', branch)).toEqual({});
+    expect(runParameters('PROFIT_AND_LOSS', 'YESTERDAY', '2026-11-14', null)).toEqual({ from: '2026-11-13', to: '2026-11-13' });
+    expect(runParameters('BALANCE_SHEET', 'YESTERDAY', '2026-11-14', branch)).toEqual({ asOf: '2026-11-13', branchId: branch });
+    expect(runParameters('DAILY_EXCEPTIONS', 'YESTERDAY', '2026-11-14', branch)).toEqual({ date: '2026-11-13', branchId: branch });
   });
 });
 
@@ -66,5 +69,7 @@ describe('what a scheduled file covers, in words', () => {
     expect(coversOf({ from: '2026-11-13', to: '2026-11-14' })).toBe('2026-11-13 to 2026-11-14');
     expect(coversOf({ to: '2026-11-14' })).toBe('2026-11-14');
     expect(coversOf({})).toBe('today');
+    expect(coversOf({ asOf: '2026-11-13' })).toBe('2026-11-13');
+    expect(coversOf({ date: '2026-11-13', branchId: 'b' })).toBe('2026-11-13');
   });
 });

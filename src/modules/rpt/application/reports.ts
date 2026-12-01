@@ -9,15 +9,18 @@ import type { Idempotency, StoredResponse } from '../../../platform/idempotency/
 import { FORMAT_CONTENT_TYPE, FORMAT_EXTENSION, writeSheet } from '../../../platform/spreadsheet/spreadsheet';
 import type { FileStore } from '../../../platform/storage/file-store';
 import type { Authoriser, PrincipalNames, PrincipalRef } from '../../iam';
+import { balanceSheet, profitAndLoss, trialBalance } from '../../fin';
 import { balanceLineKey, valueBalanceLines } from '../../inv';
 import type { MasterDataRefs } from '../../mdm';
-import type { Period } from '../domain/dashboard';
-import { reportParameters, type ReportParameters } from '../domain/report-parameters';
+import { addDays, type Period } from '../domain/dashboard';
+import { reportParameters, type BalanceAsOfParameters, type DayParameters, type ReportParameters } from '../domain/report-parameters';
 import { pdfLines, sheetRows } from '../domain/report-files';
+import { dailyExceptionsTable, statementTable, trialBalanceTable, vatReturn } from '../domain/finance';
 import { ageingStock, deliveryPerformance, dueDeliveries, expiringLots, feedConversionReport, mortalityRate, stockOnHand } from '../domain/operational';
 import { customerList, isBulkExport, isReportCode, purchases, REPORT_CODES, salesByCashier, salesSummary, type ReportCode, type ReportFormat, type Tabular } from '../domain/reports';
 import { ReportPeriodInvalidError } from './errors';
-import type { DefinitionRecord, DeliveryRow, ExportRequestRecord, FeedFigures, PenMortalityRow, ReportSource, ReportStore, RunRecord, StockFigures } from './report-store';
+import type { DefinitionRecord, DeliveryRow, ExportRequestRecord, FeedFigures, PenMortalityRow, ReportSource, ReportStore, RunRecord, StatementAccountRow, StockFigures, TaxedLineRow, TaxLedgerRow, TaxLevyRow } from './report-store';
+import type { DailyFigures, ExceptionReports } from './exception-reports';
 import { animalsLabel, feedGroups } from './feed-groups';
 
 export const REPORT_READ = 'rpt.report.read';
@@ -76,13 +79,26 @@ type Figures =
   | { readonly code: 'STOCK_ON_HAND' | 'AGEING_STOCK' | 'EXPIRING_LOTS'; readonly stock: StockFigures; readonly branchIds: readonly string[]; readonly today: string; readonly window: Period | null }
   | { readonly code: 'MORTALITY_RATE'; readonly pens: PenMortalityRow[] }
   | { readonly code: 'FEED_CONVERSION'; readonly feed: FeedFigures }
-  | { readonly code: 'DELIVERY_PERFORMANCE'; readonly deliveries: DeliveryRow[]; readonly now: Date };
+  | { readonly code: 'DELIVERY_PERFORMANCE'; readonly deliveries: DeliveryRow[]; readonly now: Date }
+  | { readonly code: 'VAT_RETURN'; readonly levies: TaxLevyRow[]; readonly ledger: TaxLedgerRow[]; readonly lines: TaxedLineRow[] }
+  | { readonly code: 'PROFIT_AND_LOSS' | 'BALANCE_SHEET' | 'TRIAL_BALANCE'; readonly accounts: StatementAccountRow[] }
+  | { readonly code: 'DAILY_EXCEPTIONS'; readonly date: string; readonly branchId: string | undefined; readonly figures: DailyFigures };
+
+/**
+ * The branches a report reads, and among them those where its reader also reads the investor books (the daily exception
+ * report's investor items, CR-062); decided on the application's connection, as the run or the export's maker.
+ */
+export interface ReadScope {
+  readonly branchIds: readonly string[];
+  readonly investorBranchIds: readonly string[];
+}
 
 /** Who may run a report, and over which branches. */
 export interface RunScope {
   readonly definition: DefinitionRecord;
   readonly parameters: ReportParameters;
   readonly branchIds: readonly string[];
+  readonly investorBranchIds: readonly string[];
 }
 
 /** The counter channel: SALES_BY_CASHIER counts counter sales only (the contract's "Counter sales by cashier"). */
@@ -113,6 +129,7 @@ export class Reports {
     private readonly audit: AuditTrail,
     private readonly cursors: Cursors,
     private readonly clock: Clock,
+    private readonly exceptions: ExceptionReports,
   ) {
     this.nextId = createUuidV7Generator(clock);
   }
@@ -129,7 +146,7 @@ export class Reports {
           name: definition.name,
           category: definition.category,
           parameters: definition.parameters,
-          formats: ['SCREEN', 'PDF', 'XLSX'],
+          formats: definition.formats,
           canExport: await this.authoriser.holds(tx, actor!, definition.exportPermissionCode),
           isBulk: definition.isBulk,
         });
@@ -154,7 +171,7 @@ export class Reports {
     let figures: Figures | null = null;
     let failure: string | null = null;
     try {
-      figures = await this.reporting.run({ isolation: 'read committed' }, (rtx) => this.read(rtx, scope.definition.code, scope.parameters, scope.branchIds));
+      figures = await this.reporting.run({ isolation: 'read committed' }, (rtx) => this.read(rtx, scope.definition.code, scope.parameters, scope));
     } catch (error) {
       if (!isTimeout(error)) throw error;
       failure = 'TIMED_OUT';
@@ -229,7 +246,8 @@ export class Reports {
   // Shared with the worker.
 
   /** The figures of a report, read on the reporting connection. */
-  async read(rtx: Transaction, code: ReportCode, parameters: ReportParameters, branchIds: readonly string[]): Promise<Figures> {
+  async read(rtx: Transaction, code: ReportCode, parameters: ReportParameters, scope: ReadScope): Promise<Figures> {
+    const branchIds = scope.branchIds;
     const period = (): Period => ({ from: (parameters as Period).from, to: (parameters as Period).to });
     switch (code) {
       case 'SALES_SUMMARY':
@@ -250,6 +268,21 @@ export class Reports {
         return { code, feed: await this.source.feed(rtx, period(), branchIds) };
       case 'DELIVERY_PERFORMANCE':
         return { code, deliveries: await this.source.deliveries(rtx, period(), branchIds), now: this.clock.now() };
+      case 'VAT_RETURN':
+        return { code, levies: await this.source.taxLevies(rtx), ledger: await this.source.taxLedger(rtx, period(), branchIds), lines: await this.source.taxedLines(rtx, period(), branchIds) };
+      case 'PROFIT_AND_LOSS':
+      case 'TRIAL_BALANCE':
+        return { code, accounts: await this.source.statementAccounts(rtx, period(), branchIds) };
+      case 'BALANCE_SHEET': {
+        // As getBalanceSheet reads it: everything up to and including the day, as the range ending on it.
+        const asOf = (parameters as BalanceAsOfParameters).asOf;
+        return { code, accounts: await this.source.statementAccounts(rtx, { from: addDays(asOf, -1), to: asOf }, branchIds) };
+      }
+      case 'DAILY_EXCEPTIONS': {
+        const day = parameters as DayParameters;
+        const query = { date: day.date, branchId: day.branchId };
+        return { code, date: day.date, branchId: day.branchId, figures: await this.exceptions.dailyFiguresIn(rtx, query, { branchIds, investorBranchIds: scope.investorBranchIds }) };
+      }
     }
   }
 
@@ -307,7 +340,45 @@ export class Reports {
         const names = new Map([...(await this.names.refs(tx, ids)).entries()].map(([id, ref]) => [id, ref.displayName]));
         return deliveryPerformance(due, names);
       }
+      case 'VAT_RETURN':
+        return vatReturn(figures.levies, figures.ledger, figures.lines);
+      case 'PROFIT_AND_LOSS':
+      case 'BALANCE_SHEET': {
+        const statement = figures.code === 'PROFIT_AND_LOSS' ? profitAndLoss(figures.accounts) : balanceSheet(figures.accounts);
+        return statementTable(figures.code, statement);
+      }
+      case 'TRIAL_BALANCE': {
+        const tb = trialBalance(figures.accounts);
+        const types = new Map(figures.accounts.map((a) => [a.code, a.type] as const));
+        return trialBalanceTable(
+          tb.lines.map((l) => ({ ...l, type: types.get(l.code)! })),
+          tb.totals,
+          tb.balanced,
+        );
+      }
+      case 'DAILY_EXCEPTIONS': {
+        const view = await this.exceptions.dailyViewIn(tx, { date: figures.date, branchId: figures.branchId }, figures.figures);
+        return dailyExceptionsTable(
+          view.items.map((i) => ({
+            kind: i.kind,
+            severity: i.severity,
+            raisedAt: i.raisedAt,
+            actor: i.actor?.displayName ?? null,
+            subjectDocument: i.subjectDocument === null ? null : `${i.subjectDocument.docType} ${i.subjectDocument.number ?? i.subjectDocument.id}`,
+            amountPesewas: i.amountPesewas === null ? null : BigInt(i.amountPesewas),
+            summary: i.summary,
+            abuseCases: i.abuseCases,
+            review: i.review === null ? null : `Reviewed by ${i.review.reviewedBy.displayName} on ${i.review.reviewedAt}: ${i.review.note}`,
+          })),
+          view.countLines.map((c) => ({ code: c.code, count: c.count, summary: c.summary, abuseCases: c.abuseCases })),
+        );
+      }
     }
+  }
+
+  /** Where the reader also reads the investor books, among the branches a report reads (CR-062). */
+  async investorBranchesIn(tx: Transaction, actor: Actor, code: ReportCode, branchIds: readonly string[]): Promise<string[]> {
+    return code === 'DAILY_EXCEPTIONS' ? this.exceptions.investorBranchesIn(tx, actor, branchIds) : [];
   }
 
   /** Whether the actor may run the report at all: its own permission, and for the customer list the customer read too. */
@@ -393,6 +464,10 @@ export class Reports {
     const branchId = 'branchId' in read.value ? read.value.branchId : undefined;
     await this.authoriser.authorise(tx, actor, definition.permissionCode, branchId === undefined ? {} : { branchId });
     if (definition.code === 'CUSTOMER_LIST') await this.authoriser.authorise(tx, actor, CUSTOMER_READ);
+    if (!definition.formats.includes(format)) {
+      const message = `${definition.code} answers ${definition.formats.join(' or ')} only; its screen is its own operation`;
+      throw new ValidationFailedError(message, [{ field: '/format', code: 'INVALID', message }]);
+    }
     if (format !== 'SCREEN') await this.authoriser.authorise(tx, actor, definition.exportPermissionCode, branchId === undefined ? {} : { branchId });
     // Whole branches where the caller holds both the report read and the report's own permission (ADR-0017).
     const whole = async (permission: string) => new Set((await this.authoriser.scopes(tx, actor!, permission)).filter((g) => g.locationId === null).map((g) => g.branchId));
@@ -400,7 +475,8 @@ export class Reports {
     const own = await whole(definition.permissionCode);
     const branchIds = [...reads].filter((b) => own.has(b)).sort();
     if (branchId !== undefined && !branchIds.includes(branchId)) throw new ForbiddenError(`${definition.code} at ${branchId}: no whole-branch grant`);
-    return { definition, parameters: read.value, branchIds: branchId === undefined ? branchIds : [branchId] };
+    const scoped = branchId === undefined ? branchIds : [branchId];
+    return { definition, parameters: read.value, branchIds: scoped, investorBranchIds: await this.investorBranchesIn(tx, actor!, definition.code, scoped) };
   }
 
   private async runView(tx: Transaction, run: RunRecord, withLink: boolean): Promise<ReportRunView> {
@@ -458,14 +534,22 @@ function sortedDefinitions(definitions: readonly DefinitionRecord[]): Definition
 /** What a file is named and how it is shown: `purchases-2026-11-10-to-2026-11-11.xlsx`. */
 export function reportFileName(code: ReportCode, parameters: Readonly<Record<string, unknown>>, format: 'PDF' | 'XLSX'): string {
   const stem = code.toLowerCase().replaceAll('_', '-');
-  const span = typeof parameters['from'] === 'string' && typeof parameters['to'] === 'string' ? `-${parameters['from']}-to-${parameters['to']}` : '';
+  const day = parameters['asOf'] ?? parameters['date'];
+  const span = typeof parameters['from'] === 'string' && typeof parameters['to'] === 'string' ? `-${parameters['from']}-to-${parameters['to']}` : typeof day === 'string' ? `-${day}` : '';
   return `${stem}${span}.${format === 'PDF' ? 'pdf' : FORMAT_EXTENSION.XLSX}`;
 }
 
 /** The file's bytes and content type: the same rows and totals as the screen. */
 export function reportFile(definition: DefinitionRecord, parameters: Readonly<Record<string, unknown>>, result: Tabular, format: 'PDF' | 'XLSX', dataAsOf: Date): { readonly content: Buffer; readonly contentType: string } {
   if (format === 'XLSX') return { content: writeSheet('XLSX', definition.name, sheetRows(result)), contentType: FORMAT_CONTENT_TYPE.XLSX };
-  const covers = typeof parameters['from'] === 'string' ? [`${String(parameters['from'])} to ${String(parameters['to'])}`] : [];
+  const covers =
+    typeof parameters['from'] === 'string'
+      ? [`${String(parameters['from'])} to ${String(parameters['to'])}`]
+      : typeof parameters['asOf'] === 'string'
+        ? [`As of ${parameters['asOf']}`]
+        : typeof parameters['date'] === 'string'
+          ? [`${parameters['date']}`]
+          : [];
   return { content: renderPdf(pdfLines(definition.name, [...covers, `Data as of ${dataAsOf.toISOString()}`], result)), contentType: 'application/pdf' };
 }
 

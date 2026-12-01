@@ -89,13 +89,20 @@ export function runParameters(code: ReportCode, relativeDate: RelativeDate, occu
       return { to: day, ...branch };
     case 'PERIOD':
     case 'WINDOW':
+    case 'RANGE':
       return { from: day, to: day, ...branch };
+    case 'BALANCE_AS_OF':
+      return { asOf: day, ...branch };
+    case 'DAY':
+      return { date: day, ...branch };
   }
 }
 
 /** What a report's parameters cover, in words: one day, a span of days, or today for a report of what stands now. */
 export function coversOf(parameters: Readonly<Record<string, unknown>>): string {
   const from = typeof parameters['from'] === 'string' ? parameters['from'] : null;
+  const day = parameters['date'] ?? parameters['asOf'];
+  if (typeof day === 'string') return day;
   const to = typeof parameters['to'] === 'string' ? parameters['to'] : null;
   if (to === null) return 'today';
   return from === null || from === to ? to : `${from} to ${to}`;

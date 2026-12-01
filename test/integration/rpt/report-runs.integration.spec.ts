@@ -77,9 +77,13 @@ describe('the report definitions', () => {
     };
     const operational = ['STOCK_ON_HAND', 'AGEING_STOCK', 'EXPIRING_LOTS', 'MORTALITY_RATE', 'FEED_CONVERSION', 'DELIVERY_PERFORMANCE'].map((c) => `${c}:true:false:SCREEN+PDF+XLSX`);
     const all = ['SALES_SUMMARY:true:false:SCREEN+PDF+XLSX', 'SALES_BY_CASHIER:true:false:SCREEN+PDF+XLSX', 'PURCHASES:true:false:SCREEN+PDF+XLSX', 'CUSTOMER_LIST:true:true:SCREEN+PDF+XLSX', ...operational];
-    expect(await codes(owner)).toEqual(all);
-    expect(await codes(manager)).toEqual(all);
-    expect(await codes(accountant)).toEqual(all.slice(0, 3));
+    // B12 continued 10: the VAT return and the statement exports need fin.report.read (the Owner and the Accountant), the
+    // exception report's export rpt.exceptions.read (the three); the exports are files only.
+    const ledger = ['VAT_RETURN:true:false:SCREEN+PDF+XLSX', 'PROFIT_AND_LOSS:true:false:PDF+XLSX', 'BALANCE_SHEET:true:false:PDF+XLSX', 'TRIAL_BALANCE:true:false:PDF+XLSX'];
+    const exceptions = 'DAILY_EXCEPTIONS:true:false:PDF+XLSX';
+    expect(await codes(owner)).toEqual([...all, ...ledger, exceptions]);
+    expect(await codes(manager)).toEqual([...all, exceptions]);
+    expect(await codes(accountant)).toEqual([...all.slice(0, 3), ...ledger, exceptions]);
   });
 
   it('pages the list with a signed cursor', async () => {
@@ -87,8 +91,11 @@ describe('the report definitions', () => {
     expect(first.body.data).toHaveLength(7);
     expect(first.body.page.hasMore).toBe(true);
     const second = await consoleGet(api.server, owner, `/v1/reports?limit=7&cursor=${encodeURIComponent(first.body.page.nextCursor as string)}`);
-    expect((second.body.data as { code: string }[]).map((d) => d.code)).toEqual(['MORTALITY_RATE', 'FEED_CONVERSION', 'DELIVERY_PERFORMANCE']);
-    expect(second.body.page).toEqual({ nextCursor: null, limit: 7, hasMore: false });
+    expect((second.body.data as { code: string }[]).map((d) => d.code)).toEqual(['MORTALITY_RATE', 'FEED_CONVERSION', 'DELIVERY_PERFORMANCE', 'VAT_RETURN', 'PROFIT_AND_LOSS', 'BALANCE_SHEET', 'TRIAL_BALANCE']);
+    expect(second.body.page.hasMore).toBe(true);
+    const third = await consoleGet(api.server, owner, `/v1/reports?limit=7&cursor=${encodeURIComponent(second.body.page.nextCursor as string)}`);
+    expect((third.body.data as { code: string }[]).map((d) => d.code)).toEqual(['DAILY_EXCEPTIONS']);
+    expect(third.body.page).toEqual({ nextCursor: null, limit: 7, hasMore: false });
   });
 
   it('refuses every role without the report permission, on every report operation', async () => {
@@ -190,7 +197,7 @@ describe('the parameters and the codes', () => {
     const backwards = await run(owner, 'SALES_SUMMARY', { parameters: { from: period.to, to: period.from }, format: 'SCREEN' });
     expect(backwards.status).toBe(422);
     expect(backwards.body.error.code).toBe('REPORT_PERIOD_INVALID');
-    expect((await run(owner, 'VAT_RETURN', { parameters: {}, format: 'SCREEN' })).status).toBe(404);
+    expect((await run(owner, 'NO_SUCH_REPORT', { parameters: {}, format: 'SCREEN' })).status).toBe(404);
     expect((await run(owner, 'SALES_SUMMARY', { parameters: period, format: 'CSV' })).status).toBe(400);
   });
 

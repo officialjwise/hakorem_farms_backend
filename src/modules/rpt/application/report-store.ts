@@ -14,6 +14,8 @@ export interface DefinitionRecord {
   readonly exportPermissionCode: string;
   readonly parameters: Readonly<Record<string, unknown>>;
   readonly isBulk: boolean;
+  /** The formats it answers: every report SCREEN, PDF and XLSX, the statement and exception exports PDF and XLSX only. */
+  readonly formats: readonly ReportFormat[];
 }
 
 /** A finished run, as `rpt.report_run` keeps it. */
@@ -141,6 +143,59 @@ export interface ReportSource {
   deliveries(tx: Transaction, period: Period, branchIds: readonly string[]): Promise<DeliveryRow[]>;
   /** What the feed conversion report reads over the period at the branches (A-414). */
   feed(tx: Transaction, period: Period, branchIds: readonly string[]): Promise<FeedFigures>;
+  /**
+   * Each live account's figures over a range at the branches, as FIN's statements read them (ADR-0058, ADR-0109): before
+   * the range and within it, a LOCKED or CLOSED period from its balances, the rest from the journal lines, with what
+   * year close entries posted within the range; from the published ledger views.
+   */
+  statementAccounts(tx: Transaction, range: Period, branchIds: readonly string[]): Promise<StatementAccountRow[]>;
+  /** Every levy, in the order a return is filed. */
+  taxLevies(tx: Transaction): Promise<TaxLevyRow[]>;
+  /**
+   * Each levy's lines over the period at the branches on the accounts that break down by levy (output payable, a
+   * liability; input recoverable, an asset), from the entries the postings made (AUTO and their REVERSALs).
+   */
+  taxLedger(tx: Transaction, period: Period, branchIds: readonly string[]): Promise<TaxLedgerRow[]>;
+  /** Each levy row of the issued sales documents' lines dated in the period at the branches. */
+  taxedLines(tx: Transaction, period: Period, branchIds: readonly string[]): Promise<TaxedLineRow[]>;
+}
+
+export interface StatementAccountRow {
+  readonly accountId: string;
+  readonly code: string;
+  readonly name: string;
+  readonly type: 'ASSET' | 'LIABILITY' | 'EQUITY' | 'INCOME' | 'COST_OF_SALES' | 'EXPENSE';
+  readonly cashFlowCategory: 'OPERATING' | 'INVESTING' | 'FINANCING' | null;
+  readonly openingDebit: bigint;
+  readonly openingCredit: bigint;
+  readonly debit: bigint;
+  readonly credit: bigint;
+  readonly closingEntryDebit: bigint;
+  readonly closingEntryCredit: bigint;
+}
+
+export interface TaxLevyRow {
+  readonly levyId: string;
+  readonly code: string;
+  readonly name: string;
+  readonly active: boolean;
+}
+
+export interface TaxLedgerRow {
+  readonly levyId: string | null;
+  readonly outputCredit: bigint;
+  readonly outputDebit: bigint;
+  readonly inputDebit: bigint;
+  readonly inputCredit: bigint;
+}
+
+export interface TaxedLineRow {
+  readonly lineId: string;
+  readonly levyId: string;
+  readonly direction: 'SALE' | 'CREDIT';
+  readonly treatment: 'STANDARD' | 'ZERO_RATED' | 'EXEMPT' | 'OUT_OF_SCOPE';
+  readonly ratePercent: string;
+  readonly basePesewas: bigint;
 }
 
 /** What the stock reports read: the balance lines of every pool they touch, the pools, and the pools' stock units. */
