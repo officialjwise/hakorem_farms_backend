@@ -15,5 +15,7 @@ export { AnimalCare, type AnimalEventView, type AnimalMoveRequest, type AnimalUp
 export { Batches, type BatchCreateRequest, type BatchView } from './application/batches';
 export { Breeding, type BirthRequest, type BreedingCreateRequest, type BreedingRecordView } from './application/breeding';
 export { Growth, type GrowthRowView } from './application/growth';
+export { feedShare, groupGrowth, type GrowthMember } from './domain/growth';
+export { headOf } from './domain/cost-spread';
 export { LivestockRecordInvalidError, MortalityPhotoRequiredError, RationInvalidError } from './application/errors';
 export type { AnimalMoved, AnimalUpdated, BatchClosed, BatchStarted, BirthRecorded, AnimalRegistered, AnimalWeighed, FeedConsumed, HealthEventRecorded, MortalityApproved, MortalityPhotoReused, MortalityReported, MortalityReturned, WithdrawalStarted } from './events';
