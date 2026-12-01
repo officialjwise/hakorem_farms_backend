@@ -17,6 +17,7 @@ Owner: INV module. The stock movement ledger, tracked stock units, balances, val
 | `inv.require_received_date()` on `BEFORE INSERT` of `inv.stock_movement` | A `RECEIPT_PURCHASE` of a stock unit, other than a reversal, needs the unit's `received_at` (HK010 `ck_stock_unit_received`, migration 0218) |
 | `inv.reorder_rule_uom_guard()` on `BEFORE INSERT OR UPDATE` of `inv.reorder_rule` | A rule counted in a selling unit stores levels that are exactly its entered levels converted by the live conversion, and its unit never changes (HK010 `ck_reorder_rule_uom_conversion`, migration 0219) |
 | `inv.pub_goods_receipt` (view) | Each goods receipt's kind, status, branch, location, supplier, `received_at`, `posted_at`, value at cost (the sum of its lines) and line count. Read by RPT's purchases tile (B05x, migration 0068) |
+| `inv.pub_goods_receipt_rejection` (view) | Each posted goods receipt line that rejected anything: receipt, branch, product, `posted_at`, `qty_rejected` (base unit) and `rejection_reason_code`; no supplier, price or person. Read by RPT's egg breakage report as eggs received broken (B12 continued 11, migration 0403, A-426) |
 
 ---
 

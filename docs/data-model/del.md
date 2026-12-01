@@ -2,6 +2,8 @@
 
 Owner: DEL module. Delivery slots, deliveries, routes, proof of delivery and driver cash. The module does not know orders: the caller supplies a snapshot (see `docs/MODULE_BOUNDARIES.md`). Conventions are in `docs/DATA_MODEL.md`.
 
+
+**B12 continued 11 (A-426, migration 0402):** `del.pub_delivery_write_off` (`write_off_document_id`, `branch_id`): the posted stock adjustment of each `WRITTEN_OFF` delivery, granted to `hk_app`, `hk_worker` and `hk_report`, so RPT's egg breakage report names eggs rejected at the door (ADR-0110). No address, contact or person.
 ---
 
 ### `del.delivery_slot` · MASTER
