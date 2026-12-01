@@ -14,7 +14,7 @@ import { farmSeedPurRegister } from './farm-pur-register';
 import { farmSeedPurCredit } from './farm-pur-credit';
 import { farmSeedShp } from './farm-shp';
 import { farmSeedQuo } from './farm-quo';
-import { farmSeedRpt } from './farm-rpt';
+import { farmSeedRpt, farmSeedRptRuns } from './farm-rpt';
 import { farmSeedWhl, farmSeedWhlAccounts, farmSeedWhlDunning } from './farm-whl';
 import { seedRunCalendar } from './seed-calendar';
 import type { SeedUnit } from './seed-unit';
@@ -69,7 +69,7 @@ export interface SeedOptions {
  * Traders' WhatsApp request for ten crates and drafts its quote through QUO, nothing reserved (B10, `farm-quo.ts`); then, with `investors`, the Accountant registers the five investors of UAT section 3.5, records their
  * contributions and the trading summary of July to September 2026, which the Owner approves (B12, `farm-cap.ts`); last, with `tradingDay`, the seeded cashier posts
  * the trading day's sales through ORD's `SalePosting` (B09a continued 2g, `farm-ord.ts`); last, with `reporting`, the Accountant opens two investors'
- * portal logins, a CST labour run is made and posted, and the exception report's day is seeded (B12 continued 4, `farm-rpt.ts`). Every date the units write comes from one
+ * portal logins, a CST labour run is made and posted, and the exception report's day is seeded (B12 continued 4, `farm-rpt.ts`), and the Accountant runs the week's sales summary on screen (B12 continued 7). Every date the units write comes from one
  * seed calendar per run, built from the application clock (B09t2, `seed-calendar.ts`).
  */
 export function seedUnits(env: SeedEnvironment, options: SeedOptions = {}): readonly SeedUnit[] {
@@ -80,5 +80,5 @@ export function seedUnits(env: SeedEnvironment, options: SeedOptions = {}): read
   if (options.reporting === true && (options.investors !== true || options.tradingDay !== true)) {
     throw new Error('the reporting seed needs the investors and the trading day: pass investors and tradingDay with reporting');
   }
-  return options.reporting === true ? [...withTradingDay, farmSeedRpt()] : withTradingDay;
+  return options.reporting === true ? [...withTradingDay, farmSeedRpt(), farmSeedRptRuns()] : withTradingDay;
 }

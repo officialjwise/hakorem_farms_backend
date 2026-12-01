@@ -1,0 +1,140 @@
+operationId: listReportDefinitions
+tags:
+  - rpt
+summary: "List the reports available to me"
+description: "The reports the caller may run, in this order, each with the parameters it takes as a JSON schema and whether the caller may export it. `from` and `to` are business dates in Africa/Accra, both included, at most 92 days apart and not after today; `branchId` narrows to one branch, and without it a report covers every branch where the caller holds the report's permissions for the whole branch. From 2.54.0 (B12 continued 7): `SALES_SUMMARY` (sales by day, channel and payment method: each completed order's total split over the methods that paid it, the rest on account), `SALES_BY_CASHIER` (counter sales and voids by cashier) and `PURCHASES` (posted purchase receipts at cost, approved supplier invoices and credit notes at their net), which are `FINANCIAL`, take `from` and `to` and an optional `branchId`; `CUSTOMER_LIST`, `OPERATIONAL`, takes none and every export of it is a bulk export (`isBulk`: step-up). The Accountant is listed the financial reports only. `STOCK_ON_HAND`, `AGEING_STOCK`, `EXPIRING_LOTS`, `MORTALITY_RATE`, `FEED_CONVERSION` and `DELIVERY_PERFORMANCE` are listed from B12 continued 8, when `runReport` answers them.\n\nPermission: `rpt.report.read`."
+x-permission: rpt.report.read
+parameters:
+  - name: cursor
+    in: query
+    required: false
+    schema:
+      type: string
+  - name: limit
+    in: query
+    required: false
+    schema:
+      $ref: "#/components/schemas/PageLimit"
+security:
+  - staffSession: []
+  - apiKey: []
+responses:
+  "200":
+    description: OK
+    headers:
+      X-Correlation-Id:
+        $ref: "#/components/headers/CorrelationId"
+    content:
+      application/json:
+        schema:
+          $ref: "#/components/schemas/ReportDefinitionPage"
+        examples:
+          default:
+            value:
+              data:
+              - code: SALES_SUMMARY
+                name: "Sales by day, channel and payment method"
+                category: FINANCIAL
+                parameters:
+                  type: object
+                  properties:
+                    from:
+                      type: string
+                      format: date
+                    to:
+                      type: string
+                      format: date
+                    branchId:
+                      type: string
+                      format: uuid
+                  required:
+                    - from
+                    - to
+                formats:
+                  - SCREEN
+                  - PDF
+                  - XLSX
+                canExport: true
+                isBulk: false
+              - code: SALES_BY_CASHIER
+                name: "Sales by cashier"
+                category: FINANCIAL
+                parameters:
+                  type: object
+                  properties:
+                    from:
+                      type: string
+                      format: date
+                    to:
+                      type: string
+                      format: date
+                    branchId:
+                      type: string
+                      format: uuid
+                  required:
+                    - from
+                    - to
+                formats:
+                  - SCREEN
+                  - PDF
+                  - XLSX
+                canExport: true
+                isBulk: false
+              - code: PURCHASES
+                name: "Purchases: goods received and supplier invoices"
+                category: FINANCIAL
+                parameters:
+                  type: object
+                  properties:
+                    from:
+                      type: string
+                      format: date
+                    to:
+                      type: string
+                      format: date
+                    branchId:
+                      type: string
+                      format: uuid
+                  required:
+                    - from
+                    - to
+                formats:
+                  - SCREEN
+                  - PDF
+                  - XLSX
+                canExport: true
+                isBulk: false
+              - code: CUSTOMER_LIST
+                name: "Customer list"
+                category: OPERATIONAL
+                parameters:
+                  type: object
+                  properties: {}
+                formats:
+                  - SCREEN
+                  - PDF
+                  - XLSX
+                canExport: true
+                isBulk: true
+              page:
+                nextCursor: null
+                limit: 25
+                hasMore: false
+          empty:
+            summary: "Nothing matches: no rows and no next page"
+            value:
+              data: []
+              page:
+                nextCursor: null
+                limit: 25
+                hasMore: false
+  "400":
+    $ref: "#/components/responses/BadRequest"
+  "401":
+    $ref: "#/components/responses/Unauthenticated"
+  "403":
+    $ref: "#/components/responses/Forbidden"
+  "429":
+    $ref: "#/components/responses/RateLimited"
+  "500":
+    $ref: "#/components/responses/InternalError"

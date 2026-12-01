@@ -71,6 +71,9 @@ const TAKES_NO_IDENTIFIER = [
   // listed the same way; a run's scope is checked on its branch (another branch's run or cost object answers as a
   // made-up one: cst/costing).
   'listLosses', 'listOverheadAllocations',
+  // B12 continued 7: the report definitions are a catalogue; a run reads only the branches the caller holds in full and
+  // the runs are the caller's own (another's run answers as a made-up one: rpt/report-runs).
+  'listReportDefinitions',
 ];
 
 /**

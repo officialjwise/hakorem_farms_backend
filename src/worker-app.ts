@@ -27,7 +27,7 @@ import { QuoteExpiry } from './modules/quo';
 import { AccountHolds, Dunning, StandingOrders } from './modules/whl';
 import { Financing } from './modules/cap';
 import { CostingProjections } from './modules/cst';
-import { ExceptionSweep } from './modules/rpt';
+import { ExceptionSweep, ReportExports } from './modules/rpt';
 import { AbandonedCarts, CatalogueListing } from './modules/shp';
 import { ProviderPayments, Refunds, UnverifiedOverdue } from './modules/pay';
 import { MessageSender } from './modules/ntf';
@@ -55,6 +55,8 @@ const ABANDONED_CARTS_EVERY_MS = 600_000;
  * backoff has passed (FR-NTF-003, FR-NTF-007, B11 continued 10).
  */
 const MESSAGE_SEND_EVERY_MS = 15_000;
+/** Every fifteen seconds: the report exports people asked for are made (FR-RPT-005, B12 continued 7, ADR-0106). */
+const REPORT_EXPORTS_EVERY_MS = 15_000;
 /**
  * Every hour (FR-WHL-004, A-320): each standing order due today is made on the first run of the day, and one created
  * later in the day for today on the next; a date is made once however often this runs.
@@ -153,6 +155,7 @@ export async function startWorker(config: AppConfig, logger: Logger, clock: Cloc
   const financing = app.get(Financing);
   const costing = app.get(CostingProjections);
   const exceptionSweep = app.get(ExceptionSweep);
+  const reportExports = app.get(ReportExports);
   const standingOrders = app.get(StandingOrders);
   const messageSender = app.get(MessageSender);
   // The modules' scheduled jobs (ADR-0049, docs/OPERATIONS.md "Scheduled jobs").
@@ -164,6 +167,7 @@ export async function startWorker(config: AppConfig, logger: Logger, clock: Cloc
     { name: 'financing-accrual', when: { cron: FINANCING_ACCRUAL_CRON }, run: async (system) => ({ ...(await financing.accrueAll(system)) }) },
     { name: 'costing-drift', when: { cron: COSTING_DRIFT_CRON }, run: async () => ({ ...(await costing.nightly()) }) },
     { name: 'exception-sweep', when: { everyMs: EXCEPTION_SWEEP_EVERY_MS }, run: async () => ({ ...(await exceptionSweep.run()) }) },
+    { name: 'report-exports', when: { everyMs: REPORT_EXPORTS_EVERY_MS }, run: async () => ({ ...(await reportExports.run()) }) },
     {
       name: 'standing-orders',
       when: { everyMs: STANDING_ORDERS_EVERY_MS },

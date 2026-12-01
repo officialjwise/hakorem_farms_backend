@@ -56,6 +56,12 @@ Every run and export.
 
 Standard columns: `LEDGER`.
 
+**As built in B12 continued 7 (migration 0381, ADR-0106, A-405 to A-409).**
+
+- `rpt.report_definition` as above, the four codes answered (`SALES_SUMMARY`, `SALES_BY_CASHIER`, `PURCHASES` `FINANCIAL` with `rpt.report.read`; `CUSTOMER_LIST` `OPERATIONAL` with `rpt.report.operational`, `is_bulk`); `permission_code` and `export_permission_code` are checked by pattern, not by a foreign key into `iam` (a cross-schema key outside the allow-list). A code is added by migration when `runReport` answers it.
+- `rpt.report_run` as above, finished runs only, with `status` (`READY`, `FAILED`), `failure_code` (`TIMED_OUT`, `EXPORT_FAILED`, `NO_LONGER_PERMITTED`, `BULK_NOT_CLEARED`; set exactly when FAILED), `is_bulk`, `requested_at` and the LEDGER columns (`recorded_at`, `actor_id`, who asked); `schedule_id` stays a plain uuid until schedules arrive (B12 continued 8). `ck_report_run_file`: a screen run has no file, a ready export has one, a failed one none. Insert-only (`platform.reject_change`). No report row is kept (A-407).
+- New `rpt.report_export_request` · WORK: an export asked for and not yet made: `id` (the run's id to be), `report_code`, `branch_id`, `branch_ids` (the branches the asker read when asking: the export covers these only), `parameters`, `format` (`PDF`, `XLSX`), `counted_rows`, `is_bulk` (decided when asked), `status` (`QUEUED`, `RUNNING` with `taken_at`), `data_as_of`, `requested_at`, `requested_by`. The worker's `report-exports` job takes it (`FOR UPDATE SKIP LOCKED`; a RUNNING one older than 10 minutes again) and deletes it in the transaction that records the run. Not readable by `hk_report`.
+
 ### `rpt.projection_checkpoint` · WORK
 
 Where each projector has read up to.

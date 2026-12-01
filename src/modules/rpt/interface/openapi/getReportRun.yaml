@@ -1,0 +1,84 @@
+operationId: getReportRun
+tags:
+  - rpt
+summary: "Get a report run"
+description: "One of the caller's own runs; anyone else's, or none, is 404. A ready export carries `file`, a signed link to its PDF or workbook valid for five minutes, logged at each issue. A screen run's rows are not kept: `result` is null here.\n\nPermission: `rpt.report.read`. Ownership: own runs."
+x-permission: rpt.report.read
+parameters:
+  - name: id
+    in: path
+    required: true
+    schema:
+      type: string
+      format: uuid
+security:
+  - staffSession: []
+  - apiKey: []
+responses:
+  "200":
+    description: OK
+    headers:
+      X-Correlation-Id:
+        $ref: "#/components/headers/CorrelationId"
+    content:
+      application/json:
+        schema:
+          $ref: "#/components/schemas/ReportRun"
+        example:
+          id: "019a7abb-98ec-73d6-890e-463ba591bf19"
+          reportCode: MORTALITY_RATE
+          parameters:
+            from: "2026-10-01"
+            to: "2026-10-31"
+          format: SCREEN
+          status: READY
+          rowCount: 5
+          result:
+            columns:
+              - key: pen
+                label: Pen
+                type: TEXT
+              - key: headKept
+                label: Head-days
+                type: INTEGER
+              - key: deaths
+                label: Deaths
+                type: INTEGER
+              - key: ratePercent
+                label: "Mortality %"
+                type: PERCENT
+              - key: lossPesewas
+                label: "Loss at cost"
+                type: PESEWAS
+            rows:
+              - pen: "Broiler house 1"
+                headKept: 13980
+                deaths: 6
+                ratePercent: "1.29"
+                lossPesewas: 81000
+              - pen: "Goat pen 2"
+                headKept: 810
+                deaths: 1
+                ratePercent: "3.57"
+                lossPesewas: 58900
+            totals:
+              deaths: 7
+              lossPesewas: 139900
+          file: null
+          dataAsOf: "2026-11-13T09:30:00Z"
+          createdAt: "2026-11-13T09:31:00Z"
+          createdBy:
+            id: "019a7a86-3046-711a-a652-1a7389f79351"
+            displayName: "Akua Mensah"
+  "400":
+    $ref: "#/components/responses/BadRequest"
+  "401":
+    $ref: "#/components/responses/Unauthenticated"
+  "403":
+    $ref: "#/components/responses/Forbidden"
+  "404":
+    $ref: "#/components/responses/NotFound"
+  "429":
+    $ref: "#/components/responses/RateLimited"
+  "500":
+    $ref: "#/components/responses/InternalError"

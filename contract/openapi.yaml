@@ -1,7 +1,7 @@
 openapi: "3.1.0"
 info:
   title: "HaKorem Farms Platform API"
-  version: "2.53.0"
+  version: "2.54.0"
   summary: "The only interface between the HaKorem Farms backend and its frontends."
   description: "Trading, stock, money and investor reporting for a livestock, meat and produce business in Ghana.\n\nThis contract was written by hand in backend session B1, before any endpoint exists, so the frontend can build against a mock server. From B2 the backend generates it from code and CI fails if the generated file differs from this one.\n\nConventions, which apply to every operation, are in `docs/API.md`. In brief:\n\n- Money is integer pesewas in fields named `...Pesewas`, never a float and never negative; each object that carries money also carries `currency`.\n\n- Weights are decimal strings in kilograms with three places (`...Kg`), quantities are decimal strings with three places, and every captured weight carries its `weightSource`.\n\n- Every state-changing request sends `Idempotency-Key`; cookie-authenticated ones also send `X-CSRF-Token`.\n\n- Lists use cursor pagination. Errors use one envelope that carries a `correlationId`.\n\n- Times are UTC in RFC 3339; business dates are calendar dates in Africa/Accra.\n\n- A business refusal is 422 with a stable code; an action that needs a second person returns 202 with `ApprovalPending`.\n\nChanges are versioned and recorded in `docs/CONTRACT_CHANGELOG.md`."
   contact:
@@ -58790,7 +58790,7 @@ paths:
       tags:
         - shp
       summary: "Place the order and start payment"
-      description: "Creates the order (channel ONLINE, PLACED, from this checkout) and starts payment for the estimated total, in one transaction with the checkout moving to AWAITING_PAYMENT. Mobile money: a charge is written PENDING and sent to the provider after the transaction commits; the order is confirmed only when that payment clears for it through the provider's own answer (webhook lookup or sweep), and the checkout then completes and the cart converts. If the checkout's hold lapses first, or the charge fails, the order is cancelled (PAYMENT_NOT_RECEIVED) and money that still arrives is held unmatched for a person to refund. Card (since 2.30.0, B09c, A-287; LOUD): the payment is written PENDING with the order the same way, and once the transaction has committed Paystack's hosted page is opened (channels card only, the order's estimate in GHS) and answered as `payment.redirectUrl`, always on `https://checkout.paystack.com/`; send the browser there. **Where the customer comes back (since 2.53.0, CR-065, A-403):** Paystack returns the browser to the shop's fixed route `/checkout/return` under the shop's configured address (`RECEIPT_LINK_BASE_URL`), never to an address from a request. It carries nothing of the farm's: no tracking token, order or payment id; Paystack itself appends its `reference` and `trxref`, which no operation takes as a key, so ignore them. To say whether the card was paid, the shop reads the order with `trackOrder` using the `trackingToken` this answer carried (keep it in the browser across the visit to Paystack); a customer who comes back on another device uses the tracking SMS link. No card number, expiry or security code is ever sent to this API: a request naming one is 400. The order is confirmed when the payment clears for it, exactly as for mobile money; a declined card may be retried on the same page while the order waits. A page that cannot be opened answers 503 PAYMENT_PROVIDER_UNAVAILABLE with the order placed and its payment PENDING: replay with the same Idempotency-Key to open it (never a second page). Since 2.53.0 (CR-065, ADR-0105) that 503 names the order placed in `details`: `{ code: ORDER_NO, value: <the order's number> }` and `{ code: TRACKING_TOKEN, value: <its tracking token> }`, the token this operation would have answered (a replay that is still 503 names the same order with a fresh token; every token stays valid). A 503 with nothing placed (the provider unavailable before the order is written) has empty `details`. Cash on delivery: the order is confirmed at once. As built in 1.51.0 (A-232): a guest checkout only (the guest cookie proves the checkout; a customer session adds nothing yet); the rule code CARD_NOT_AVAILABLE is deprecated and no longer answered since 2.30.0 (A-232 (b) superseded); no coupon or promotion (PROMOTION_NOT_AVAILABLE); the method must match the checkout's terms (PAYMENT_METHOD_MISMATCH); mobile money needs payerPhone and network (PAYER_PHONE_REQUIRED, INVALID_PHONE, NETWORK_REQUIRED); a price the engine no longer gives is 422 ORDER_INVALID PRICE_CHANGED; a checkout that is not open or whose hold lapsed is 409 CHECKOUT_NOT_OPEN; 503 while the provider cannot take a charge, with nothing placed. A replay with the same Idempotency-Key answers the same order and sends no second charge; its `trackingToken` is a fresh one (a token is stored only as its hash, never in the stored answer), and the first stays valid (ADR-0074)."
+      description: "Creates the order (channel ONLINE, PLACED, from this checkout) and starts payment for the estimated total, in one transaction with the checkout moving to AWAITING_PAYMENT. Mobile money: a charge is written PENDING and sent to the provider after the transaction commits; the order is confirmed only when that payment clears for it through the provider's own answer (webhook lookup or sweep), and the checkout then completes and the cart converts. If the checkout's hold lapses first, or the charge fails, the order is cancelled (PAYMENT_NOT_RECEIVED) and money that still arrives is held unmatched for a person to refund. Card (since 2.30.0, B09c, A-287; LOUD): the payment is written PENDING with the order the same way, and once the transaction has committed Paystack's hosted page is opened (channels card only, the order's estimate in GHS) and answered as `payment.redirectUrl`, always on `https://checkout.paystack.com/`; send the browser there. **Where the customer comes back (since 2.53.0, CR-065, A-403):** Paystack returns the browser to the shop's fixed route `/checkout/return` under the shop's configured address (`RECEIPT_LINK_BASE_URL`), never to an address from a request. It carries nothing of the farm's: no tracking token, order or payment id; Paystack itself appends its `reference` and `trxref`, which no operation takes as a key, so ignore them. To say whether the card was paid, the shop reads the order with `trackOrder` using the `trackingToken` this answer carried (keep it in the browser across the visit to Paystack); a customer who comes back on another device uses the tracking SMS link. No card number, expiry or security code is ever sent to this API: a request naming one is 400. The order is confirmed when the payment clears for it, exactly as for mobile money; a declined card may be retried on the same page while the order waits. A page that cannot be opened answers 503 PAYMENT_PROVIDER_UNAVAILABLE with the order placed and its payment PENDING: replay with the same Idempotency-Key to open it (never a second page). Since 2.53.0 (CR-065, ADR-0105) that 503 names the order placed in `details`: `{ code: ORDER_NO, value: <the order's number> }` and `{ code: TRACKING_TOKEN, value: <its tracking token> }`, the token this operation would have answered (a replay that is still 503 names the same order with a fresh token; every token stays valid). A 503 with nothing placed (the provider unavailable before the order is written) has empty `details`. Cash on delivery: the order is confirmed at once. As built in 1.51.0 (A-232): a guest checkout only (the guest cookie proves the checkout; a customer session adds nothing yet); the rule code CARD_NOT_AVAILABLE is deprecated and no longer answered since 2.30.0 (A-232 (b) superseded); no coupon or promotion (PROMOTION_NOT_AVAILABLE); the method must match the checkout's terms (PAYMENT_METHOD_MISMATCH); mobile money needs payerPhone and network (PAYER_PHONE_REQUIRED, INVALID_PHONE, NETWORK_REQUIRED); a price the engine no longer gives is 422 ORDER_INVALID PRICE_CHANGED; a checkout that is not open or whose hold lapsed is 409 CHECKOUT_NOT_OPEN; 503 while the provider cannot take a charge, with nothing placed. A replay with the same Idempotency-Key answers the same order and sends no second charge; its `trackingToken` is a fresh one (a token is stored only as its hash, never in the stored answer), and the first stays valid (ADR-0074). A replay is answered only to the browser whose guest cookie proves the checkout: without that cookie, or with another checkout's, it is 404, as for a first request, whatever the key; and an `Idempotency-Key` is bound to the checkout it was first sent for, so the same key on another checkout is refused (409 `IDEMPOTENCY_KEY_REUSED`) and never answers the first checkout's order or card page (2.54.0, CR-066; the shop may keep the key in the tab's session storage for one checkout)."
       x-owner-module: ord
       parameters:
         - name: id
@@ -75061,7 +75061,7 @@ paths:
       tags:
         - rpt
       summary: "List the reports available to me"
-      description: "The reports the caller may run, each with the parameters it takes as a JSON schema. `from` and `to` are business dates in Africa/Accra, both included; `branchId` narrows to one branch, and without it a report covers every branch the caller holds `rpt.report.read` at. `STOCK_ON_HAND` takes `branchId` and `to` (stock as it stood at the end of that day; today without it). `EXPIRING_LOTS` takes `branchId`, `from` and `to` (lots whose expiry date falls in the period). `AGEING_STOCK` takes `branchId` and `to`. `MORTALITY_RATE`, `FEED_CONVERSION`, `DELIVERY_PERFORMANCE`, `SALES_BY_CASHIER`, `SALES_SUMMARY` (sales by day, channel and payment method) and `PURCHASES` (goods received and supplier invoices) take `branchId`, `from` and `to`. `CUSTOMER_LIST` takes none and is a bulk export above 100 rows. `runReport` answers every code listed here from B12; until then only the mock serves it.\n\nPermission: `rpt.report.read`."
+      description: "The reports the caller may run, in this order, each with the parameters it takes as a JSON schema and whether the caller may export it. `from` and `to` are business dates in Africa/Accra, both included, at most 92 days apart and not after today; `branchId` narrows to one branch, and without it a report covers every branch where the caller holds the report's permissions for the whole branch. From 2.54.0 (B12 continued 7): `SALES_SUMMARY` (sales by day, channel and payment method: each completed order's total split over the methods that paid it, the rest on account), `SALES_BY_CASHIER` (counter sales and voids by cashier) and `PURCHASES` (posted purchase receipts at cost, approved supplier invoices and credit notes at their net), which are `FINANCIAL`, take `from` and `to` and an optional `branchId`; `CUSTOMER_LIST`, `OPERATIONAL`, takes none and every export of it is a bulk export (`isBulk`: step-up). The Accountant is listed the financial reports only. `STOCK_ON_HAND`, `AGEING_STOCK`, `EXPIRING_LOTS`, `MORTALITY_RATE`, `FEED_CONVERSION` and `DELIVERY_PERFORMANCE` are listed from B12 continued 8, when `runReport` answers them.\n\nPermission: `rpt.report.read`."
       x-permission: rpt.report.read
       parameters:
         - name: cursor
@@ -75091,169 +75091,10 @@ paths:
                 default:
                   value:
                     data:
-                      - parameters:
-                          type: object
-                          properties:
-                            to:
-                              type: string
-                              format: date
-                            branchId:
-                              type: string
-                              format: uuid
-                        formats:
-                          - SCREEN
-                          - PDF
-                          - XLSX
-                        canExport: true
-                        isBulk: false
-                        code: STOCK_ON_HAND
-                        name: "Stock on hand at cost"
-                        category: OPERATIONAL
-                      - parameters:
-                          type: object
-                          properties:
-                            to:
-                              type: string
-                              format: date
-                            branchId:
-                              type: string
-                              format: uuid
-                        formats:
-                          - SCREEN
-                          - PDF
-                          - XLSX
-                        canExport: true
-                        isBulk: false
-                        code: AGEING_STOCK
-                        name: "Ageing stock"
-                        category: OPERATIONAL
-                      - parameters:
-                          type: object
-                          properties:
-                            from:
-                              type: string
-                              format: date
-                            to:
-                              type: string
-                              format: date
-                            branchId:
-                              type: string
-                              format: uuid
-                        formats:
-                          - SCREEN
-                          - PDF
-                          - XLSX
-                        canExport: true
-                        isBulk: false
-                        code: EXPIRING_LOTS
-                        name: "Expiring lots"
-                        category: OPERATIONAL
-                      - parameters:
-                          type: object
-                          properties:
-                            from:
-                              type: string
-                              format: date
-                            to:
-                              type: string
-                              format: date
-                            branchId:
-                              type: string
-                              format: uuid
-                        formats:
-                          - SCREEN
-                          - PDF
-                          - XLSX
-                        canExport: true
-                        isBulk: false
-                        code: MORTALITY_RATE
-                        name: "Mortality rate by pen and handler"
-                        category: OPERATIONAL
-                      - parameters:
-                          type: object
-                          properties:
-                            from:
-                              type: string
-                              format: date
-                            to:
-                              type: string
-                              format: date
-                            branchId:
-                              type: string
-                              format: uuid
-                        formats:
-                          - SCREEN
-                          - PDF
-                          - XLSX
-                        canExport: true
-                        isBulk: false
-                        code: FEED_CONVERSION
-                        name: "Feed conversion"
-                        category: OPERATIONAL
-                      - parameters:
-                          type: object
-                          properties:
-                            from:
-                              type: string
-                              format: date
-                            to:
-                              type: string
-                              format: date
-                            branchId:
-                              type: string
-                              format: uuid
-                        formats:
-                          - SCREEN
-                          - PDF
-                          - XLSX
-                        canExport: true
-                        isBulk: false
-                        code: DELIVERY_PERFORMANCE
-                        name: "Delivery performance"
-                        category: OPERATIONAL
-                      - parameters:
-                          type: object
-                          properties:
-                            from:
-                              type: string
-                              format: date
-                            to:
-                              type: string
-                              format: date
-                            branchId:
-                              type: string
-                              format: uuid
-                        formats:
-                          - SCREEN
-                          - PDF
-                          - XLSX
-                        canExport: true
-                        isBulk: false
-                        code: SALES_BY_CASHIER
-                        name: "Sales by cashier"
-                        category: FINANCIAL
-                      - parameters:
-                          type: object
-                          properties:
-                            from:
-                              type: string
-                              format: date
-                            to:
-                              type: string
-                              format: date
-                            branchId:
-                              type: string
-                              format: uuid
-                        formats:
-                          - SCREEN
-                          - PDF
-                          - XLSX
-                        canExport: true
-                        isBulk: false
-                        code: SALES_SUMMARY
+                      - code: SALES_SUMMARY
                         name: "Sales by day, channel and payment method"
                         category: FINANCIAL
-                      - parameters:
+                        parameters:
                           type: object
                           properties:
                             from:
@@ -75265,16 +75106,67 @@ paths:
                             branchId:
                               type: string
                               format: uuid
+                          required:
+                            - from
+                            - to
                         formats:
                           - SCREEN
                           - PDF
                           - XLSX
                         canExport: true
                         isBulk: false
-                        code: PURCHASES
+                      - code: SALES_BY_CASHIER
+                        name: "Sales by cashier"
+                        category: FINANCIAL
+                        parameters:
+                          type: object
+                          properties:
+                            from:
+                              type: string
+                              format: date
+                            to:
+                              type: string
+                              format: date
+                            branchId:
+                              type: string
+                              format: uuid
+                          required:
+                            - from
+                            - to
+                        formats:
+                          - SCREEN
+                          - PDF
+                          - XLSX
+                        canExport: true
+                        isBulk: false
+                      - code: PURCHASES
                         name: "Purchases: goods received and supplier invoices"
                         category: FINANCIAL
-                      - parameters:
+                        parameters:
+                          type: object
+                          properties:
+                            from:
+                              type: string
+                              format: date
+                            to:
+                              type: string
+                              format: date
+                            branchId:
+                              type: string
+                              format: uuid
+                          required:
+                            - from
+                            - to
+                        formats:
+                          - SCREEN
+                          - PDF
+                          - XLSX
+                        canExport: true
+                        isBulk: false
+                      - code: CUSTOMER_LIST
+                        name: "Customer list"
+                        category: OPERATIONAL
+                        parameters:
                           type: object
                           properties: {}
                         formats:
@@ -75283,9 +75175,6 @@ paths:
                           - XLSX
                         canExport: true
                         isBulk: true
-                        code: CUSTOMER_LIST
-                        name: "Customer list"
-                        category: OPERATIONAL
                     page:
                       nextCursor: null
                       limit: 25
@@ -75314,8 +75203,8 @@ paths:
       tags:
         - rpt
       summary: "Run a report on screen or export it"
-      description: "Runs in the worker against the reporting schema with a statement timeout, so it cannot slow the counter. Export is a separate permission; every run is audited with its row count; a bulk export needs step-up and lands on the exception report. Every code `listReportDefinitions` lists is answered, `SALES_SUMMARY` and `PURCHASES` included, with the parameters it lists; each code has its own named example (`Prefer: example=<CODE>` on the mock). Not answered by the API until B12.\n\nPermission: `rpt.report.read, plus rpt.report.export for PDF or XLSX`."
-      x-permission: "rpt.report.read, plus rpt.report.export for PDF or XLSX"
+      description: "Every code `listReportDefinitions` lists is answered with the parameters it lists, in the columns of its named example (`Prefer: example=<CODE>` on the mock). From 2.54.0 (B12 continued 7) the API answers `SALES_SUMMARY`, `SALES_BY_CASHIER`, `PURCHASES` and `CUSTOMER_LIST`; the other examples here are the codes B12 continued 8 adds, and until then the API answers them 404 and does not list them. A report is read on the reporting connection (`hk_report`: published views and the reporting schema only, a lower connection limit and a statement timeout), so it cannot slow the counter.\n\n- `SCREEN`: 201 with the rows and totals, the run recorded with its row count and audited. A run the statement timeout cancels is still 201, `status: FAILED`, `rowCount: null`. A replay with the same key answers the run as recorded without its rows (no report row is stored anywhere): run it again to see them.\n- `PDF` or `XLSX`: 202 `QUEUED`; the worker makes the file with the same rows and totals within the minute, then `getReportRun` answers it `READY` with a five-minute signed link. The rows are counted when the export is asked for: a bulk export (the customer list at any size, or any report of more than 100 rows) also needs `rpt.report.export.bulk` with a fresh step-up (403 `STEP_UP_REQUIRED` otherwise, nothing queued), and every export is audited with its row count and reaches the daily exception report as `BULK_EXPORT`. An export whose asker lost the permission before it was made, or that grew past 100 rows without having been cleared as bulk, is `FAILED`.\n\nWho runs what: a `FINANCIAL` report needs `rpt.report.read` (the Owner, the Manager, the Accountant); an `OPERATIONAL` one also `rpt.report.operational` (the Owner and the Manager); the customer list also `mdm.customer.read`. A report covers the branches where the caller holds these for the whole branch, or the one `branchId` names (403 when they do not hold it there). Parameters are read strictly: an unknown or malformed one is 400 at `/parameters/<name>`; a period that ends after today, starts after it ends or spans more than 92 days is 422 `REPORT_PERIOD_INVALID`.\n\nPermission: `rpt.report.read`, plus `rpt.report.export` for PDF or XLSX, `rpt.report.export.bulk` with step-up for a bulk export, and each report's own permission."
+      x-permission: rpt.report.read
       parameters:
         - name: code
           in: path
@@ -75351,7 +75240,7 @@ paths:
                 $ref: "#/components/schemas/ReportRun"
               examples:
                 STOCK_ON_HAND:
-                  summary: "Stock on hand at cost at Dodowa"
+                  summary: "Stock on hand at cost at Dodowa (B12 continued 8)"
                   value:
                     id: "019a7abb-98ec-73d6-890e-463ba591bf01"
                     reportCode: STOCK_ON_HAND
@@ -75428,7 +75317,7 @@ paths:
                       id: "019a7a86-3046-711a-a652-1a7389f79351"
                       displayName: "Akosua Boateng"
                 AGEING_STOCK:
-                  summary: "Lots by age at Dodowa"
+                  summary: "Lots by age at Dodowa (B12 continued 8)"
                   value:
                     id: "019a7abb-98ec-73d6-890e-463ba591bf02"
                     reportCode: AGEING_STOCK
@@ -75486,7 +75375,7 @@ paths:
                       id: "019a7a86-3046-711a-a652-1a7389f79351"
                       displayName: "Akosua Boateng"
                 EXPIRING_LOTS:
-                  summary: "Lots expiring in the next month"
+                  summary: "Lots expiring in the next month (B12 continued 8)"
                   value:
                     id: "019a7abb-98ec-73d6-890e-463ba591bf03"
                     reportCode: EXPIRING_LOTS
@@ -75537,7 +75426,7 @@ paths:
                       id: "019a7a86-3046-711a-a652-1a7389f79351"
                       displayName: "Akosua Boateng"
                 MORTALITY_RATE:
-                  summary: "Mortality in October"
+                  summary: "Mortality in October (B12 continued 8)"
                   value:
                     id: "019a7abb-98ec-73d6-890e-463ba591bf19"
                     reportCode: MORTALITY_RATE
@@ -75585,7 +75474,7 @@ paths:
                       id: "019a7a86-3046-711a-a652-1a7389f79351"
                       displayName: "Akua Mensah"
                 FEED_CONVERSION:
-                  summary: "Feed conversion by batch and pen"
+                  summary: "Feed conversion by batch and pen (B12 continued 8)"
                   value:
                     id: "019a7abb-98ec-73d6-890e-463ba591bf04"
                     reportCode: FEED_CONVERSION
@@ -75634,7 +75523,7 @@ paths:
                       id: "019a7a86-3046-711a-a652-1a7389f79351"
                       displayName: "Akosua Boateng"
                 DELIVERY_PERFORMANCE:
-                  summary: "Deliveries on time by driver"
+                  summary: "Deliveries on time by driver (B12 continued 8)"
                   value:
                     id: "019a7abb-98ec-73d6-890e-463ba591bf05"
                     reportCode: DELIVERY_PERFORMANCE
@@ -75938,7 +75827,7 @@ paths:
       tags:
         - rpt
       summary: "List report runs and exports"
-      description: "Permission: `rpt.report.read`. Ownership: own runs; everyone's with rpt.report.audit."
+      description: "The caller's own runs and exports, newest first, with the queued exports among them; `reportCode` narrows to one report and `from` to runs asked for at or after that time. Nobody lists anyone else's runs: `createdBy` naming another person answers an empty page. A file's signed link is issued by `getReportRun` only, so each issue is logged once.\n\nPermission: `rpt.report.read`. Ownership: own runs."
       x-permission: rpt.report.read
       parameters:
         - name: reportCode
@@ -76122,7 +76011,7 @@ paths:
       tags:
         - rpt
       summary: "Get a report run"
-      description: "Permission: `rpt.report.read`."
+      description: "One of the caller's own runs; anyone else's, or none, is 404. A ready export carries `file`, a signed link to its PDF or workbook valid for five minutes, logged at each issue. A screen run's rows are not kept: `result` is null here.\n\nPermission: `rpt.report.read`. Ownership: own runs."
       x-permission: rpt.report.read
       parameters:
         - name: id
@@ -110371,6 +110260,7 @@ components:
         - rpt.exceptions.review
         - rpt.report.export
         - rpt.report.export.bulk
+        - rpt.report.operational
         - rpt.report.read
         - rpt.tile.read
         - whl.account.hold
@@ -110633,6 +110523,7 @@ components:
         - rpt.exceptions.read
         - rpt.exceptions.review
         - rpt.report.export
+        - rpt.report.operational
         - rpt.report.read
         - rpt.tile.read
         - whl.account.hold
