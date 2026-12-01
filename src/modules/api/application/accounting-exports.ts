@@ -89,7 +89,10 @@ export class AccountingExports {
   async create(actor: Actor | undefined, body: AccountingExportRequest, key: string): Promise<StoredResponse<AccountingExportView>> {
     const branchId = body.branchId ?? null;
     const adapter = this.adapters.get(body.format)!;
-    const prepared = await this.uow.run({ isolation: 'serializable' }, (tx) => this.prepare(tx, actor, body, branchId, adapter));
+    // Read committed, not serializable: a whole period's lines would take a relation-wide predicate lock and make the
+    // farm's postings conflict (ADR-0005). Nothing posts into a LOCKED or CLOSED period, and the second transaction
+    // refuses the export if the period's version moved meanwhile (a reopen), so every read here sees one fixed ledger.
+    const prepared = await this.uow.run({ isolation: 'read committed' }, (tx) => this.prepare(tx, actor, body, branchId, adapter));
     // The object is written before the transaction that registers it, never inside one (ADR-0044).
     const object = prepared.kind === 'NEW' ? await this.files.put('accounting-export', prepared.content, adapter.contentType) : null;
     return this.uow.run({ isolation: 'serializable' }, async (tx) => {

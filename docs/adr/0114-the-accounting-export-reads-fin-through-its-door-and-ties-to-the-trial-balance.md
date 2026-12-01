@@ -41,9 +41,11 @@ Options 2 and 4.
   (`PERIOD_NOT_LOCKED`).
 - **Idempotent** by period, scope (every branch, or one), format and period version (`uq_accounting_export_version`):
   asking again answers the same export with the same file and hash; the request's `Idempotency-Key` replays as usual.
-  The lines are read and the file made in one serializable transaction; the file is written to the object store outside
-  any transaction (ADR-0044); a second transaction checks the period's version again (422 `PERIOD_CHANGED` if it
-  moved), registers the file and inserts the row.
+  The lines are read and the file made in a read-committed transaction (a period's whole journal read at serializable
+  isolation would take a relation-wide predicate lock and make the farm's postings conflict, ADR-0005; nothing posts
+  into a LOCKED or CLOSED period); the file is written to the object store outside any transaction (ADR-0044); a second,
+  serializable transaction checks the period's version again (422 `PERIOD_CHANGED` if it moved: a reopen), registers
+  the file and inserts the row by point reads only.
 - **Ties, or nothing is stored.** The file's debits and credits are summed from its lines; over every branch they must
   equal each other, and on every scope each must equal FIN's trial balance for the period and scope to the pesewa.
   Otherwise the answer is 422 with each rule broken, an error is logged, and nothing is stored (never a file that
