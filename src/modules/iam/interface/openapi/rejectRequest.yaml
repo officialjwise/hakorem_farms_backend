@@ -31,7 +31,6 @@ parameters:
   - $ref: "#/components/parameters/CsrfToken"
 security:
   - staffSession: []
-  - apiKey: []
 requestBody:
   required: true
   content:

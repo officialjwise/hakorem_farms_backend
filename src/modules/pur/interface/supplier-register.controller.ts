@@ -62,7 +62,7 @@ export class SupplierRegisterController {
   }
 
   @Get('suppliers/:id/payout-details')
-  @Operation({ operationId: 'getSupplierPayoutDetails', ...READ, permission: 'pur.supplier.payout_read' })
+  @Operation({ operationId: 'getSupplierPayoutDetails', refusesApiKey: true, ...READ, permission: 'pur.supplier.payout_read' })
   getSupplierPayoutDetails(@CurrentActor() actor: Actor | undefined, @Param('id', zodPipe(IdParam)) id: string): Promise<SupplierPayoutDetailsView> {
     return this.suppliers.payoutDetails(actor, id);
   }

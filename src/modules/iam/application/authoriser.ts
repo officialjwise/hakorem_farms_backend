@@ -132,7 +132,7 @@ export class Authoriser {
         action: 'AUTHORISATION_FAILURE',
         entityType: 'Permission',
         branchId: scope.branchId ?? null,
-        metadata: { permission, reason, locationId: scope.locationId ?? null, ownerPrincipalId: scope.owner?.principalId ?? null },
+        metadata: { permission, reason, locationId: scope.locationId ?? null, ownerPrincipalId: scope.owner?.principalId ?? null, actorKind: actor.kind },
       });
     } catch (error) {
       this.logger.error({ ...fields, err: error }, 'could not audit an authorisation refusal');

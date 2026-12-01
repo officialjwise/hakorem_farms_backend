@@ -19,7 +19,7 @@ export class TillInvoicesController {
   ) {}
 
   @Post('shifts/:id/invoice-payments')
-  @Operation({ operationId: 'payInvoiceAtTill', access: 'SESSION', realms: ['STAFF'], idempotent: true, csrf: true, rateLimit: 'console', permission: 'pos.sale.create' })
+  @Operation({ operationId: 'payInvoiceAtTill', refusesApiKey: true, access: 'SESSION', realms: ['STAFF'], idempotent: true, csrf: true, rateLimit: 'console', permission: 'pos.sale.create' })
   async payInvoiceAtTill(
     @CurrentActor() actor: Actor | undefined,
     @Param('id', zodPipe(IdParam)) id: string,
@@ -35,7 +35,7 @@ export class TillInvoicesController {
 
   /** A driver's cash on delivery counted into the cashier's own open shift (CR-057, ADR-0092). */
   @Post('shifts/:id/driver-cash-hand-ins')
-  @Operation({ operationId: 'handInDriverCash', access: 'SESSION', realms: ['STAFF'], idempotent: true, csrf: true, rateLimit: 'console', permission: 'pos.sale.create' })
+  @Operation({ operationId: 'handInDriverCash', refusesApiKey: true, access: 'SESSION', realms: ['STAFF'], idempotent: true, csrf: true, rateLimit: 'console', permission: 'pos.sale.create' })
   async handInDriverCash(
     @CurrentActor() actor: Actor | undefined,
     @Param('id', zodPipe(IdParam)) id: string,
@@ -51,7 +51,7 @@ export class TillInvoicesController {
 
   /** The drivers holding cash at the shift's branch, for its own cashier on its till's device (CR-063); no amount. */
   @Get('shifts/:id/driver-cash-holders')
-  @Operation({ operationId: 'listShiftDriverCashHolders', access: 'SESSION', realms: ['STAFF'], idempotent: false, csrf: false, rateLimit: 'console', permission: 'pos.sale.create' })
+  @Operation({ operationId: 'listShiftDriverCashHolders', refusesApiKey: true, access: 'SESSION', realms: ['STAFF'], idempotent: false, csrf: false, rateLimit: 'console', permission: 'pos.sale.create' })
   listShiftDriverCashHolders(
     @CurrentActor() actor: Actor | undefined,
     @Param('id', zodPipe(IdParam)) id: string,

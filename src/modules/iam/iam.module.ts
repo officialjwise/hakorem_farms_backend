@@ -12,6 +12,8 @@ import { Cursors } from '../../platform/http/cursor';
 import { Idempotency } from '../../platform/idempotency/idempotency';
 import { CLOCK, LOGGER, REDIS } from '../../platform/platform.module';
 import { AccessAdmin } from './application/access-admin';
+import { API_CREDENTIAL_STORE, ApiCredentials, type ApiCredentialStore } from './application/api-credentials';
+import { PgApiCredentialStore } from './infrastructure/pg-api-credential-store';
 import { ACCESS_STORE, type AccessStore } from './application/access-store';
 import { APPROVAL_STORE, Approvals, type ApprovalStore } from './application/approvals';
 import { AuthenticationService, ScopeNamesRegistry } from './application/authentication.service';
@@ -79,6 +81,13 @@ const BREACHED_LOOKUP_TIMEOUT_MS = 2_000;
     { provide: APPROVAL_STORE, useClass: PgApprovalStore },
     { provide: ACCESS_STORE, useClass: PgAccessStore },
     { provide: SELF_SERVICE_STORE, useClass: PgSelfServiceStore },
+    { provide: API_CREDENTIAL_STORE, useClass: PgApiCredentialStore },
+    {
+      provide: ApiCredentials,
+      useFactory: (uow: UnitOfWork, store: ApiCredentialStore, authoriser: Authoriser, audit: AuditTrail, clock: Clock, logger: Logger) =>
+        new ApiCredentials(uow, store, authoriser, audit, clock, logger),
+      inject: [UnitOfWork, API_CREDENTIAL_STORE, Authoriser, AuditTrail, CLOCK, LOGGER],
+    },
     {
       provide: PhoneCodes,
       useFactory: (store: SelfServiceStore, sms: NotificationChannel, clock: Clock, logger: Logger, config: AppConfig) =>
@@ -225,6 +234,6 @@ const BREACHED_LOOKUP_TIMEOUT_MS = 2_000;
     AuthenticationGuard,
     { provide: APP_GUARD, useExisting: AuthenticationGuard },
   ],
-  exports: [Authoriser, Approvals, ScopeNamesRegistry, PRINCIPAL_NAMES, STAFF_SESSIONS_SEEN, AccessAdmin],
+  exports: [Authoriser, Approvals, ScopeNamesRegistry, PRINCIPAL_NAMES, STAFF_SESSIONS_SEEN, AccessAdmin, ApiCredentials],
 })
 export class IamModule {}
