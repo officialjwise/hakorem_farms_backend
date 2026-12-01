@@ -42,3 +42,28 @@ export const ApiCredentialCreate = z.strictObject({
   rateLimitPerMinute: z.number().int(),
   expiresAt: z.iso.datetime({ offset: true }).optional(),
 });
+
+export const WebhookEndpointIdParam = Id;
+export const WebhookDeliveryIdParam = Id;
+
+const EventTypes = z.array(z.string().min(1).max(80)).min(1).max(20);
+
+/** `WebhookEndpointCreate`: the URL's rules (HTTPS, public addresses only) are judged by the handler, naming each (422). */
+export const WebhookEndpointCreate = z.strictObject({
+  url: z.string().trim().min(1).max(2_048),
+  eventTypes: EventTypes,
+});
+
+export const WebhookEndpointUpdate = z.strictObject({
+  version: z.number().int().min(1),
+  url: z.string().trim().min(1).max(2_048).optional(),
+  eventTypes: EventTypes.optional(),
+  status: z.enum(['ACTIVE', 'PAUSED']).optional(),
+});
+
+export const WebhookDeliveryPageQuery = z.strictObject({
+  endpointId: Id.optional(),
+  status: z.enum(['PENDING', 'DELIVERED', 'FAILED', 'DEAD']).optional(),
+  cursor: z.string().min(1).max(512).optional(),
+  limit: z.coerce.number().int().min(1).max(100).default(25),
+});

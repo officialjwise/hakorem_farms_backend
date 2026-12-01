@@ -31,6 +31,7 @@ import { ExceptionSweep, ReportExports, ReportingFacts, ReportSchedules } from '
 import { AbandonedCarts, CatalogueListing } from './modules/shp';
 import { ProviderPayments, Refunds, UnverifiedOverdue } from './modules/pay';
 import { MessageSender } from './modules/ntf';
+import { WebhookSender } from './modules/api';
 
 /** Milliseconds a storage call from the worker may take. */
 const STORAGE_TIMEOUT_MS = 10_000;
@@ -55,6 +56,11 @@ const ABANDONED_CARTS_EVERY_MS = 600_000;
  * backoff has passed (FR-NTF-003, FR-NTF-007, B11 continued 10).
  */
 const MESSAGE_SEND_EVERY_MS = 15_000;
+/**
+ * Every fifteen seconds: the outbound webhook deliveries due are sent, and a failed attempt retried when its backoff has
+ * passed (FR-API-008, FR-API-009, B12 continued 14).
+ */
+const WEBHOOK_SEND_EVERY_MS = 15_000;
 /** Every fifteen seconds: the report exports people asked for are made (FR-RPT-005, B12 continued 7, ADR-0106). */
 const REPORT_EXPORTS_EVERY_MS = 15_000;
 /** FR-RPT-006: a schedule's occurrence is looked for every minute, the cron's own granularity. */
@@ -164,6 +170,7 @@ export async function startWorker(config: AppConfig, logger: Logger, clock: Cloc
   const reportSchedules = app.get(ReportSchedules);
   const standingOrders = app.get(StandingOrders);
   const messageSender = app.get(MessageSender);
+  const webhookSender = app.get(WebhookSender);
   // The modules' scheduled jobs (ADR-0049, docs/OPERATIONS.md "Scheduled jobs").
   const jobs: ScheduledJob[] = [
     { name: 'reservation-expiry', when: { everyMs: RESERVATION_EXPIRY_EVERY_MS }, run: async (system) => ({ expired: (await reservationExpiry.run(system)).length }) },
@@ -195,6 +202,7 @@ export async function startWorker(config: AppConfig, logger: Logger, clock: Cloc
       },
     },
     { name: 'message-send', when: { everyMs: MESSAGE_SEND_EVERY_MS }, run: async (system) => ({ ...(await messageSender.run(system)) }) },
+    { name: 'webhook-send', when: { everyMs: WEBHOOK_SEND_EVERY_MS }, run: async (system) => ({ ...(await webhookSender.run(system)) }) },
     { name: 'refund-dispatch', when: { everyMs: REFUND_DISPATCH_EVERY_MS }, run: async () => ({ ...(await refunds.dispatch()) }) },
     { name: 'unverified-tender-overdue', when: { cron: UNVERIFIED_OVERDUE_CRON }, run: async (system) => ({ raised: (await unverifiedOverdue.run(system)).length }) },
     {

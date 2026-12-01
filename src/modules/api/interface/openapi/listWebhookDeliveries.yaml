@@ -1,0 +1,132 @@
+operationId: listWebhookDeliveries
+tags:
+  - api
+summary: "List outbound webhook deliveries, including the dead letter queue"
+description: "FR-API-009, ADR-0113 (2.61.0). Deliveries to the endpoints of the integrations the caller reaches, by id; `status=DEAD` is the dead letter queue. A delivery keeps its id across retries and redelivery; `eventId` is the event's. Failed attempts are retried after about 1, 5, 30 minutes, 2 hours, then every 6 hours, eight attempts in all (SA-10, A-437), then `DEAD`.\n\nPermission: `api.webhook.read`."
+x-permission: api.webhook.read
+x-error-codes:
+  - VALIDATION_FAILED
+  - UNAUTHENTICATED
+  - FORBIDDEN
+  - RATE_LIMITED
+parameters:
+  - name: endpointId
+    in: query
+    required: false
+    schema:
+      type: string
+      format: uuid
+  - name: status
+    in: query
+    required: false
+    schema:
+      type: string
+      enum:
+        - PENDING
+        - DELIVERED
+        - FAILED
+        - DEAD
+  - name: cursor
+    in: query
+    required: false
+    schema:
+      type: string
+  - name: limit
+    in: query
+    required: false
+    schema:
+      $ref: "#/components/schemas/PageLimit"
+security:
+  - staffSession: []
+  - apiKey: []
+responses:
+  "200":
+    description: OK
+    headers:
+      X-Correlation-Id:
+        $ref: "#/components/headers/CorrelationId"
+    content:
+      application/json:
+        schema:
+          $ref: "#/components/schemas/WebhookDeliveryPage"
+        examples:
+          default:
+            value:
+              data:
+                - id: "019a7b1a-b1a9-7a1f-bf57-aac6c0b423a4"
+                  endpointId: "019a7b1a-16fe-78ae-ade6-93b1603f0c8f"
+                  eventType: ord.OrderDispatched
+                  eventId: "019a7b1a-d098-7402-893b-48fe3a65c1dc"
+                  status: DELIVERED
+                  attempts: 1
+                  nextAttemptAt: null
+                  lastResponseStatus: 200
+                  lastError: null
+                  deliveredAt: "2026-11-13T11:00:00Z"
+                  createdAt: "2026-11-13T11:00:00Z"
+                - id: "019a7b1a-ef87-7de6-931e-e735b4166013"
+                  endpointId: "019a7b1a-92ba-703b-a574-0c8f4703856d"
+                  eventType: ord.OrderPlaced
+                  eventId: "019a7b1b-0e76-77c9-ad02-856d2dc7fe4b"
+                  status: DEAD
+                  attempts: 8
+                  nextAttemptAt: null
+                  lastResponseStatus: 503
+                  lastError: "Upstream returned 5xx"
+                  deliveredAt: null
+                  createdAt: "2026-11-13T11:01:00Z"
+                - id: "019a7b1b-2d65-71ad-b6e5-23a4a7789c82"
+                  endpointId: "019a7b1a-16fe-78ae-ade6-93b1603f0c8f"
+                  eventType: ord.OrderCompleted
+                  eventId: "019a7b1b-4c54-7b90-80c8-c1dc21293aba"
+                  status: DELIVERED
+                  attempts: 1
+                  nextAttemptAt: null
+                  lastResponseStatus: 204
+                  lastError: null
+                  deliveredAt: "2026-11-13T11:02:00Z"
+                  createdAt: "2026-11-13T11:02:00Z"
+                - id: "019a7b1b-6b43-7574-9aac-60139adad8f1"
+                  endpointId: "019a7b1a-92ba-703b-a574-0c8f4703856d"
+                  eventType: ord.OrderPlaced
+                  eventId: "019a7b1b-8a32-7f57-a48f-fe4b148b7728"
+                  status: FAILED
+                  attempts: 3
+                  nextAttemptAt: "2026-11-13T12:30:00Z"
+                  lastResponseStatus: 500
+                  lastError: "Upstream returned 5xx"
+                  deliveredAt: null
+                  createdAt: "2026-11-13T11:03:00Z"
+                - id: "019a7b1b-a921-793b-be73-9c828e3c1560"
+                  endpointId: "019a7b1a-16fe-78ae-ade6-93b1603f0c8f"
+                  eventType: ord.OrderDispatched
+                  eventId: "019a7b1b-c810-731e-8856-3aba07edb397"
+                  status: DELIVERED
+                  attempts: 2
+                  nextAttemptAt: null
+                  lastResponseStatus: 200
+                  lastError: null
+                  deliveredAt: "2026-11-13T11:04:00Z"
+                  createdAt: "2026-11-13T11:04:00Z"
+              page:
+                nextCursor: eyJpZCI6IjAxOWE3YyJ9
+                limit: 25
+                hasMore: true
+          empty:
+            summary: "Nothing matches: no rows and no next page"
+            value:
+              data: []
+              page:
+                nextCursor: null
+                limit: 25
+                hasMore: false
+  "400":
+    $ref: "#/components/responses/BadRequest"
+  "401":
+    $ref: "#/components/responses/Unauthenticated"
+  "403":
+    $ref: "#/components/responses/Forbidden"
+  "429":
+    $ref: "#/components/responses/RateLimited"
+  "500":
+    $ref: "#/components/responses/InternalError"

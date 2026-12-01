@@ -1,0 +1,70 @@
+operationId: testWebhookEndpoint
+tags:
+  - api
+summary: "Send a test event to an endpoint"
+description: "FR-API-008, ADR-0113 (2.61.0). Queues a signed `api.WebhookTest` event carrying no business data, answered `PENDING`; the sender delivers it on its next pass. An endpoint that is not `ACTIVE` is 422 `INVALID_STATE_TRANSITION`.\n\nPermission: `api.webhook.manage`.\n\nRequires step-up: a TOTP code entered within the last five minutes on this session."
+x-permission: api.webhook.manage
+x-requires-step-up: true
+x-error-codes:
+  - VALIDATION_FAILED
+  - IDEMPOTENCY_KEY_REQUIRED
+  - IDEMPOTENCY_KEY_REUSED
+  - UNAUTHENTICATED
+  - FORBIDDEN
+  - CSRF_TOKEN_INVALID
+  - ORIGIN_NOT_ALLOWED
+  - STEP_UP_REQUIRED
+  - TOTP_ENROLMENT_REQUIRED
+  - NOT_FOUND
+  - INVALID_STATE_TRANSITION
+  - RATE_LIMITED
+parameters:
+  - name: id
+    in: path
+    required: true
+    schema:
+      type: string
+      format: uuid
+  - $ref: "#/components/parameters/IdempotencyKey"
+  - $ref: "#/components/parameters/CsrfToken"
+security:
+  - staffSession: []
+  - apiKey: []
+responses:
+  "200":
+    description: OK
+    headers:
+      X-Correlation-Id:
+        $ref: "#/components/headers/CorrelationId"
+    content:
+      application/json:
+        schema:
+          $ref: "#/components/schemas/WebhookDelivery"
+        example:
+          id: "019a7b1a-b1a9-7a1f-bf57-aac6c0b423a4"
+          endpointId: "019a7b1a-16fe-78ae-ade6-93b1603f0c8f"
+          eventType: ord.OrderDispatched
+          eventId: "019a7b1a-d098-7402-893b-48fe3a65c1dc"
+          status: DELIVERED
+          attempts: 1
+          nextAttemptAt: null
+          lastResponseStatus: 200
+          lastError: null
+          deliveredAt: "2026-11-13T11:00:00Z"
+          createdAt: "2026-11-13T11:00:00Z"
+  "400":
+    $ref: "#/components/responses/BadRequest"
+  "401":
+    $ref: "#/components/responses/Unauthenticated"
+  "403":
+    $ref: "#/components/responses/Forbidden"
+  "404":
+    $ref: "#/components/responses/NotFound"
+  "409":
+    $ref: "#/components/responses/Conflict"
+  "422":
+    $ref: "#/components/responses/BusinessRuleViolation"
+  "429":
+    $ref: "#/components/responses/RateLimited"
+  "500":
+    $ref: "#/components/responses/InternalError"

@@ -3,13 +3,15 @@ import { createUuidV7Generator } from '@hakorem/kernel';
 import type { AuditTrail } from '../../../platform/audit/audit-trail';
 import type { Actor } from '../../../platform/context/request-context';
 import type { Transaction, UnitOfWork } from '../../../platform/database/unit-of-work';
-import { InvalidStateTransitionError, NotFoundError, VersionConflictError } from '../../../platform/errors/api-error';
+import { InvalidStateTransitionError, VersionConflictError } from '../../../platform/errors/api-error';
 import type { Cursors } from '../../../platform/http/cursor';
 import type { Idempotency, StoredResponse } from '../../../platform/idempotency/idempotency';
 import type { ApiCredentialRecord, ApiCredentials, Authoriser, IntegrationScope } from '../../iam';
 import { integrationFields, nextStatus, type IntegrationStatus } from '../domain/integration';
 import { ApiKeyShownOnceError, IntegrationNameTakenError } from './errors';
+import { IntegrationReach } from './integration-reach';
 import type { IntegrationRecord, IntegrationStore } from './integration-store';
+import type { WebhookStore } from './webhook-store';
 
 export const INTEGRATION_READ = 'api.integration.read';
 export const INTEGRATION_MANAGE = 'api.integration.manage';
@@ -70,9 +72,6 @@ export interface IntegrationUpdate {
   readonly branchIds?: readonly string[] | undefined;
 }
 
-/** The most integrations a farm keeps: every list reads them all and filters by what the reader may see. */
-const MAX_INTEGRATIONS = 500;
-
 /**
  * Integrations and their keys (FR-API-007, ADR-0112). An integration is a named third party with its own API_KEY
  * principal in IAM; its scope is that principal's role grants at whole branches, never wider than its maker holds and
@@ -84,6 +83,7 @@ const MAX_INTEGRATIONS = 500;
  */
 export class Integrations {
   private readonly nextId: () => string;
+  private readonly reach: IntegrationReach;
 
   constructor(
     private readonly uow: UnitOfWork,
@@ -94,8 +94,11 @@ export class Integrations {
     private readonly audit: AuditTrail,
     private readonly cursors: Cursors,
     private readonly clock: Clock,
+    /** Counts each integration's webhook endpoints (B12 continued 14); none counted in an instance built without it. */
+    private readonly webhooks: WebhookStore | null = null,
   ) {
     this.nextId = createUuidV7Generator(clock);
+    this.reach = new IntegrationReach(store, credentials, authoriser);
   }
 
   list(actor: Actor | undefined, q: { readonly cursor?: string | undefined; readonly limit: number }): Promise<Page<IntegrationView>> {
@@ -252,28 +255,19 @@ export class Integrations {
   }
 
   /** The integrations whose every branch the actor holds the permission at, whole-branch, by id. */
-  private async visibleIn(tx: Transaction, actor: Actor, permission: string): Promise<{ readonly record: IntegrationRecord; readonly scope: IntegrationScope }[]> {
-    const held = new Set((await this.authoriser.scopes(tx, actor, permission)).filter((g) => g.locationId === null).map((g) => g.branchId));
-    const all = await this.store.all(tx, MAX_INTEGRATIONS);
-    const scopes = await this.credentials.scopesOfIn(tx, all.map((r) => r.principalId));
-    return all
-      .map((record) => ({ record, scope: scopes.get(record.principalId) ?? { roleCodes: [], branchIds: [] } }))
-      .filter((v) => v.scope.branchIds.length > 0 && v.scope.branchIds.every((b) => held.has(b)));
+  private visibleIn(tx: Transaction, actor: Actor, permission: string): Promise<{ readonly record: IntegrationRecord; readonly scope: IntegrationScope }[]> {
+    return this.reach.visibleIn(tx, actor, permission);
   }
 
-  private async reachable(tx: Transaction, actor: Actor, permission: string, id: string, lock: boolean): Promise<IntegrationRecord> {
-    const record = await this.store.find(tx, id, lock);
-    if (record === null) throw new NotFoundError(`integration ${id}`);
-    const scope = (await this.credentials.scopesOfIn(tx, [record.principalId])).get(record.principalId)!;
-    const held = new Set((await this.authoriser.scopes(tx, actor, permission)).filter((g) => g.locationId === null).map((g) => g.branchId));
-    if (scope.branchIds.length === 0 || !scope.branchIds.every((b) => held.has(b))) throw new NotFoundError(`integration ${id}`);
-    return record;
+  private reachable(tx: Transaction, actor: Actor, permission: string, id: string, lock: boolean): Promise<IntegrationRecord> {
+    return this.reach.reachable(tx, actor, permission, id, lock);
   }
 
   private async views(tx: Transaction, records: readonly IntegrationRecord[]): Promise<IntegrationView[]> {
     const principals = records.map((r) => r.principalId);
     const scopes = await this.credentials.scopesOfIn(tx, principals);
     const counts = await this.credentials.countsIn(tx, principals);
+    const endpoints = this.webhooks === null ? new Map<string, number>() : await this.webhooks.endpointCounts(tx, records.map((r) => r.id));
     return records.map((r) => ({
       id: r.id,
       name: r.name,
@@ -284,7 +278,7 @@ export class Integrations {
       roles: scopes.get(r.principalId)?.roleCodes ?? [],
       branchIds: scopes.get(r.principalId)?.branchIds ?? [],
       credentialCount: counts.get(r.principalId) ?? 0,
-      webhookEndpointCount: 0,
+      webhookEndpointCount: endpoints.get(r.id) ?? 0,
       version: r.version,
     }));
   }

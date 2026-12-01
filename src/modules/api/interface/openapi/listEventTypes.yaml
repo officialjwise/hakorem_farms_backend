@@ -1,0 +1,81 @@
+operationId: listEventTypes
+tags:
+  - api
+summary: "List the events an integration can subscribe to"
+description: "FR-API-008, ADR-0113 (2.61.0). The events a webhook endpoint may subscribe to, by type, each with the permission its integration must hold where the event happens (A-438): `ord.OrderPlaced`, `ord.OrderCompleted`, `ord.OrderDispatched` (`ord.order.read`), `pay.PaymentCleared` (`pay.payment.read`) and `mdm.ProductChanged` (`mdm.product.read`). A receiver is sent the catalogue's fields of each event only: never a phone number, an address, a cost or a margin.\n\nPermission: `api.integration.read`."
+x-permission: api.integration.read
+x-error-codes:
+  - VALIDATION_FAILED
+  - UNAUTHENTICATED
+  - FORBIDDEN
+  - RATE_LIMITED
+parameters:
+  - name: cursor
+    in: query
+    required: false
+    schema:
+      type: string
+  - name: limit
+    in: query
+    required: false
+    schema:
+      $ref: "#/components/schemas/PageLimit"
+security:
+  - staffSession: []
+  - apiKey: []
+responses:
+  "200":
+    description: OK
+    headers:
+      X-Correlation-Id:
+        $ref: "#/components/headers/CorrelationId"
+    content:
+      application/json:
+        schema:
+          $ref: "#/components/schemas/EventTypePage"
+        examples:
+          default:
+            value:
+              data:
+                - type: mdm.ProductChanged
+                  version: 1
+                  description: "A product in the catalogue was created or changed"
+                  subscribable: true
+                - type: ord.OrderCompleted
+                  version: 1
+                  description: "An order was completed and invoiced, at the counter or on delivery"
+                  subscribable: true
+                - type: ord.OrderDispatched
+                  version: 1
+                  description: "An order left on a delivery"
+                  subscribable: true
+                - type: ord.OrderPlaced
+                  version: 1
+                  description: "An order was placed on any channel"
+                  subscribable: true
+                - type: pay.PaymentCleared
+                  version: 1
+                  description: "A payment cleared"
+                  subscribable: true
+              page:
+                nextCursor: null
+                limit: 25
+                hasMore: false
+          empty:
+            summary: "Nothing matches: no rows and no next page"
+            value:
+              data: []
+              page:
+                nextCursor: null
+                limit: 25
+                hasMore: false
+  "400":
+    $ref: "#/components/responses/BadRequest"
+  "401":
+    $ref: "#/components/responses/Unauthenticated"
+  "403":
+    $ref: "#/components/responses/Forbidden"
+  "429":
+    $ref: "#/components/responses/RateLimited"
+  "500":
+    $ref: "#/components/responses/InternalError"

@@ -154,7 +154,7 @@ import {
 import { AccountCreate as WhlAccountCreate, AccountUpdate as WhlAccountUpdate, ReasonBody as WhlReasonBody, StatementCreate as WhlStatementCreate, DunningPolicyReplace as WhlDunningPolicyReplace, StandingOrderCreate as WhlStandingOrderCreate, StandingOrderUpdate as WhlStandingOrderUpdate, BadDebtWriteOff as WhlBadDebtWriteOff, DocumentSendRequest as StatementSendRequest } from '../../../src/modules/whl/interface/schemas';
 import { OverheadAllocationCreate as CstOverheadAllocationCreate } from '../../../src/modules/cst/interface/schemas';
 import { ExceptionReviewCreate, ReportRunCreate, ReportScheduleCreate, ReportScheduleUpdate } from '../../../src/modules/rpt/interface/schemas';
-import { ApiCredentialCreate, IntegrationCreate, IntegrationUpdate, ReasonRequest as IntegrationReason } from '../../../src/modules/api/interface/schemas';
+import { ApiCredentialCreate, IntegrationCreate, IntegrationUpdate, ReasonRequest as IntegrationReason, WebhookEndpointCreate, WebhookEndpointUpdate } from '../../../src/modules/api/interface/schemas';
 import { CapitalTransactionCreate as CapCapitalTransactionCreate, InvestorCreate as CapInvestorCreate, InvestorUpdate as CapInvestorUpdate, PaymentCreate as CapPaymentCreate, RunCreate as CapRunCreate, InvestorDocumentCreate as CapInvestorDocumentCreate, FinancingCreate as CapFinancingCreate, RepaymentCreate as CapRepaymentCreate } from '../../../src/modules/cap/interface/schemas';
 import {
   PublicQuoteRequest as QuoPublicQuoteRequest,
@@ -516,6 +516,8 @@ describe('request schemas in code and contract agree (ADR-0031)', () => {
     runReport: ReportRunCreate,
     createReportSchedule: ReportScheduleCreate,
     createIntegration: IntegrationCreate,
+    createWebhookEndpoint: WebhookEndpointCreate,
+    updateWebhookEndpoint: WebhookEndpointUpdate,
     updateIntegration: IntegrationUpdate,
     suspendIntegration: IntegrationReason,
     resumeIntegration: IntegrationReason,

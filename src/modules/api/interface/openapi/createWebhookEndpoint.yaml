@@ -1,0 +1,85 @@
+operationId: createWebhookEndpoint
+tags:
+  - api
+summary: "Add a webhook endpoint"
+description: "FR-API-008, FR-API-010, ADR-0113, A-438, A-439 (2.61.0). The URL must be `https://`, carry no user name or password, name a public host (not a single label such as `localhost`), and every address it resolves to must be public: a loopback, private, link-local (169.254.169.254 included), unique-local, multicast or reserved address is 422 `WEBHOOK_URL_NOT_ALLOWED` with the rule in `details[].code` (`NOT_HTTPS`, `CREDENTIALS`, `INTERNAL_NAME`, `MALFORMED`, `TOO_LONG`, `LOOPBACK`, `PRIVATE`, `LINK_LOCAL`, `UNSPECIFIED`, `MULTICAST`, `RESERVED`, `UNRESOLVED`); it is checked again at every send. Each event type must be in `listEventTypes` and readable by the integration over the whole of every branch it reaches, else 422 `WEBHOOK_SCOPE_TOO_WIDE` naming each (`UNKNOWN_EVENT`, `NOT_IN_SCOPE`, field `/eventTypes/<type>`). The signing secret is in this answer once (`signingSecret`) and kept only sealed; a replay of this request with the same idempotency key is 422 `WEBHOOK_SECRET_SHOWN_ONCE`. A suspended integration is 422 `INVALID_STATE_TRANSITION`. Every refusal and every endpoint saved is on the daily exception report (abuse cases 80 and 81).\n\nPermission: `api.webhook.manage`.\n\nRequires step-up: a TOTP code entered within the last five minutes on this session."
+x-permission: api.webhook.manage
+x-requires-step-up: true
+x-error-codes:
+  - VALIDATION_FAILED
+  - IDEMPOTENCY_KEY_REQUIRED
+  - IDEMPOTENCY_KEY_REUSED
+  - UNAUTHENTICATED
+  - FORBIDDEN
+  - CSRF_TOKEN_INVALID
+  - ORIGIN_NOT_ALLOWED
+  - STEP_UP_REQUIRED
+  - TOTP_ENROLMENT_REQUIRED
+  - NOT_FOUND
+  - WEBHOOK_URL_NOT_ALLOWED
+  - WEBHOOK_SCOPE_TOO_WIDE
+  - WEBHOOK_SECRET_SHOWN_ONCE
+  - INVALID_STATE_TRANSITION
+  - RATE_LIMITED
+parameters:
+  - name: id
+    in: path
+    required: true
+    schema:
+      type: string
+      format: uuid
+  - $ref: "#/components/parameters/IdempotencyKey"
+  - $ref: "#/components/parameters/CsrfToken"
+security:
+  - staffSession: []
+  - apiKey: []
+requestBody:
+  required: true
+  content:
+    application/json:
+      schema:
+        $ref: "#/components/schemas/WebhookEndpointCreate"
+      example:
+        url: "https://procurement.royalpalm.example/hooks/hakorem"
+        eventTypes:
+          - ord.OrderDispatched
+          - ord.OrderCompleted
+responses:
+  "201":
+    description: OK
+    headers:
+      X-Correlation-Id:
+        $ref: "#/components/headers/CorrelationId"
+    content:
+      application/json:
+        schema:
+          $ref: "#/components/schemas/WebhookEndpointCreated"
+        example:
+          endpoint:
+            id: "019a7b1a-16fe-78ae-ade6-93b1603f0c8f"
+            integrationId: "019a7a95-2c0a-7b48-a080-bd527bb33630"
+            url: "https://procurement.royalpalm.example/hooks/hakorem"
+            eventTypes:
+              - ord.OrderDispatched
+              - ord.OrderCompleted
+            status: ACTIVE
+            lastDeliveryAt: "2026-11-13T11:00:00Z"
+            failingSince: null
+            version: 1
+          signingSecret: whsec_EXAMPLE-NOT-A-REAL-SECRET
+  "400":
+    $ref: "#/components/responses/BadRequest"
+  "401":
+    $ref: "#/components/responses/Unauthenticated"
+  "403":
+    $ref: "#/components/responses/Forbidden"
+  "404":
+    $ref: "#/components/responses/NotFound"
+  "409":
+    $ref: "#/components/responses/Conflict"
+  "422":
+    $ref: "#/components/responses/BusinessRuleViolation"
+  "429":
+    $ref: "#/components/responses/RateLimited"
+  "500":
+    $ref: "#/components/responses/InternalError"
