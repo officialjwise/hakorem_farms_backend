@@ -130,7 +130,8 @@ Each opener follows the pattern B0 set in `docs/sessions/B00-architecture.md` ("
 | B12 continued 8 | `B12c8-rpt-reports-api.md` | `b12c8-rpt-reports-api` | B4 to B12 | runReport answers the six operational codes (STOCK_ON_HAND, AGEING_STOCK, EXPIRING_LOTS, MORTALITY_RATE, FEED_CONVERSION, DELIVERY_PERFORMANCE) in their contract examples' columns, each tied to its module of record, on screen and as PDF and XLSX (built; the session split, A-416) |
 | B12 continued 9 | `B12c9-rpt-reports-api.md` | `b12c9-rpt-reports-api` | B4 to B12 | The reporting facts and FR-RPT-010's drift report a 1-pesewa change and correct nothing; schedules deliver once per occurrence; runReport answers the egg reports, the VAT return (tied to the ledger's tax accounts to the pesewa) and the statement and exception exports in their examples' columns as PDF and XLSX; the owner dashboard answers within NFR-023 from the hk_report connection with `alerts` and `exceptionsToday` no longer pending; the public API's keys and signed webhooks pass their abuse tests (inserted by B12 continued 8, A-416) |
 | B12 continued 10 | `B12c10-rpt-reports-api.md` | `b12c10-rpt-reports-api` | B4 to B12 | (split after the ledger reports, A-423: the egg reports and the public API are B12 continued 11's) runReport answers the egg reports, the VAT return (tied to the ledger's tax accounts to the pesewa) and the statement and exception exports in their examples' columns as PDF and XLSX; the owner dashboard answers within NFR-023 from the hk_report connection with `alerts` and `exceptionsToday` no longer pending; the public API's keys and signed webhooks pass their abuse tests (inserted by B12 continued 9, A-298) |
-| B12 continued 11 | `B12c11-rpt-eggs-api.md` | `b12c11-rpt-eggs-api` | B4 to B12 | runReport answers EGG_SALES_BY_SHOP, EGG_CRATE_MARGIN (margin over the selling price), EGG_BREAKAGE and EGG_STOCK_VALUATION in their contract examples' columns, on screen and as PDF and XLSX, each tied to its module of record; the public API's keys and signed webhooks pass their abuse tests (inserted by B12 continued 10, A-423) |
+| B12 continued 11 | `B12c11-rpt-eggs-api.md` | `b12c11-rpt-eggs-api` | B4 to B12 | runReport answers EGG_SALES_BY_SHOP, EGG_CRATE_MARGIN (margin over the selling price), EGG_BREAKAGE and EGG_STOCK_VALUATION in their contract examples' columns, on screen and as PDF and XLSX, each tied to its module of record; the public API's keys and signed webhooks pass their abuse tests (inserted by B12 continued 10, A-423; CR-067 added by the parent session, 2026-12-01; split by B12 continued 11, A-428: the egg reports built, CR-067 and the public API to B12 continued 12) |
+| B12 continued 12 | `B12c12-pay-api.md` | `b12c12-pay-api` | B4 to B12 | getPayment and getReconciliationBreak answer `pendingApproval` (CR-067) for every reader, null once decided or cancelled, `EXPIRED` past `expiresAt`, opening nothing without `iam.approval.read`; a mobile money success after a failure is a `PROVIDER_PAID_AFTER_FAILURE` break on the exception report (BL-108); the public API's keys and signed webhooks pass their abuse tests (inserted by B12 continued 11, A-428) |
 | B09r | `B09r-reconciliation-real-files.md` | `b09r-reconciliation-real-files` | B4 to B12 | Settlements read from Paystack's Settlements API and the bank parser written against the bank's real export; every matching rule names its source file; no real file committed; runs when both files exist, before B13 at the latest |
 | B13 | `B13-hardening-deploy.md` | `b13-hardening-deploy` | B13 — Hardening, smoke suite and deploy | Every non-functional target met and evidenced on the live server |
 
@@ -5148,7 +5149,7 @@ Stop at the gate and write docs/sessions/B12c10-rpt-reports-api.md.
 
 ## B12 continued 11 — The egg reports and the public API
 
-Branch `b12c11-rpt-eggs-api`, from `main`. Report `docs/sessions/B12c11-rpt-eggs-api.md`. Inserted by B12 continued 10 (A-423, ADR-0026 Amendments): B12 continued 10 built the owner dashboard on the reporting connection with its cache and its exceptions, the VAT return and the four statement and exception exports, to a merged green gate (ADR-0109, A-420 to A-422, migrations 0396 to 0399, contract 2.57.0), and moved the rest of its scope here unchanged. Gate: runReport answers the four egg report codes in their contract examples' columns, on screen and as PDF and XLSX, each tied to its module of record (eggs sold to ORD's completed lines, cost and breakage to INV's movements, stock to `getStockOnHand`); the public API's keys and signed webhooks pass their abuse tests. If the phase cannot reach that gate it splits again at the first boundary its context will not reach, after a merged green gate: (a) the egg reports; (b) the public API.
+Branch `b12c11-rpt-eggs-api`, from `main`. Report `docs/sessions/B12c11-rpt-eggs-api.md`. Inserted by B12 continued 10 (A-423, ADR-0026 Amendments): B12 continued 10 built the owner dashboard on the reporting connection with its cache and its exceptions, the VAT return and the four statement and exception exports, to a merged green gate (ADR-0109, A-420 to A-422, migrations 0396 to 0399, contract 2.57.0), and moved the rest of its scope here unchanged. Gate: runReport answers the four egg report codes in their contract examples' columns, on screen and as PDF and XLSX, each tied to its module of record (eggs sold to ORD's completed lines, cost and breakage to INV's movements, stock to `getStockOnHand`); the public API's keys and signed webhooks pass their abuse tests. If the phase cannot reach that gate it splits again at the first boundary its context will not reach, after a merged green gate: (a) the egg reports; (b) the public API. **CR-067 added (the parent session, 2026-12-01, ADR-0026 Amendments):** between (a) and (b), `pendingApproval` on PAY's `Payment` and `ReconciliationBreak` (CR-067), its gate that both reads answer it for every reader, null once decided or cancelled, `EXPIRED` past `expiresAt`, and that `approvalRequestId` opens nothing without `iam.approval.read`. **Split by B12 continued 11 (A-428):** the egg reports were built and merged to their gate (ADR-0110, A-424 to A-427, migrations 0400 to 0404, contract 2.58.0); CR-067, BL-108 and the public API moved to B12 continued 12.
 
 ```text
 Read CLAUDE.md, docs/SHARED_BRIEF.md and the B4 to B12 section of docs/BUILD_PROMPT.md.
@@ -5179,6 +5180,41 @@ before):
 2. API: the public API with keys (hashed, scoped, revocable, rate-limited; a key never in a log line) and webhooks
    (signed, replay-safe, retried through the outbox).
 Stop at the gate and write docs/sessions/B12c11-rpt-eggs-api.md.
+```
+
+## B12 continued 12 — A payment's waiting approval, a late mobile money success and the public API
+
+Branch `b12c12-pay-api`, from `main`. Report `docs/sessions/B12c12-pay-api.md`. Inserted by B12 continued 11 (A-428, ADR-0026 Amendments): B12 continued 11 built the four egg reports to a merged green gate (ADR-0110, A-424 to A-427, migrations 0400 to 0404, contract 2.58.0) and moved the rest of its scope here. Gate: `getPayment` and `getReconciliationBreak` answer `pendingApproval` in CR-067's `PendingApproval` shape for every caller who may read them (a waiting reversal on the payment and on a check about it; a waiting confirmation or resolution on both; null once decided or cancelled; `EXPIRED` past `expiresAt`; `approvalRequestId` opens nothing for a reader without `iam.approval.read`); a mobile money success the provider reports after the payment had failed is raised as a `PROVIDER_PAID_AFTER_FAILURE` break, as a card's is, and reaches the daily exception report (BL-108); the public API's keys (hashed, scoped, revocable, rate-limited, never in a log line) and signed webhooks (replay-safe, retried through the outbox) pass their abuse tests, which reach the exception report. If the phase cannot reach that gate it splits at the first boundary its context will not reach, after a merged green gate: (a) CR-067 and BL-108; (b) the public API.
+
+```text
+Read CLAUDE.md, docs/SHARED_BRIEF.md and the B4 to B12 section of docs/BUILD_PROMPT.md.
+List docs/sessions/ and read only the most recent report (docs/sessions/B12c11-rpt-eggs-api.md).
+Read ../frontend/docs/CONTRACT_REQUESTS.md as committed on the frontend's main (CLAUDE.md): implement what is
+reasonable, record in the report what you declined and why, never edit that file and never open frontend source.
+For this phase, read CR-067 on the frontend's main, BL-108 in docs/BACKLOG.md, the API requirement block of docs/SRS.md
+(nothing else from the SRS), docs/data-model/pay.md, iam.md and api.md, the PAY, IAM and API cards in
+docs/MODULE_BOUNDARIES.md, ADR-0023, ADR-0026, ADR-0035 and section 4 of docs/security/THREAT_MODEL.md (cases 9, 73 and
+76, and the rows 77 to 82 this phase may add). Use docs/prompts/module-build-prompt.md as the recipe. Load
+hakorem-endpoint and hakorem-security-review.
+Do not read any other document unless this phase needs it.
+
+Confirm in three lines: the phase, its scope, and its gate.
+Then execute B12 continued 12 only, on branch b12c12-pay-api, in this order (PAY and IAM are shared: additive only, a
+new read through IAM's index.ts for the approval by subject and no change to any existing function's answer; ask the
+parent session first before changing an existing function):
+1. PAY: `pendingApproval` on `Payment` and `ReconciliationBreak` (CR-067), always sent, null when nothing waits, in the
+   requested `PendingApproval` shape: `waitsOn` names the approving permission and the seeded role codes that hold it
+   at the branch (never people's names) and that the requester cannot decide it; no new permission. Tests: a waiting
+   reversal shows on the payment and on a check about it; a waiting confirmation shows on both; null once decided or
+   cancelled; `EXPIRED` past `expiresAt`; a reader without `iam.approval.read` still sees the field but cannot open the
+   request.
+2. PAY: BL-108, a mobile money success the provider reports after the payment had failed is raised as a break
+   (`PROVIDER_PAID_AFTER_FAILURE`), as a card's is, and reaches the daily exception report.
+3. API: the public API with keys (hashed, scoped, revocable, rate-limited; a key never in a log line) and webhooks
+   (signed, replay-safe, retried through the outbox; hakorem-security-review; abuse cases 77 onward reach the
+   exception report). Extend the seed with an API client that has no usable secret; never seed a password, token or
+   key.
+Stop at the gate and write docs/sessions/B12c12-pay-api.md.
 ```
 
 ## B09r — The reconciliation rules rewritten against the real files

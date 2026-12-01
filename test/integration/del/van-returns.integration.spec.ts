@@ -261,6 +261,15 @@ describe("the van's two other ways out: returned to stock or written off with a 
     expect(event.payload).toMatchObject({ reasonCode: 'SPOILED', unaccounted: false, valuePesewas: Number(row.value), abuseCases: [] });
   });
 
+  it('puts B on the egg breakage report as rejected at the door, its eggs and value the van write-off’s own (CR-060)', async () => {
+    const row = await one<{ value: string }>('SELECT written_off_value_pesewas::text AS value FROM del.delivery WHERE id = $1', [crate.B.deliveryId]);
+    const today = toBusinessDate(clock.now());
+    const report = await post('manager', '/reports/EGG_BREAKAGE/run', { parameters: { from: today, to: today, branchId }, format: 'SCREEN' });
+    expect(report.status, JSON.stringify(report.body)).toBe(201);
+    const door = (report.body.result.rows as Record<string, unknown>[]).filter((r) => r['stage'] === 'Rejected at the door');
+    expect(door).toEqual([expect.objectContaining({ reasonCode: 'SPOILED', eggs: 30, crates: '1.000', valueAtCostPesewas: Number(row.value) })]);
+  });
+
   it('holds C on the van while its unaccounted write-off waits above the threshold; refused, it stays; approved, it leaves and is the driver\'s variance', async () => {
     await setThreshold(1);
     try {

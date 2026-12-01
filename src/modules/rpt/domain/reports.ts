@@ -21,6 +21,10 @@ export const REPORT_CODES = [
   'BALANCE_SHEET',
   'TRIAL_BALANCE',
   'DAILY_EXCEPTIONS',
+  'EGG_SALES_BY_SHOP',
+  'EGG_CRATE_MARGIN',
+  'EGG_BREAKAGE',
+  'EGG_STOCK_VALUATION',
 ] as const;
 export type ReportCode = (typeof REPORT_CODES)[number];
 export type ReportFormat = 'SCREEN' | 'PDF' | 'XLSX';
@@ -173,6 +177,46 @@ export const COLUMNS: Readonly<Record<ReportCode, readonly ReportColumn[]>> = {
     { key: 'summary', label: 'Summary', type: 'TEXT' },
     { key: 'abuseCases', label: 'Abuse cases', type: 'TEXT' },
     { key: 'review', label: 'Review', type: 'TEXT' },
+  ],
+  EGG_SALES_BY_SHOP: [
+    { key: 'branch', label: 'Branch', type: 'TEXT' },
+    { key: 'channel', label: 'Channel', type: 'TEXT' },
+    { key: 'cratesSold', label: 'Crates sold', type: 'QUANTITY' },
+    { key: 'looseEggsSold', label: 'Loose eggs sold', type: 'INTEGER' },
+    { key: 'eggsSold', label: 'Eggs sold', type: 'INTEGER' },
+    { key: 'netSalesPesewas', label: 'Net sales', type: 'PESEWAS' },
+    { key: 'taxPesewas', label: 'Tax', type: 'PESEWAS' },
+  ],
+  EGG_CRATE_MARGIN: [
+    { key: 'branch', label: 'Branch', type: 'TEXT' },
+    { key: 'eggsSold', label: 'Eggs sold', type: 'INTEGER' },
+    { key: 'cratesSold', label: 'Crates sold', type: 'QUANTITY' },
+    { key: 'netSalesPesewas', label: 'Net sales', type: 'PESEWAS' },
+    { key: 'costOfSalesPesewas', label: 'Cost of sales', type: 'PESEWAS' },
+    { key: 'breakagePesewas', label: 'Breakage at cost', type: 'PESEWAS' },
+    { key: 'pricePerCratePesewas', label: 'Price per crate', type: 'PESEWAS' },
+    { key: 'costPerCratePesewas', label: 'Cost per crate after breakage', type: 'PESEWAS' },
+    { key: 'marginPerCratePesewas', label: 'Margin per crate', type: 'PESEWAS' },
+    { key: 'marginIsNegative', label: 'Negative margin', type: 'TEXT' },
+    { key: 'marginPercent', label: 'Margin % of price', type: 'PERCENT' },
+  ],
+  EGG_BREAKAGE: [
+    { key: 'branch', label: 'Branch', type: 'TEXT' },
+    { key: 'stage', label: 'Stage', type: 'TEXT' },
+    { key: 'reasonCode', label: 'Reason', type: 'TEXT' },
+    { key: 'reason', label: 'Description', type: 'TEXT' },
+    { key: 'eggs', label: 'Eggs', type: 'INTEGER' },
+    { key: 'crates', label: 'Crates', type: 'QUANTITY' },
+    { key: 'valueAtCostPesewas', label: 'Value at cost', type: 'PESEWAS' },
+  ],
+  EGG_STOCK_VALUATION: [
+    { key: 'branch', label: 'Branch', type: 'TEXT' },
+    { key: 'location', label: 'Location', type: 'TEXT' },
+    { key: 'product', label: 'Product', type: 'TEXT' },
+    { key: 'crates', label: 'Whole crates', type: 'INTEGER' },
+    { key: 'looseEggs', label: 'Loose eggs', type: 'INTEGER' },
+    { key: 'eggs', label: 'Eggs', type: 'INTEGER' },
+    { key: 'valueAtCostPesewas', label: 'Value at cost', type: 'PESEWAS' },
   ],
 };
 

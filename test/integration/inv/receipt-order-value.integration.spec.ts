@@ -114,6 +114,24 @@ describe('a receipt line against an order line is valued by the server unless a 
     expect(drafted.body.lines[0].valuePesewas).toBe(3_600);
   });
 
+  it('puts eggs a posted receipt rejected as cracked or broken on the egg breakage report as received broken, with no cost (CR-060)', async () => {
+    const order = await ordered('3.000', 4_751);
+    const drafted = await receipt(order, { purchaseOrderLineId: order.line, uom: 'CRATE', qtyReceived: '2.000', qtyRejected: '1.000', rejectionReasonCode: 'BROKEN' });
+    expect((await post(storekeeper, `/goods-receipts/${drafted.body.id}/post`)).status).toBe(200);
+    const rejected = await admin().query<{ reason: string; eggs: string }>(
+      `SELECT l.rejection_reason_code AS reason, sum(l.qty_rejected)::int::text AS eggs FROM inv.goods_receipt_line l JOIN inv.goods_receipt r ON r.id = l.goods_receipt_id
+        WHERE r.status = 'POSTED' AND l.qty_rejected > 0 GROUP BY 1 ORDER BY 1`,
+    );
+    expect(rejected.rows).toEqual([{ reason: 'BROKEN', eggs: '30' }, { reason: 'CRACKED', eggs: '7' }]);
+    const report = await post(owner, '/reports/EGG_BREAKAGE/run', { parameters: { from: today(), to: today() }, format: 'SCREEN' });
+    expect(report.status, JSON.stringify(report.body)).toBe(201);
+    expect((report.body.result.rows as Record<string, unknown>[]).filter((r) => r['stage'] === 'Received broken')).toEqual([
+      expect.objectContaining({ reasonCode: 'BROKEN', reason: 'Broken on arrival', eggs: 30, crates: '1.000', valueAtCostPesewas: null }),
+      expect.objectContaining({ reasonCode: 'CRACKED', reason: 'Cracked on arrival', eggs: 7, crates: '0.233', valueAtCostPesewas: null }),
+    ]);
+    expect(report.body.result.totals).toMatchObject({ eggsRejectedOnReceipt: 37 });
+  });
+
   it('values the lines again from the order when a draft is changed with no value typed', async () => {
     const order = await ordered('1.000', 4_751);
     const drafted = await receipt(order, { purchaseOrderLineId: order.line, qtyReceived: '23.000', qtyRejected: '7.000', rejectionReasonCode: 'CRACKED' });

@@ -158,7 +158,49 @@ export interface ReportSource {
   taxLedger(tx: Transaction, period: Period, branchIds: readonly string[]): Promise<TaxLedgerRow[]>;
   /** Each levy row of the issued sales documents' lines dated in the period at the branches. */
   taxedLines(tx: Transaction, period: Period, branchIds: readonly string[]): Promise<TaxedLineRow[]>;
+  /** Every product counted in eggs (its base unit `EGG`), with its live crate conversion or null (CR-060, A-424). */
+  eggUnits(tx: Transaction): Promise<EggUnitRow[]>;
+  /**
+   * The egg lines of the orders completed in the period at the branches (A-424, A-425): each in eggs by the product's
+   * live factor, its own invoice or receipt line's net and tax, and its cost of sales as CST reads it.
+   */
+  eggSaleLines(tx: Transaction, period: Period, branchIds: readonly string[]): Promise<EggSaleRow[]>;
+  /** Eggs written off from stock in the period at the branches by stage and reason, and eggs posted receipts rejected (A-426). */
+  eggLosses(tx: Transaction, period: Period, branchIds: readonly string[]): Promise<EggLossRow[]>;
 }
+
+/** A product counted in eggs and how many eggs its crate holds, as its exact conversion; null without a crate. */
+export interface EggUnitRow {
+  readonly productId: string;
+  readonly crate: { readonly numerator: bigint; readonly denominator: bigint } | null;
+}
+
+/** A completed order's egg line. */
+export interface EggSaleRow {
+  readonly lineId: string;
+  readonly branchId: string;
+  readonly channel: string;
+  readonly productId: string;
+  readonly soldUom: string;
+  readonly soldQty: string;
+  readonly eggs: string;
+  readonly netPesewas: bigint;
+  readonly taxPesewas: bigint;
+  readonly costPesewas: bigint;
+}
+
+/** Eggs lost at a branch at one stage for one reason, of one product. */
+export interface EggLossRow {
+  readonly branchId: string;
+  readonly productId: string;
+  readonly stage: 'ON_RECEIPT' | 'IN_STORE' | 'AT_PICKING' | 'AT_THE_DOOR';
+  readonly reasonCode: string;
+  readonly reason: string;
+  readonly eggs: string;
+  /** At cost; null for eggs a receipt rejected (never stocked). */
+  readonly valuePesewas: bigint | null;
+}
+
 
 export interface StatementAccountRow {
   readonly accountId: string;

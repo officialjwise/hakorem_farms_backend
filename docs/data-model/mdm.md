@@ -178,6 +178,10 @@ For RPT only (ADR-0011, ADR-0023): `product_id`, `sku`, `name`, `tracking`, `sto
 
 Every levy (`id`, `code`, `name`, `sort_order`, `is_active`: false once removed), in the order a return is filed. Read by RPT's VAT return (ADR-0109).
 
+### `mdm.pub_product_unit` · published view (B12 continued 11, migration 0400)
+
+Each product's base unit (`product_id`, `base_uom`, `uom` = the base unit, `numerator` 1, `denominator` 1) and one row per live conversion into it (`uom` the unit it converts from, its exact `numerator` and `denominator`), the same factors as `mdm.uom_to_base`. Read by RPT's egg reports (ADR-0110): an egg is a product whose base unit is `EGG`, its crate its `CRATE` row.
+
 ### `mdm.customer_tier` · MASTER
 
 Customer tiers, an input to pricing.

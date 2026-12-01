@@ -1,7 +1,11 @@
 import type { Transaction } from '../../../platform/database/unit-of-work';
 import type { Period } from '../domain/dashboard';
 import type { ReportCode, ReportFormat } from '../domain/reports';
+import { CRATE_UNIT, EGG_UNIT } from '../domain/eggs';
 import type {
+  EggLossRow,
+  EggSaleRow,
+  EggUnitRow,
   CompletedOrderRow,
   CustomerListRow,
   DefinitionRecord,
@@ -451,5 +455,121 @@ export class PgReportSource implements ReportSource {
       [period.from, period.to, branchIds],
     );
     return rows.map((r) => ({ lineId: r.line_id, levyId: r.levy_id, direction: r.kind === 'CREDIT_NOTE' ? 'CREDIT' : 'SALE', treatment: r.treatment, ratePercent: r.rate, basePesewas: BigInt(r.base) }));
+  }
+
+  async eggUnits(tx: Transaction): Promise<EggUnitRow[]> {
+    const { rows } = await tx.query<{ product_id: string; numerator: string | null; denominator: string | null }>(
+      `SELECT b.product_id, c.numerator::text AS numerator, c.denominator::text AS denominator
+         FROM mdm.pub_product_unit b
+         LEFT JOIN mdm.pub_product_unit c ON c.product_id = b.product_id AND c.uom = $2
+        WHERE b.base_uom = $1 AND b.uom = $1
+        ORDER BY b.product_id`,
+      [EGG_UNIT, CRATE_UNIT],
+    );
+    return rows.map((r) => ({ productId: r.product_id, crate: r.numerator === null ? null : { numerator: BigInt(r.numerator), denominator: BigInt(r.denominator!) } }));
+  }
+
+  async eggSaleLines(tx: Transaction, period: Period, branchIds: readonly string[]): Promise<EggSaleRow[]> {
+    // A completed order's egg lines in eggs by the product's live factor; each line's net and tax from its own invoice or
+    // receipt line; its cost of sales as CST's margin reads it (the issues of the line, a reversal taking back, a return
+    // made by the time the order completed taking back, and any negative-stock cost settled on them).
+    const { rows } = await tx.query<{ line_id: string; branch_id: string; channel: string; product_id: string; sold_uom: string; sold_qty: string; eggs: string; net: string; tax: string; cost: string }>(
+      `WITH lines AS (
+         SELECT l.line_id, l.order_id, l.branch_id, l.channel, l.product_id, l.sold_uom, l.sold_qty, l.completed_at,
+                l.sold_qty * u.numerator / u.denominator AS eggs
+           FROM ord.pub_completed_sale_line l
+           JOIN mdm.pub_product_unit u ON u.product_id = l.product_id AND u.uom = l.sold_uom AND u.base_uom = $4
+          WHERE l.branch_id = ANY ($1::uuid[]) AND l.business_date BETWEEN $2::date AND $3::date),
+       billed AS (
+         SELECT d.order_line_ref AS line_id, sum(d.net_pesewas) AS net, sum(x.tax) AS tax
+           FROM bil.pub_document_line d
+           JOIN lines l ON l.line_id = d.order_line_ref
+           CROSS JOIN LATERAL (SELECT COALESCE(sum(t.amount_pesewas), 0) AS tax FROM bil.pub_document_line_tax t WHERE t.line_id = d.line_id) x
+          WHERE d.kind IN ('INVOICE', 'RECEIPT')
+          GROUP BY d.order_line_ref),
+       costed AS (
+         SELECT l.line_id,
+                sum(CASE WHEN (COALESCE(r.movement_type, m.movement_type) = 'SALE_RETURN') <> (m.reverses_movement_id IS NOT NULL) THEN -m.value_pesewas ELSE m.value_pesewas END) AS cost
+           FROM inv.pub_movement m
+           LEFT JOIN inv.pub_movement r ON r.id = m.reverses_movement_id
+           LEFT JOIN inv.pub_movement i ON i.id = COALESCE(m.returns_movement_id, r.returns_movement_id)
+           JOIN lines l ON l.line_id = COALESCE(i.source_line_ref, r.source_line_ref, m.source_line_ref)
+          WHERE COALESCE(r.movement_type, m.movement_type) IN ('SALE_ISSUE', 'SALE_ISSUE_OFFLINE', 'SALE_RETURN')
+            AND m.product_id = l.product_id AND m.occurred_at <= l.completed_at
+          GROUP BY l.line_id),
+       settled AS (
+         SELECT l.line_id, sum(n.cost_pesewas) AS cost
+           FROM inv.pub_negative_stock_cost n
+           JOIN inv.pub_movement m ON m.id = n.sale_movement_id
+           JOIN lines l ON l.line_id = m.source_line_ref
+          GROUP BY l.line_id)
+       SELECT l.line_id, l.branch_id, l.channel, l.product_id, l.sold_uom, l.sold_qty::numeric(14,3)::text AS sold_qty,
+              l.eggs::numeric(14,3)::text AS eggs, COALESCE(b.net, 0)::text AS net, COALESCE(b.tax, 0)::text AS tax,
+              (COALESCE(c.cost, 0) + COALESCE(s.cost, 0))::text AS cost
+         FROM lines l
+         LEFT JOIN billed b ON b.line_id = l.line_id
+         LEFT JOIN costed c ON c.line_id = l.line_id
+         LEFT JOIN settled s ON s.line_id = l.line_id
+        ORDER BY l.line_id`,
+      [branchIds, period.from, period.to, EGG_UNIT],
+    );
+    return rows.map((r) => ({
+      lineId: r.line_id,
+      branchId: r.branch_id,
+      channel: r.channel,
+      productId: r.product_id,
+      soldUom: r.sold_uom,
+      soldQty: r.sold_qty,
+      eggs: r.eggs,
+      netPesewas: BigInt(r.net),
+      taxPesewas: BigInt(r.tax),
+      costPesewas: BigInt(r.cost),
+    }));
+  }
+
+  async eggLosses(tx: Transaction, period: Period, branchIds: readonly string[]): Promise<EggLossRow[]> {
+    // Eggs written off from stock (adjustment losses, a reversal taking back), by where the adjustment came from: a
+    // pick's breakage, a failed delivery's write-off from the van, or else the store; and eggs a posted goods receipt
+    // rejected, which never entered stock.
+    const { rows } = await tx.query<{ branch_id: string; product_id: string; stage: EggLossRow['stage']; reason_code: string; reason: string | null; eggs: string; value: string | null }>(
+      `WITH eggs AS (SELECT u.product_id FROM mdm.pub_product_unit u WHERE u.base_uom = $4 AND u.uom = $4),
+       losses AS (
+         SELECT m.branch_id, m.product_id,
+                CASE WHEN p.stock_adjustment_id IS NOT NULL THEN 'AT_PICKING' WHEN w.write_off_document_id IS NOT NULL THEN 'AT_THE_DOOR' ELSE 'IN_STORE' END AS stage,
+                COALESCE(o.reason_code, m.reason_code) AS reason_code,
+                CASE WHEN m.reverses_movement_id IS NULL THEN m.qty_base ELSE -m.qty_base END AS qty,
+                CASE WHEN m.reverses_movement_id IS NULL THEN m.value_pesewas ELSE -m.value_pesewas END AS value
+           FROM inv.pub_movement m
+           JOIN eggs e ON e.product_id = m.product_id
+           LEFT JOIN inv.pub_movement o ON o.id = m.reverses_movement_id
+           LEFT JOIN ord.pub_pick_breakage p ON p.stock_adjustment_id = COALESCE(o.source_document_id, m.source_document_id)
+           LEFT JOIN del.pub_delivery_write_off w ON w.write_off_document_id = COALESCE(o.source_document_id, m.source_document_id)
+          WHERE COALESCE(o.movement_type, m.movement_type) = 'ADJUST_LOSS' AND m.branch_id = ANY ($1::uuid[])
+            AND (m.occurred_at AT TIME ZONE 'Africa/Accra')::date BETWEEN $2::date AND $3::date),
+       rejected AS (
+         SELECT g.branch_id, g.product_id, 'ON_RECEIPT' AS stage, g.rejection_reason_code AS reason_code, g.qty_rejected AS qty, NULL::bigint AS value
+           FROM inv.pub_goods_receipt_rejection g
+           JOIN eggs e ON e.product_id = g.product_id
+          WHERE g.branch_id = ANY ($1::uuid[]) AND g.rejection_reason_code IS NOT NULL
+            AND (g.posted_at AT TIME ZONE 'Africa/Accra')::date BETWEEN $2::date AND $3::date),
+       every AS (SELECT * FROM losses UNION ALL SELECT * FROM rejected)
+       SELECT a.branch_id, a.product_id, a.stage, a.reason_code, rc.description AS reason,
+              sum(a.qty)::numeric(14,3)::text AS eggs, sum(a.value)::text AS value
+         FROM every a
+         LEFT JOIN mdm.pub_reason_code rc ON rc.code = a.reason_code
+        GROUP BY a.branch_id, a.product_id, a.stage, a.reason_code, rc.description
+       HAVING sum(a.qty) <> 0
+        ORDER BY a.branch_id, a.stage, a.reason_code, a.product_id`,
+      [branchIds, period.from, period.to, EGG_UNIT],
+    );
+    return rows.map((r) => ({
+      branchId: r.branch_id,
+      productId: r.product_id,
+      stage: r.stage,
+      reasonCode: r.reason_code,
+      reason: r.reason ?? r.reason_code,
+      eggs: r.eggs,
+      valuePesewas: r.value === null ? null : BigInt(r.value),
+    }));
   }
 }
