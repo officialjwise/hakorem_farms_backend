@@ -8,6 +8,16 @@ import type { ExceptionKind } from './exception-kinds';
  * The sweep reads them for a day and raises one item per record, keyed by the record, so a second sweep changes nothing.
  */
 
+/**
+ * IAM's audit of an integration's key refused (a wrong secret, revoked, expired, suspended: abuse case 77), past its
+ * rate limit or presented where no key is taken (abuse case 79), at most once a minute per key and reason (ADR-0112).
+ */
+const API_KEY_REFUSALS = ['API_KEY_REFUSED', 'API_KEY_RATE_LIMITED', 'API_KEY_NOT_ACCEPTED'] as const;
+/** IAM's audit of a key issued or rotated, and an integration's scope set or refused as too wide (abuse case 78). */
+const API_ACCESS_CHANGES = ['API_KEY_ISSUED', 'API_SCOPE_SET', 'API_SCOPE_REFUSED'] as const;
+
+const text = (value: unknown): string | null => (typeof value === 'string' ? value : null);
+
 /** An audit event the sweep reads (`platform.audit_event`): who, what, and the after image when it was not sealed. */
 export interface AuditFindingRow {
   readonly id: string;
@@ -22,8 +32,8 @@ export interface AuditFindingRow {
   readonly after: Readonly<Record<string, unknown>> | null;
 }
 
-/** The audit actions the sweep reads. */
-export const AUDIT_FINDING_ACTIONS = ['AUTHORISATION_FAILURE', 'EXPORT'] as const;
+/** The audit actions the sweep reads: refusals and exports, and integrations' keys and scopes (ADR-0112). */
+export const AUDIT_FINDING_ACTIONS = ['AUTHORISATION_FAILURE', 'EXPORT', ...API_KEY_REFUSALS, ...API_ACCESS_CHANGES] as const;
 
 export function auditFinding(row: AuditFindingRow): ExceptionDraft | null {
   const base = { sourceKey: `audit:${row.id}`, branchId: row.branchId, actorId: row.actorId, raisedAt: row.occurredAt, restrictedTo: null } as const;
@@ -36,11 +46,51 @@ export function auditFinding(row: AuditFindingRow): ExceptionDraft | null {
       kind: 'AUTHORISATION_FAILURE',
       sourceKind: `${row.module.toUpperCase()}_REFUSAL`,
       severity: 'REVIEW',
-      abuseCases: [8],
+      // A refusal of an integration's key is also abuse case 79: a key used beyond its scope (ADR-0112).
+      abuseCases: m['actorKind'] === 'API_KEY' ? [8, 79] : [8],
       subject: null,
       amountPesewas: null,
       summary: `A request needing ${permission} was refused (${reason})`,
       details: { auditEventId: row.id, permission, reason, locationId: m['locationId'] ?? null },
+    };
+  }
+  if ((API_KEY_REFUSALS as readonly string[]).includes(row.action)) {
+    const m = row.metadata ?? {};
+    const reason = text(m['reason']) ?? 'refused';
+    const prefix = text(m['keyPrefix']) ?? 'a key';
+    const what = row.action === 'API_KEY_RATE_LIMITED' ? 'went past its rate limit' : row.action === 'API_KEY_NOT_ACCEPTED' ? `was presented to ${text(m['operationId']) ?? 'an operation'}, which takes no key` : `was refused (${reason})`;
+    return {
+      ...base,
+      kind: 'AUTHORISATION_FAILURE',
+      sourceKind: row.action,
+      // A wrong secret on a real key's prefix is someone holding or guessing at another's key.
+      severity: row.action === 'API_KEY_REFUSED' && reason === 'BAD_SECRET' ? 'URGENT' : 'REVIEW',
+      abuseCases: row.action === 'API_KEY_REFUSED' ? [77] : [79],
+      subject: null,
+      amountPesewas: null,
+      summary: `API key ${prefix} ${what}`,
+      details: { auditEventId: row.id, credentialId: row.entityId, keyPrefix: prefix, reason, operationId: m['operationId'] ?? null },
+    };
+  }
+  if ((API_ACCESS_CHANGES as readonly string[]).includes(row.action)) {
+    const m = row.metadata ?? {};
+    const a = row.after ?? {};
+    const summary =
+      row.action === 'API_KEY_ISSUED'
+        ? `API key ${text(a['keyPrefix']) ?? ''} issued${m['rotatedFrom'] === null || m['rotatedFrom'] === undefined ? '' : ' by rotation'}, ${String(a['rateLimitPerMinute'] ?? '?')} calls a minute`
+        : row.action === 'API_SCOPE_SET'
+          ? `An integration's reach set to ${((a['roleCodes'] as unknown[] | undefined) ?? []).join(', ')} at ${((a['branchIds'] as unknown[] | undefined) ?? []).length} branch(es)`
+          : `An integration was refused a reach too wide: ${((m['problems'] as unknown[] | undefined) ?? []).length} rule(s) broken (${[...new Set(((m['problems'] as { reason?: string }[] | undefined) ?? []).map((p) => p.reason))].sort().join(', ')})`;
+    return {
+      ...base,
+      kind: 'PERMISSION_CHANGE',
+      sourceKind: row.action,
+      severity: row.action === 'API_SCOPE_REFUSED' ? 'URGENT' : 'REVIEW',
+      abuseCases: [78],
+      subject: null,
+      amountPesewas: null,
+      summary,
+      details: { auditEventId: row.id, integrationId: m['integrationId'] ?? null, principalId: m['principalId'] ?? null, entityId: row.entityId, after: row.action === 'API_SCOPE_REFUSED' ? { problems: m['problems'] ?? [] } : a },
     };
   }
   if (row.action === 'EXPORT') {

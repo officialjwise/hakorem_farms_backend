@@ -394,6 +394,30 @@ describe('the sweep: records that raise items without an event', () => {
     expect(auditFinding({ ...row, action: 'AUTHORISATION_FAILURE' })!.summary).toBe('A request needing a permission was refused (refused)');
   });
 
+  it('a refusal of an integration key by the policy engine is also case 79 (ADR-0112)', () => {
+    expect(auditFinding({ ...row, action: 'AUTHORISATION_FAILURE', metadata: { permission: 'ord.order.create', reason: 'NO_GRANT', actorKind: 'API_KEY' } })!.abuseCases).toEqual([8, 79]);
+  });
+
+  it('a refused, flooding or misplaced key is AUTHORISATION_FAILURE: case 77 (URGENT for a wrong secret) or 79', () => {
+    const key = { ...row, entityType: 'ApiCredential', entityId: DOC };
+    expect(auditFinding({ ...key, action: 'API_KEY_REFUSED', metadata: { keyPrefix: 'hk_live_AbCd1234', reason: 'BAD_SECRET', operationId: 'listStockOnHand' } })).toMatchObject({ kind: 'AUTHORISATION_FAILURE', sourceKind: 'API_KEY_REFUSED', severity: 'URGENT', abuseCases: [77], summary: 'API key hk_live_AbCd1234 was refused (BAD_SECRET)', details: { credentialId: DOC } });
+    expect(auditFinding({ ...key, action: 'API_KEY_REFUSED', metadata: { reason: 'REVOKED' } })).toMatchObject({ severity: 'REVIEW', summary: 'API key a key was refused (REVOKED)' });
+    expect(auditFinding({ ...key, action: 'API_KEY_RATE_LIMITED', metadata: { keyPrefix: 'hk_live_AbCd1234', reason: 'LIMIT' } })).toMatchObject({ severity: 'REVIEW', abuseCases: [79], summary: 'API key hk_live_AbCd1234 went past its rate limit' });
+    expect(auditFinding({ ...key, action: 'API_KEY_NOT_ACCEPTED', metadata: { keyPrefix: 'hk_live_AbCd1234', operationId: 'getCurrentSession' } })).toMatchObject({ abuseCases: [79], summary: 'API key hk_live_AbCd1234 was presented to getCurrentSession, which takes no key' });
+    expect(auditFinding({ ...key, action: 'API_KEY_NOT_ACCEPTED' })!.summary).toBe('API key a key was presented to an operation, which takes no key');
+  });
+
+  it('a key issued, a scope set and a scope refused are PERMISSION_CHANGE, case 78', () => {
+    const base = { ...row, entityType: 'ApiCredential', entityId: DOC };
+    expect(auditFinding({ ...base, action: 'API_KEY_ISSUED', after: { keyPrefix: 'hk_live_AbCd1234', rateLimitPerMinute: 60 }, metadata: { rotatedFrom: null } })).toMatchObject({ kind: 'PERMISSION_CHANGE', sourceKind: 'API_KEY_ISSUED', severity: 'REVIEW', abuseCases: [78], summary: 'API key hk_live_AbCd1234 issued, 60 calls a minute' });
+    expect(auditFinding({ ...base, action: 'API_KEY_ISSUED', metadata: { rotatedFrom: DOC } })!.summary).toBe('API key  issued by rotation, ? calls a minute');
+    expect(auditFinding({ ...base, action: 'API_SCOPE_SET', after: { roleCodes: ['INTEGRATION_STOCK'], branchIds: [BRANCH] } })!.summary).toBe("An integration's reach set to INTEGRATION_STOCK at 1 branch(es)");
+    expect(auditFinding({ ...base, action: 'API_SCOPE_SET' })!.summary).toBe("An integration's reach set to  at 0 branch(es)");
+    const refused = auditFinding({ ...base, action: 'API_SCOPE_REFUSED', metadata: { problems: [{ reason: 'STEP_UP' }, { reason: 'ADMINISTRATION' }, { reason: 'STEP_UP' }] } });
+    expect(refused).toMatchObject({ severity: 'URGENT', abuseCases: [78], summary: 'An integration was refused a reach too wide: 3 rule(s) broken (ADMINISTRATION, STEP_UP)' });
+    expect(auditFinding({ ...base, action: 'API_SCOPE_REFUSED' })!.summary).toBe('An integration was refused a reach too wide: 0 rule(s) broken ()');
+  });
+
   it('an export is BULK_EXPORT (case 9): REVIEW over 100 rows, INFO otherwise, with its row count', () => {
     expect(auditFinding({ ...row, module: 'mdm', action: 'EXPORT', entityType: 'ImportJob', entityId: DOC, after: { entity: 'CUSTOMERS', rowCount: 412, bulk: true, format: 'XLSX' } })).toMatchObject({ kind: 'BULK_EXPORT', severity: 'REVIEW', abuseCases: [9], summary: 'customers exported: 412 rows', subject: { id: DOC, docType: 'IMPORT_JOB' }, details: { rowCount: 412 } });
     expect(auditFinding({ ...row, module: 'rpt', action: 'EXPORT', entityType: 'ReportRun', entityId: DOC, after: {} })).toMatchObject({ severity: 'INFO', summary: 'reportrun exported', subject: { docType: 'REPORT_RUN' } });
