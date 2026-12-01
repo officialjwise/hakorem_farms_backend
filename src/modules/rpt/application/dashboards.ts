@@ -5,12 +5,14 @@ import { cashPosition } from '../../fin';
 import type { Authoriser } from '../../iam';
 import {
   animalsBySpecies,
+  dashboardAlerts,
   dashboardBranches,
   dashboardDate,
   monthToDate,
   PENDING_FIGURES,
   receivablesFigures,
   seriesPeriod,
+  type DashboardAlert,
   type DashboardPeriod,
   type Period,
   type PendingFigure,
@@ -18,8 +20,12 @@ import {
 } from '../domain/dashboard';
 import { salesByChannel, topMovers } from '../domain/sales';
 import { fillSeries } from '../domain/series';
+import { INVESTOR_ITEM_PERMISSION } from '../domain/exception-kinds';
+import { DashboardCache } from './dashboard-cache';
 import type { DashboardStore } from './dashboard-store';
 import { ReportPeriodInvalidError } from './errors';
+import { EXCEPTIONS_READ } from './exception-reports';
+import type { ExceptionStore, ItemScope } from './exception-store';
 
 export const TILE_PERMISSION = 'rpt.tile.read';
 export const OWNER_DASHBOARD_PERMISSION = 'rpt.dashboard.owner';
@@ -154,8 +160,8 @@ export interface OwnerDashboardView {
   readonly receivablesOutstandingPesewas: number;
   readonly receivablesOverduePesewas: number;
   readonly topMovers: readonly TopMoverView[];
-  readonly alerts: null;
-  readonly exceptionsToday: null;
+  readonly alerts: readonly DashboardAlert[];
+  readonly exceptionsToday: number;
   readonly animalsOnHand: AnimalsOnHandView;
   readonly lowStockCount: number;
   readonly purchases: PurchasesSeriesView;
@@ -189,14 +195,28 @@ export interface DashboardQuery extends TileQuery {
  * figure whose source module is not built is null in the dashboard and has no tile answered from code (A-149). Sales
  * are completed orders' gross totals by the Africa/Accra business date they completed on, from ORD's published
  * `pub_completed_sale` (A-234): a VOIDED order is not a sale, and a completed return does not change them.
+ *
+ * B12 continued 10 (ADR-0106, A-420): the figures are read on the reporting connection (`hk_report`: published views
+ * and RPT's own tables only, a statement timeout, a lower connection limit), so the dashboard cannot slow the counter;
+ * authorisation stays on the application's connection, before anything is read or a kept answer given. The exception
+ * count and the alerts are the day's daily exception report as its reader would see it: items at the branches where
+ * they hold `rpt.exceptions.read` for the whole branch, an investor item only where they also read the investor books.
+ * The owner dashboard's answer is kept DASHBOARD_CACHE_SECONDS for the same question (`DashboardCache`).
  */
 export class Dashboards {
+  private readonly cache: DashboardCache<OwnerDashboardView>;
+
   constructor(
     private readonly uow: UnitOfWork,
+    private readonly reporting: UnitOfWork,
     private readonly store: DashboardStore,
+    private readonly exceptions: ExceptionStore,
     private readonly authoriser: Authoriser,
     private readonly clock: Clock,
-  ) {}
+    cacheSeconds: number,
+  ) {
+    this.cache = new DashboardCache(cacheSeconds);
+  }
 
   getStockValueTile(actor: Actor | undefined, query: TileQuery): Promise<StockValueTileView> {
     return this.read(actor, TILE_PERMISSION, query.branchId, async (tx, branchIds) => ({
@@ -259,49 +279,72 @@ export class Dashboards {
     });
   }
 
-  getOwnerDashboard(actor: Actor | undefined, query: DashboardQuery): Promise<OwnerDashboardView> {
-    return this.read(actor, OWNER_DASHBOARD_PERMISSION, query.branchId, async (tx, branchIds) => {
-      const asOf = this.clock.now();
-      const day = dashboardDate(query.date, toBusinessDate(asOf), query.period);
-      if (!day.ok) throw new ReportPeriodInvalidError(day.error);
-      const purchases = await this.purchases(tx, branchIds, day.value.series);
-      const onDay = (date: string) => purchases.points.find((point) => point.date === date)!.valueAtCostPesewas;
-      const salesSeries = await this.sales(tx, branchIds, day.value.series);
-      const salesOn = (date: string) => salesSeries.points.find((point) => point.date === date)!.salesPesewas;
-      return {
-        date: day.value.date,
-        branchId: query.branchId ?? null,
-        branchIds,
-        asOf: asOf.toISOString(),
-        salesTodayPesewas: salesOn(day.value.date),
-        salesYesterdayPesewas: salesOn(day.value.yesterday),
-        salesMonthToDatePesewas: (await this.sales(tx, branchIds, monthToDate(day.value.date))).totalPesewas,
-        salesByChannel: salesByChannel(await this.store.salesByChannel(tx, branchIds, day.value.date)),
-        cash: await this.cash(tx, branchIds),
-        stockValueAtCostPesewas: await this.stockValue(tx, branchIds),
-        purchasesTodayPesewas: onDay(day.value.date),
-        purchasesYesterdayPesewas: onDay(day.value.yesterday),
-        ...(await this.receivables(tx, branchIds).then((r) => ({ receivablesOutstandingPesewas: r.outstandingPesewas, receivablesOverduePesewas: r.overduePesewas }))),
-        topMovers: topMovers(await this.store.productSales(tx, branchIds, day.value.date)),
-        alerts: null,
-        exceptionsToday: null,
-        animalsOnHand: await this.animals(tx, branchIds),
-        lowStockCount: await this.lowStock(tx, branchIds),
-        purchases,
-        salesSeries,
-        pendingFigures: PENDING_FIGURES,
-        currency: 'GHS',
-      };
+  async getOwnerDashboard(actor: Actor | undefined, query: DashboardQuery): Promise<OwnerDashboardView> {
+    const { branchIds, exceptionScope } = await this.uow.run({ isolation: 'read committed' }, async (tx) => {
+      const branches = await this.branchesIn(tx, actor, OWNER_DASHBOARD_PERMISSION, query.branchId);
+      return { branchIds: branches, exceptionScope: await this.exceptionScopeIn(tx, actor!, branches) };
     });
+    const now = this.clock.now();
+    const day = dashboardDate(query.date, toBusinessDate(now), query.period);
+    if (!day.ok) throw new ReportPeriodInvalidError(day.error);
+    const question = JSON.stringify([query.branchId ?? null, branchIds, exceptionScope.branchIds, exceptionScope.investorBranchIds, day.value]);
+    return this.cache.answer(question, now, () =>
+      this.reporting.run({ isolation: 'read committed' }, async (rtx) => {
+        const purchases = await this.purchases(rtx, branchIds, day.value.series);
+        const onDay = (date: string) => purchases.points.find((point) => point.date === date)!.valueAtCostPesewas;
+        const salesSeries = await this.sales(rtx, branchIds, day.value.series);
+        const salesOn = (date: string) => salesSeries.points.find((point) => point.date === date)!.salesPesewas;
+        const exceptions = exceptionScope.branchIds.length === 0 ? [] : await this.exceptions.itemsOn(rtx, { from: day.value.date, to: day.value.date }, exceptionScope);
+        return {
+          date: day.value.date,
+          branchId: query.branchId ?? null,
+          branchIds,
+          asOf: now.toISOString(),
+          salesTodayPesewas: salesOn(day.value.date),
+          salesYesterdayPesewas: salesOn(day.value.yesterday),
+          salesMonthToDatePesewas: (await this.sales(rtx, branchIds, monthToDate(day.value.date))).totalPesewas,
+          salesByChannel: salesByChannel(await this.store.salesByChannel(rtx, branchIds, day.value.date)),
+          cash: await this.cash(rtx, branchIds),
+          stockValueAtCostPesewas: await this.stockValue(rtx, branchIds),
+          purchasesTodayPesewas: onDay(day.value.date),
+          purchasesYesterdayPesewas: onDay(day.value.yesterday),
+          ...(await this.receivables(rtx, branchIds).then((r) => ({ receivablesOutstandingPesewas: r.outstandingPesewas, receivablesOverduePesewas: r.overduePesewas }))),
+          topMovers: topMovers(await this.store.productSales(rtx, branchIds, day.value.date)),
+          alerts: dashboardAlerts(
+            exceptions.map((i) => ({ id: i.id, kind: i.kind, severity: i.severity, summary: i.summary, raisedAt: i.raisedAt, reviewed: i.review !== null })),
+            day.value.date,
+          ),
+          exceptionsToday: exceptions.length,
+          animalsOnHand: await this.animals(rtx, branchIds),
+          lowStockCount: await this.lowStock(rtx, branchIds),
+          purchases,
+          salesSeries,
+          pendingFigures: PENDING_FIGURES,
+          currency: 'GHS',
+        };
+      }),
+    );
   }
 
-  /** Authorises in the handler (ADR-0035): for the branch asked for, or anywhere, then narrows to the grants. */
-  private read<V>(actor: Actor | undefined, permission: string, branchId: string | undefined, work: (tx: Transaction, branchIds: string[]) => Promise<V>): Promise<V> {
-    return this.uow.run({ isolation: 'read committed' }, async (tx) => {
-      await this.authoriser.authorise(tx, actor, permission, branchId === undefined ? {} : { branchId });
-      const branchIds = dashboardBranches(branchId, branchId === undefined ? await this.authoriser.scopes(tx, actor!, permission) : []);
-      return work(tx, branchIds);
-    });
+  /** Authorises in the handler (ADR-0035), then reads on the reporting connection over the reader's branches. */
+  private async read<V>(actor: Actor | undefined, permission: string, branchId: string | undefined, work: (rtx: Transaction, branchIds: string[]) => Promise<V>): Promise<V> {
+    const branchIds = await this.uow.run({ isolation: 'read committed' }, (tx) => this.branchesIn(tx, actor, permission, branchId));
+    return this.reporting.run({ isolation: 'read committed' }, (rtx) => work(rtx, branchIds));
+  }
+
+  /** For the branch asked for, or anywhere, then narrowed to the grants. */
+  private async branchesIn(tx: Transaction, actor: Actor | undefined, permission: string, branchId: string | undefined): Promise<string[]> {
+    await this.authoriser.authorise(tx, actor, permission, branchId === undefined ? {} : { branchId });
+    return dashboardBranches(branchId, branchId === undefined ? await this.authoriser.scopes(tx, actor!, permission) : []);
+  }
+
+  /** The dashboard's branches where the reader reads the exception report for the whole branch, and the investor books. */
+  private async exceptionScopeIn(tx: Transaction, actor: Actor, branchIds: readonly string[]): Promise<ItemScope> {
+    const whole = async (permission: string) => new Set((await this.authoriser.scopes(tx, actor, permission)).filter((g) => g.locationId === null).map((g) => g.branchId));
+    const reads = await whole(EXCEPTIONS_READ);
+    const investor = await whole(INVESTOR_ITEM_PERMISSION);
+    const scoped = branchIds.filter((b) => reads.has(b));
+    return { branchIds: scoped, investorBranchIds: scoped.filter((b) => investor.has(b)) };
   }
 
   private async receivables(tx: Transaction, branchIds: readonly string[]): Promise<{ readonly outstandingPesewas: number; readonly overduePesewas: number }> {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addDays, animalsBySpecies, dashboardBranches, dashboardDate, daysBetween, isPending, monthToDate, PENDING_FIGURES, receivablesFigures, seriesPeriod } from './dashboard';
+import { addDays, animalsBySpecies, dashboardAlerts, DASHBOARD_ALERTS, dashboardBranches, dashboardDate, daysBetween, isPending, monthToDate, PENDING_FIGURES, receivablesFigures, seriesPeriod } from './dashboard';
 import { salesByChannel, topMovers } from './sales';
 import { fillSeries } from './series';
 
@@ -102,12 +102,10 @@ describe('the branches a dashboard read covers', () => {
 });
 
 describe('the figures without a source yet', () => {
-  it('names each with its source module, its reason and the phase that makes it live', () => {
-    expect(PENDING_FIGURES.map((f) => [f.figure, f.phase])).toEqual([
-      ['alerts', 'B12'],
-      ['exceptionsToday', 'B12'],
-    ]);
-    expect(PENDING_FIGURES.every((f) => f.reason.length > 0 && f.source.length === 3)).toBe(true);
+  it('has none left: the daily exception report answers the alerts and the exception count (B12 continued 10)', () => {
+    expect(PENDING_FIGURES).toEqual([]);
+    expect(isPending('alerts')).toBe(false);
+    expect(isPending('exceptionsToday')).toBe(false);
     expect(isPending('cash')).toBe(false);
     expect(isPending('receivablesOutstandingPesewas')).toBe(false);
     expect(isPending('receivablesOverduePesewas')).toBe(false);
@@ -169,5 +167,23 @@ describe('the receivables figures (FR-RPT-001, A-200)', () => {
   it('answers a credit balance as nothing outstanding and nothing overdue', () => {
     expect(receivablesFigures(-5_000n, 0n)).toEqual({ outstanding: 0n, overdue: 0n });
     expect(receivablesFigures(0n, 0n)).toEqual({ outstanding: 0n, overdue: 0n });
+  });
+});
+
+describe('the dashboard’s alerts (B12 continued 10, A-420)', () => {
+  const at = (minute: number) => new Date(Date.UTC(2026, 10, 15, 9, minute));
+  const item = (id: string, severity: 'INFO' | 'REVIEW' | 'URGENT', minute: number, reviewed = false) => ({ id, kind: 'SALE_VOID', severity, summary: `Item ${id}`, raisedAt: at(minute), reviewed });
+
+  it('shows the day’s items nobody has reviewed, urgent first and newest first, never one only for information', () => {
+    const alerts = dashboardAlerts([item('a', 'REVIEW', 1), item('b', 'URGENT', 2), item('c', 'INFO', 3), item('d', 'URGENT', 4), item('e', 'URGENT', 5, true), item('f', 'REVIEW', 1)], '2026-11-15');
+    expect(alerts.map((a) => a.summary)).toEqual(['Item d', 'Item b', 'Item a', 'Item f']);
+    expect(alerts[0]).toEqual({ kind: 'SALE_VOID', severity: 'URGENT', summary: 'Item d', link: '/exceptions?date=2026-11-15' });
+  });
+
+  it('shows at most five, the rest left to the exception report', () => {
+    const many = Array.from({ length: DASHBOARD_ALERTS + 2 }, (_, i) => item(`i${i}`, 'URGENT', i));
+    expect(dashboardAlerts(many, '2026-11-15')).toHaveLength(DASHBOARD_ALERTS);
+    expect(DASHBOARD_ALERTS).toBe(5);
+    expect(dashboardAlerts([], '2026-11-15')).toEqual([]);
   });
 });

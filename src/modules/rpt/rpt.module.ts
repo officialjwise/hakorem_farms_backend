@@ -2,6 +2,7 @@ import { Inject, Module, type OnModuleInit } from '@nestjs/common';
 import type { Clock } from '@hakorem/kernel';
 import { AuditFindings } from '../../platform/audit/audit-findings';
 import { AuditTrail } from '../../platform/audit/audit-trail';
+import { APP_CONFIG, type AppConfig } from '../../platform/config/app-config';
 import { UnitOfWork } from '../../platform/database/unit-of-work';
 import { DocumentRegistry } from '../../platform/documents/document-registry';
 import { DomainEvents } from '../../platform/events/domain-events';
@@ -107,8 +108,9 @@ import type { Logger } from 'pino';
     { provide: OutboxHistory, useFactory: () => new OutboxHistory() },
     {
       provide: Dashboards,
-      useFactory: (uow: UnitOfWork, store: DashboardStore, authoriser: Authoriser, clock: Clock) => new Dashboards(uow, store, authoriser, clock),
-      inject: [UnitOfWork, DASHBOARD_STORE, Authoriser, CLOCK],
+      useFactory: (uow: UnitOfWork, reporting: UnitOfWork, store: DashboardStore, exceptions: ExceptionStore, authoriser: Authoriser, clock: Clock, config: AppConfig) =>
+        new Dashboards(uow, reporting, store, exceptions, authoriser, clock, config.DASHBOARD_CACHE_SECONDS),
+      inject: [UnitOfWork, REPORT_UNIT_OF_WORK, DASHBOARD_STORE, EXCEPTION_STORE, Authoriser, CLOCK, APP_CONFIG],
     },
     {
       provide: ExceptionProjector,

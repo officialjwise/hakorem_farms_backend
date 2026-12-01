@@ -45,7 +45,8 @@ const PURCHASE_RECEIPTS = [...SEED_RECEIPTS.filter((r) => r.kind === 'PURCHASE')
 const TAGGED_ANIMALS = { GOAT: 4, SHEEP: 2 };
 
 // Sales answer from completed orders since B09a continued 2g (A-234); the farm this spec loads has none.
-const PENDING = ['alerts', 'exceptionsToday'];
+// Every figure has its source since B12 continued 10 (A-420): the alerts and the exception count from the daily exception report.
+const PENDING: string[] = [];
 const TILES = [
   '/dashboard/tiles/stock-value',
   '/dashboard/tiles/animals-on-hand',
@@ -103,7 +104,8 @@ describe('B05x gate: getOwnerDashboard answers in one request', () => {
     });
     expect(body.asOf).toBe(clock.now().toISOString());
     expect(body.pendingFigures.map((f) => f.figure)).toEqual(PENDING);
-    expect(Object.fromEntries(body.pendingFigures.map((f) => [f.figure, f.phase]))).toEqual({ alerts: 'B12', exceptionsToday: 'B12' });
+    expect(body.alerts).toEqual(expect.any(Array));
+    expect(body.exceptionsToday).toEqual(expect.any(Number));
     // No order is completed on the farm this spec loads (the trading day is its own seed unit): real zeros, not nulls.
     expect([body.salesTodayPesewas, body.salesYesterdayPesewas, body.salesMonthToDatePesewas, body.topMovers]).toEqual([0, 0, 0, []]);
     expect((body.salesByChannel as Array<{ amountPesewas: number; count: number }>).map((c) => [c.amountPesewas, c.count])).toEqual([[0, 0], [0, 0], [0, 0], [0, 0]]);

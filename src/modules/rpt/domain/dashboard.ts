@@ -27,19 +27,48 @@ export interface PendingFigure {
 
 /**
  * Every figure of the owner dashboard that has no source today, in the order of the `OwnerDashboard` schema. B8, B9a,
- * B9b and B12 each remove their own entries, and set the figure, with no contract change. B08 continued 1c made `cash`
+ * B9b and B12 each removed their own entries, and set the figure, with no contract change. B08 continued 1c made `cash`
  * live, from the ledger's published `fin.pub_cash_balance` (A-196); B09a continued 2g made the sales figures, the
- * sales series and top movers live, from ORD's published completed sales (A-234).
+ * sales series and top movers live, from ORD's published completed sales (A-234); B12 continued 10 made `alerts` and
+ * `exceptionsToday` live, from the daily exception report (A-420). None is left; the list stays for the next figure.
  */
-export const PENDING_FIGURES: readonly PendingFigure[] = [
-  {
-    figure: 'alerts',
-    source: 'rpt',
-    reason: 'The alert feed gathers stock exceptions, approvals and the daily exception report, which are composed in B12.',
-    phase: 'B12',
-  },
-  { figure: 'exceptionsToday', source: 'rpt', reason: 'The count of exception items comes from the daily exception report, built in B12.', phase: 'B12' },
-];
+export const PENDING_FIGURES: readonly PendingFigure[] = [];
+
+/** The most alerts the dashboard shows; the exception report lists the rest. */
+export const DASHBOARD_ALERTS = 5;
+
+/** A daily exception report item as the dashboard reads it. */
+export interface AlertSource {
+  readonly id: string;
+  readonly kind: string;
+  readonly severity: 'INFO' | 'REVIEW' | 'URGENT';
+  readonly summary: string;
+  readonly raisedAt: Date;
+  readonly reviewed: boolean;
+}
+
+/** The contract's `DashboardAlert`. */
+export interface DashboardAlert {
+  readonly kind: string;
+  readonly severity: 'INFO' | 'REVIEW' | 'URGENT';
+  readonly summary: string;
+  readonly link: string | null;
+}
+
+const ALERT_ORDER: Readonly<Record<AlertSource['severity'], number>> = { URGENT: 0, REVIEW: 1, INFO: 2 };
+
+/**
+ * The dashboard's alerts (FR-RPT-001, A-420): the day's exception items nobody has reviewed yet that need someone to
+ * look (urgent or for review; an item only for information is not an alert), urgent first, then newest first, at most
+ * DASHBOARD_ALERTS, each linking to the day's exception report.
+ */
+export function dashboardAlerts(items: readonly AlertSource[], date: string): DashboardAlert[] {
+  return items
+    .filter((i) => !i.reviewed && i.severity !== 'INFO')
+    .sort((a, b) => ALERT_ORDER[a.severity] - ALERT_ORDER[b.severity] || b.raisedAt.getTime() - a.raisedAt.getTime() || a.id.localeCompare(b.id))
+    .slice(0, DASHBOARD_ALERTS)
+    .map((i) => ({ kind: i.kind, severity: i.severity, summary: i.summary, link: `/exceptions?date=${date}` }));
+}
 
 /** The sales channels in the contract's `Channel` order (FR-ORD-001). */
 export const CHANNELS = ['POS', 'ONLINE', 'WHOLESALE', 'QUOTE'] as const;

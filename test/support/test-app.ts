@@ -72,6 +72,7 @@ export async function startTestApp(database: TestDatabase, options: TestAppOptio
       REDIS_URL: inject('redisUrl'),
       LOG_LEVEL: 'info',
       HEALTH_CACHE_SECONDS: '0',
+      DASHBOARD_CACHE_SECONDS: '0',
       ...TEST_SECRETS,
       REDIS_KEY_PREFIX: `t${randomBytes(4).toString('hex')}:`,
       ...objectStoreEnvironment(),

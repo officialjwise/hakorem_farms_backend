@@ -64,6 +64,8 @@ const environmentSchema = z
     REDIS_URL: redisUrl,
     REDIS_KEY_PREFIX: z.string().regex(/^[a-z0-9:_-]{0,40}$/).default('hk:'),
     HEALTH_CACHE_SECONDS: z.coerce.number().int().min(0).max(60).default(5),
+    /** The owner dashboard's answer kept this long for readers of the same branches (FR-RPT-001, NFR-023, A-420); 0 keeps none. */
+    DASHBOARD_CACHE_SECONDS: z.coerce.number().int().min(0).max(300).default(30),
     OTEL_SERVICE_NAME: z.string().min(1).default('hakorem-api'),
     OTEL_TRACES_SAMPLER_ARG: ratio.default(0.1),
     OTEL_EXPORTER_OTLP_ENDPOINT: z.string().url().optional(),
