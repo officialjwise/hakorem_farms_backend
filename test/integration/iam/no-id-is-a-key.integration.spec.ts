@@ -80,6 +80,9 @@ const TAKES_NO_IDENTIFIER = [
   // B12 continued 13: integrations are listed when the caller holds the permission at every branch they reach (another's
   // integration answers as a made-up one: api/api-keys).
   'listIntegrations',
+  // B12 continued 14: the event catalogue is a fixed list; deliveries are listed for the endpoints of integrations the
+  // caller reaches (another's endpoint or delivery answers as a made-up one: api/webhooks).
+  'listEventTypes',
 ];
 
 /**

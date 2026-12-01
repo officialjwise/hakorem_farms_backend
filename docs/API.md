@@ -547,7 +547,9 @@ From B8 (ADR-0056, A-187) any operation that publishes a ◆ event can answer `P
 | `FILE_NOT_CLEAN` | 422 | The file has not passed its malware scan, or failed it, and is not served |
 | `IMPORT_NOT_VALIDATED` | 422 | An import must be validated (dry run) before it is applied, and have no blocking errors |
 | `IMPORT_ENTITY_NOT_AVAILABLE` | 422 | The entity's import and export sheet is not built yet: only opening stock, which waits for B5 (1.14.0; every other sheet is built from 1.15.0) |
-| `WEBHOOK_URL_NOT_ALLOWED` | 422 | The URL is not HTTPS, or resolves to a private, loopback or link-local address |
+| `WEBHOOK_URL_NOT_ALLOWED` | 422 | The URL is not HTTPS, or resolves to a private, loopback or link-local address; `details[].code` names the rule (2.61.0) |
+| `WEBHOOK_SCOPE_TOO_WIDE` | 422 | A webhook subscription names an event not in the catalogue (`UNKNOWN_EVENT`) or one its integration may not read at every branch it reaches (`NOT_IN_SCOPE`), field `/eventTypes/<type>` (2.61.0) |
+| `WEBHOOK_SECRET_SHOWN_ONCE` | 422 | A replay of the request that created a webhook endpoint: its signing secret is shown only once (2.61.0) |
 
 A new code is added by the `hakorem-endpoint` skill: name it here, in the contract, and in a test that asserts the status and code together.
 
@@ -609,9 +611,9 @@ Every verified or ignored event is answered **200 `{ "received": true }`** so th
 
 ## 14. Webhooks sent (outbound)
 
-Integrations subscribe to events with `POST /integrations/{id}/webhook-endpoints` (needs `api.webhook.manage`; the integration itself needs step-up to create). The event catalogue is `GET /integrations/event-types` (`type`, `version`, `description`, `subscribable`).
+Integrations subscribe to events with `POST /integrations/{id}/webhook-endpoints` (needs `api.webhook.manage`, with a fresh step-up for every use, A-439). The event catalogue is `GET /integrations/event-types` (`type`, `version`, `description`, `subscribable`): `mdm.ProductChanged`, `ord.OrderCompleted`, `ord.OrderDispatched`, `ord.OrderPlaced` and `pay.PaymentCleared` (built in B12 continued 14, ADR-0113). Each needs a permission the integration holds over every branch it reaches (`mdm.product.read`, `ord.order.read`, `pay.payment.read`), else 422 `WEBHOOK_SCOPE_TOO_WIDE`; an event is sent only when the integration reads it where it happened, checked again at send (A-438).
 
-**Endpoint rules.** The URL must be HTTPS. It is refused (422 `WEBHOOK_URL_NOT_ALLOWED`) if it resolves to a private, loopback or link-local address, checked when it is saved and again on every send. Redirects are not followed.
+**Endpoint rules.** The URL must be HTTPS, carry no user name or password, and name a host of more than one label. It is refused (422 `WEBHOOK_URL_NOT_ALLOWED`, the rule in `details[].code`) if any address it resolves to is loopback, private, link-local, unique-local, multicast, unspecified or reserved, or it does not resolve; checked when it is saved and again on every send, and the request goes to the address that was checked. A host that resolves to an address that is not public at send time is not called: the endpoint is set `DISABLED_FAILING` and the attempt counts (abuse case 80). Redirects are not followed.
 
 **Request.** `POST` with `Content-Type: application/json`:
 
@@ -624,7 +626,7 @@ Integrations subscribe to events with `POST /integrations/{id}/webhook-endpoints
 | `X-HaKorem-Attempt` | 1 for the first attempt, increasing |
 | `User-Agent` | `HaKorem-Webhooks/1` |
 
-**Body** is the event envelope (ADR-0010): `id`, `type`, `version`, `occurredAt`, `recordedAt`, `actorId`, `branchId`, `correlationId`, `causationId`, `subjectType`, `subjectId`, `payload`. The payload carries the data a receiver needs, never secrets, and personal data only where the event needs it.
+**Body** is the event envelope (ADR-0010) without the farm's internal references: `id`, `type`, `version`, `occurredAt`, `recordedAt`, `branchId`, `subjectType`, `subjectId`, `payload`. The payload carries the catalogue's fields of the event only (A-438): never a secret, a phone number, a cost or a margin. A test event (`api.WebhookTest`) carries no business data.
 
 **The signing secret** is shown once when the endpoint is created and is stored encrypted. To rotate it, create a second endpoint for the same URL with a new secret, switch the receiver to accept both, then pause the old endpoint.
 
@@ -632,7 +634,7 @@ Integrations subscribe to events with `POST /integrations/{id}/webhook-endpoints
 
 **Success** is any 2xx within 10 seconds. Anything else (non-2xx, timeout, connection failure) is a failed attempt.
 
-**Retries and dead letter.** Failed attempts are retried with exponential backoff and jitter at about these delays after the previous attempt: 1 minute, 5 minutes, 30 minutes, 2 hours, 6 hours, 12 hours, 24 hours. That is 8 attempts over about 45 hours. After the last failure the delivery is `DEAD` (the dead letter queue) and `api.WebhookDeliveryDead` is published. `GET /webhook-deliveries?status=DEAD` lists them, and `POST /webhook-deliveries/{id}/redeliver` sends the same delivery id again. An endpoint whose last 20 deliveries all died is set to `DISABLED_FAILING` automatically and the integration's owner contact is notified. `POST /webhook-endpoints/{id}/test` sends a test event. Deliveries for one subject are ordered, but a receiver must tolerate out-of-order arrival after retries and reconcile by `occurredAt`.
+**Retries and dead letter.** Failed attempts are retried with exponential backoff and jitter (each wait between three quarters of its step and the whole step) at about these delays after the previous attempt: 1 minute, 5 minutes, 30 minutes, 2 hours, then 6 hours three times, the cap (SA-10, A-437). That is 8 attempts over about 21 hours. After the last failure the delivery is `DEAD` (the dead letter queue) and `api.WebhookDeliveryDead` is published. `GET /webhook-deliveries?status=DEAD` lists them, and `POST /webhook-deliveries/{id}/redeliver` sends the same delivery id again. An endpoint whose last 20 deliveries all died is set to `DISABLED_FAILING` automatically and audited; its owner contact is not yet messaged (BL-139). `PATCH /webhook-endpoints/{id}` with `status: ACTIVE` re-enables it. `POST /webhook-endpoints/{id}/test` queues a signed test event, sent on the sender's next pass (`webhook-send`, every 15 seconds). Deliveries for one subject are ordered, but a receiver must tolerate out-of-order arrival after retries and reconcile by `occurredAt`.
 
 ## 15. Extensions: `x-permission`, `x-requires-step-up` and `x-owner-module`
 
@@ -1256,6 +1258,8 @@ Templates (versioned; `activateNotificationTemplate`), trigger rules, the messag
 Integrations, event types, webhook endpoints and deliveries including the dead letter queue (section 14), and accounting exports (`createAccountingExport` needs step-up). Creating an integration needs step-up; keys are issued through `iam` (section 3.8).
 
 **Built in B12 continued 13 (2.60.0, ADR-0112, A-432 to A-435): integrations and their keys.** `listIntegrations`, `getIntegration` (`api.integration.read`), `createIntegration`, `updateIntegration`, `suspendIntegration`, `resumeIntegration` (`api.integration.manage`, a step-up permission, at every branch the integration reaches); `listApiCredentials` (`iam.api_credential.read`), `createApiCredential`, `rotateApiCredential`, `revokeApiCredential` (`iam.api_credential.manage`, a step-up permission). The Owner and the Manager hold all four permissions. An integration's reach is `roleIds` at the whole branches `branchIds` (each one the caller manages integrations at; when left out on creation, every branch the caller does) and `Integration.branchIds` answers it; a reader sees only integrations whose every branch they hold the permission at (404 otherwise). Errors: 403 (no permission, or a branch named that the caller does not manage), 403 `STEP_UP_REQUIRED`, 404, 409 `VERSION_CONFLICT`, 422 `INTEGRATION_SCOPE_TOO_WIDE` (`TOTP_ROLE`, `STEP_UP`, `ADMINISTRATION`, `INVESTOR`, `COUNTER`, `NOT_HELD_BY_MAKER`, `ROLE_UNKNOWN`, `NO_ROLE`, `NO_BRANCH`), 422 `INTEGRATION_NAME_TAKEN`, 422 `API_CREDENTIAL_INVALID` (`RATE_LIMIT_RANGE`, `EXPIRY_RANGE`), 422 `API_CREDENTIAL_ENDED`, 422 `API_KEY_SHOWN_ONCE`, 422 `INVALID_STATE_TRANSITION` (a suspended integration's key, or suspending twice). Webhooks and the accounting export are B12 continued 14's.
+
+**Built in B12 continued 14 (2.61.0, ADR-0113, A-437 to A-440): outbound webhooks.** `listEventTypes` (`api.integration.read`); `listWebhookEndpoints`, `listWebhookDeliveries` (`api.webhook.read`); `createWebhookEndpoint`, `updateWebhookEndpoint`, `testWebhookEndpoint`, `redeliverWebhook` (`api.webhook.manage`, a step-up permission). The Owner and the Manager hold both, at the integrations they reach whole-branch (404 otherwise). The signing secret is answered once (`signingSecret`; a replay is 422 `WEBHOOK_SECRET_SHOWN_ONCE`). Errors: 403, 403 `STEP_UP_REQUIRED`, 404, 409 `VERSION_CONFLICT`, 422 `WEBHOOK_URL_NOT_ALLOWED`, 422 `WEBHOOK_SCOPE_TOO_WIDE`, 422 `INVALID_STATE_TRANSITION` (a suspended integration, a test of an endpoint not `ACTIVE`, a redelivery of a delivery not `DEAD`). Section 14 describes the request a receiver gets. The accounting export is B12 continued 15's (A-441).
 
 ## 19. Where each rule is tested
 

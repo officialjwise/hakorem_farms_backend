@@ -48,6 +48,9 @@ describe('0155 rolls back and applies again over archived documents', () => {
       rolledBack.push(step.name);
     }
     expect(rolledBack).toEqual([
+      '0410_api_webhooks',
+      '0409_iam_grant_webhook_permissions',
+      '0408_iam_webhook_permissions',
       '0407_api_integrations',
       '0406_iam_grant_api_permissions',
       '0405_iam_api_credentials',

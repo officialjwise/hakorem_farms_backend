@@ -418,6 +418,51 @@ describe('the sweep: records that raise items without an event', () => {
     expect(auditFinding({ ...base, action: 'API_SCOPE_REFUSED' })!.summary).toBe('An integration was refused a reach too wide: 0 rule(s) broken ()');
   });
 
+  it('a webhook URL refused at save or at send is AUTHORISATION_FAILURE, URGENT, case 80 (ADR-0113)', () => {
+    const hook = { ...row, module: 'api', entityType: 'WebhookEndpoint', entityId: DOC };
+    expect(auditFinding({ ...hook, action: 'WEBHOOK_URL_REFUSED', metadata: { integrationId: ACTOR, stage: 'SAVE', problem: 'LOOPBACK', host: '127.0.0.1' } })).toMatchObject({
+      kind: 'AUTHORISATION_FAILURE',
+      sourceKind: 'WEBHOOK_URL_REFUSED',
+      severity: 'URGENT',
+      abuseCases: [80],
+      summary: 'A webhook URL was refused (LOOPBACK) for host 127.0.0.1',
+      details: { integrationId: ACTOR, endpointId: DOC, stage: 'SAVE', problem: 'LOOPBACK', deliveryId: null },
+    });
+    expect(auditFinding({ ...hook, entityId: null, action: 'WEBHOOK_URL_REFUSED' })).toMatchObject({ summary: 'A webhook URL was refused (refused)', details: { integrationId: null, endpointId: null, stage: null, problem: null, host: null } });
+    expect(auditFinding({ ...hook, action: 'WEBHOOK_URL_REFUSED', metadata: { stage: 'SEND', problem: 'PRIVATE', host: 'erp.example.com', deliveryId: DOC } })!.summary).toBe(
+      "A webhook endpoint's host erp.example.com now resolves to an address that is not public (PRIVATE): nothing was sent and the endpoint was disabled",
+    );
+    expect(auditFinding({ ...hook, action: 'WEBHOOK_URL_REFUSED', metadata: { stage: 'SEND' } })!.summary).toBe("A webhook endpoint's host  now resolves to an address that is not public (refused): nothing was sent and the endpoint was disabled");
+  });
+
+  it('a webhook subscription refused or an endpoint set is PERMISSION_CHANGE, case 81, and a redelivery BULK_EXPORT, case 82', () => {
+    const hook = { ...row, module: 'api', entityType: 'WebhookEndpoint', entityId: DOC };
+    expect(auditFinding({ ...hook, action: 'WEBHOOK_SCOPE_REFUSED', metadata: { problems: [{ eventType: 'pay.PaymentCleared', reason: 'NOT_IN_SCOPE' }, {}] } })).toMatchObject({
+      kind: 'PERMISSION_CHANGE',
+      severity: 'URGENT',
+      abuseCases: [81],
+      summary: 'A webhook subscription wider than its integration reads was refused: pay.PaymentCleared (NOT_IN_SCOPE), ? (?)',
+    });
+    expect(auditFinding({ ...hook, action: 'WEBHOOK_SCOPE_REFUSED' })!.summary).toBe('A webhook subscription wider than its integration reads was refused: ');
+    expect(auditFinding({ ...hook, action: 'WEBHOOK_ENDPOINT_SET', after: { host: '203.0.113.10', eventTypes: ['ord.OrderPlaced'], status: 'ACTIVE' }, metadata: { change: 'CREATED' } })).toMatchObject({
+      kind: 'PERMISSION_CHANGE',
+      severity: 'REVIEW',
+      abuseCases: [81],
+      summary: 'A webhook endpoint at 203.0.113.10 was added: ord.OrderPlaced, ACTIVE',
+      details: { change: 'CREATED' },
+    });
+    expect(auditFinding({ ...hook, action: 'WEBHOOK_ENDPOINT_SET' })!.summary).toBe('A webhook endpoint at a host was changed: ,');
+    const delivery = { ...hook, entityType: 'WebhookDelivery' };
+    expect(auditFinding({ ...delivery, action: 'WEBHOOK_REDELIVERED', metadata: { integrationId: ACTOR, endpointId: BRANCH, eventType: 'ord.OrderPlaced', eventId: DOC } })).toMatchObject({
+      kind: 'BULK_EXPORT',
+      severity: 'REVIEW',
+      abuseCases: [82],
+      summary: 'A dead webhook delivery of ord.OrderPlaced was sent again by hand',
+      details: { endpointId: BRANCH, deliveryId: DOC, eventType: 'ord.OrderPlaced', eventId: DOC },
+    });
+    expect(auditFinding({ ...delivery, action: 'WEBHOOK_REDELIVERED' })).toMatchObject({ summary: 'A dead webhook delivery of an event was sent again by hand', details: { endpointId: null, eventType: null, eventId: null } });
+  });
+
   it('an export is BULK_EXPORT (case 9): REVIEW over 100 rows, INFO otherwise, with its row count', () => {
     expect(auditFinding({ ...row, module: 'mdm', action: 'EXPORT', entityType: 'ImportJob', entityId: DOC, after: { entity: 'CUSTOMERS', rowCount: 412, bulk: true, format: 'XLSX' } })).toMatchObject({ kind: 'BULK_EXPORT', severity: 'REVIEW', abuseCases: [9], summary: 'customers exported: 412 rows', subject: { id: DOC, docType: 'IMPORT_JOB' }, details: { rowCount: 412 } });
     expect(auditFinding({ ...row, module: 'rpt', action: 'EXPORT', entityType: 'ReportRun', entityId: DOC, after: {} })).toMatchObject({ severity: 'INFO', summary: 'reportrun exported', subject: { docType: 'REPORT_RUN' } });

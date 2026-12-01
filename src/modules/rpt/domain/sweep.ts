@@ -16,6 +16,13 @@ const API_KEY_REFUSALS = ['API_KEY_REFUSED', 'API_KEY_RATE_LIMITED', 'API_KEY_NO
 /** IAM's audit of a key issued or rotated, and an integration's scope set or refused as too wide (abuse case 78). */
 const API_ACCESS_CHANGES = ['API_KEY_ISSUED', 'API_SCOPE_SET', 'API_SCOPE_REFUSED'] as const;
 
+/**
+ * API's audit of its outbound webhooks (ADR-0113): a URL refused at save or at send (abuse case 80), a subscription
+ * refused as wider than the integration reads or an endpoint set (abuse case 81), and a dead delivery sent again by a
+ * person (abuse case 82).
+ */
+const WEBHOOK_FINDINGS = ['WEBHOOK_URL_REFUSED', 'WEBHOOK_SCOPE_REFUSED', 'WEBHOOK_ENDPOINT_SET', 'WEBHOOK_REDELIVERED'] as const;
+
 const text = (value: unknown): string | null => (typeof value === 'string' ? value : null);
 
 /** An audit event the sweep reads (`platform.audit_event`): who, what, and the after image when it was not sealed. */
@@ -32,8 +39,59 @@ export interface AuditFindingRow {
   readonly after: Readonly<Record<string, unknown>> | null;
 }
 
-/** The audit actions the sweep reads: refusals and exports, and integrations' keys and scopes (ADR-0112). */
-export const AUDIT_FINDING_ACTIONS = ['AUTHORISATION_FAILURE', 'EXPORT', ...API_KEY_REFUSALS, ...API_ACCESS_CHANGES] as const;
+/** The audit actions the sweep reads: refusals and exports, integrations' keys and scopes (ADR-0112) and webhooks (ADR-0113). */
+export const AUDIT_FINDING_ACTIONS = ['AUTHORISATION_FAILURE', 'EXPORT', ...API_KEY_REFUSALS, ...API_ACCESS_CHANGES, ...WEBHOOK_FINDINGS] as const;
+
+/** One webhook audit row as an exception item: who, which integration and endpoint, and what was refused or sent. */
+function webhookFinding(row: AuditFindingRow, base: Pick<ExceptionDraft, 'sourceKey' | 'branchId' | 'actorId' | 'raisedAt' | 'restrictedTo'>): ExceptionDraft {
+  const m = row.metadata ?? {};
+  const a = row.after ?? {};
+  const common = { ...base, sourceKind: row.action, subject: null, amountPesewas: null } as const;
+  const ids = { auditEventId: row.id, integrationId: m['integrationId'] ?? null, endpointId: row.entityType === 'WebhookEndpoint' ? row.entityId : (m['endpointId'] ?? null) };
+  if (row.action === 'WEBHOOK_URL_REFUSED') {
+    const atSend = m['stage'] === 'SEND';
+    return {
+      ...common,
+      kind: 'AUTHORISATION_FAILURE',
+      severity: 'URGENT',
+      abuseCases: [80],
+      summary: atSend
+        ? `A webhook endpoint's host ${text(m['host']) ?? ''} now resolves to an address that is not public (${text(m['problem']) ?? 'refused'}): nothing was sent and the endpoint was disabled`
+        : `A webhook URL was refused (${text(m['problem']) ?? 'refused'})${text(m['host']) === null ? '' : ` for host ${text(m['host'])!}`}`,
+      details: { ...ids, stage: m['stage'] ?? null, problem: m['problem'] ?? null, host: m['host'] ?? null, deliveryId: m['deliveryId'] ?? null },
+    };
+  }
+  if (row.action === 'WEBHOOK_SCOPE_REFUSED') {
+    const problems = (m['problems'] as { eventType?: string; reason?: string }[] | undefined) ?? [];
+    return {
+      ...common,
+      kind: 'PERMISSION_CHANGE',
+      severity: 'URGENT',
+      abuseCases: [81],
+      summary: `A webhook subscription wider than its integration reads was refused: ${problems.map((p) => `${p.eventType ?? '?'} (${p.reason ?? '?'})`).join(', ')}`,
+      details: { ...ids, problems },
+    };
+  }
+  if (row.action === 'WEBHOOK_ENDPOINT_SET') {
+    const types = (a['eventTypes'] as unknown[] | undefined) ?? [];
+    return {
+      ...common,
+      kind: 'PERMISSION_CHANGE',
+      severity: 'REVIEW',
+      abuseCases: [81],
+      summary: `A webhook endpoint at ${text(a['host']) ?? 'a host'} ${m['change'] === 'CREATED' ? 'was added' : 'was changed'}: ${types.join(', ')}, ${text(a['status']) ?? ''}`.trim(),
+      details: { ...ids, change: m['change'] ?? null, after: a },
+    };
+  }
+  return {
+    ...common,
+    kind: 'BULK_EXPORT',
+    severity: 'REVIEW',
+    abuseCases: [82],
+    summary: `A dead webhook delivery of ${text(m['eventType']) ?? 'an event'} was sent again by hand`,
+    details: { ...ids, deliveryId: row.entityId, eventType: m['eventType'] ?? null, eventId: m['eventId'] ?? null },
+  };
+}
 
 export function auditFinding(row: AuditFindingRow): ExceptionDraft | null {
   const base = { sourceKey: `audit:${row.id}`, branchId: row.branchId, actorId: row.actorId, raisedAt: row.occurredAt, restrictedTo: null } as const;
@@ -92,6 +150,9 @@ export function auditFinding(row: AuditFindingRow): ExceptionDraft | null {
       summary,
       details: { auditEventId: row.id, integrationId: m['integrationId'] ?? null, principalId: m['principalId'] ?? null, entityId: row.entityId, after: row.action === 'API_SCOPE_REFUSED' ? { problems: m['problems'] ?? [] } : a },
     };
+  }
+  if ((WEBHOOK_FINDINGS as readonly string[]).includes(row.action)) {
+    return webhookFinding(row, base);
   }
   if (row.action === 'EXPORT') {
     const a = row.after ?? {};

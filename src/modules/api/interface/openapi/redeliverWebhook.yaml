@@ -1,0 +1,70 @@
+operationId: redeliverWebhook
+tags:
+  - api
+summary: "Redeliver a dead-lettered webhook"
+description: "FR-API-009, ADR-0113 (2.61.0). Makes a `DEAD` delivery due again with the same delivery id and event id, so a receiver that deduplicates sees it once; it is sent on the sender's next pass (`PENDING`), its URL and its integration's scope checked again first. Anything not `DEAD` is 422 `INVALID_STATE_TRANSITION`. Every redelivery is on the daily exception report (abuse case 82).\n\nPermission: `api.webhook.manage`.\n\nRequires step-up: a TOTP code entered within the last five minutes on this session."
+x-permission: api.webhook.manage
+x-requires-step-up: true
+x-error-codes:
+  - VALIDATION_FAILED
+  - IDEMPOTENCY_KEY_REQUIRED
+  - IDEMPOTENCY_KEY_REUSED
+  - UNAUTHENTICATED
+  - FORBIDDEN
+  - CSRF_TOKEN_INVALID
+  - ORIGIN_NOT_ALLOWED
+  - STEP_UP_REQUIRED
+  - TOTP_ENROLMENT_REQUIRED
+  - NOT_FOUND
+  - INVALID_STATE_TRANSITION
+  - RATE_LIMITED
+parameters:
+  - name: id
+    in: path
+    required: true
+    schema:
+      type: string
+      format: uuid
+  - $ref: "#/components/parameters/IdempotencyKey"
+  - $ref: "#/components/parameters/CsrfToken"
+security:
+  - staffSession: []
+  - apiKey: []
+responses:
+  "200":
+    description: OK
+    headers:
+      X-Correlation-Id:
+        $ref: "#/components/headers/CorrelationId"
+    content:
+      application/json:
+        schema:
+          $ref: "#/components/schemas/WebhookDelivery"
+        example:
+          id: "019a7b1a-ef87-7de6-931e-e735b4166013"
+          endpointId: "019a7b1a-92ba-703b-a574-0c8f4703856d"
+          eventType: ord.OrderPlaced
+          eventId: "019a7b1b-0e76-77c9-ad02-856d2dc7fe4b"
+          status: PENDING
+          attempts: 8
+          nextAttemptAt: "2026-11-13T12:00:00Z"
+          lastResponseStatus: 503
+          lastError: "Upstream returned 5xx"
+          deliveredAt: null
+          createdAt: "2026-11-13T11:01:00Z"
+  "400":
+    $ref: "#/components/responses/BadRequest"
+  "401":
+    $ref: "#/components/responses/Unauthenticated"
+  "403":
+    $ref: "#/components/responses/Forbidden"
+  "404":
+    $ref: "#/components/responses/NotFound"
+  "409":
+    $ref: "#/components/responses/Conflict"
+  "422":
+    $ref: "#/components/responses/BusinessRuleViolation"
+  "429":
+    $ref: "#/components/responses/RateLimited"
+  "500":
+    $ref: "#/components/responses/InternalError"

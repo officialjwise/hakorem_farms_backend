@@ -2760,7 +2760,7 @@ Default session: B12. The conventions, outbox, idempotency and ports are platfor
 - Trigger: A subscribed event occurs
 - Rule: A webhook endpoint subscribes to event types. Each delivery is an HTTPS POST with an event id, a timestamp and an HMAC-SHA-256 signature over the raw body with the endpoint's secret, so the receiver can verify it and reject replays. The payload carries only what the subscription's scope allows.
 - Outcome: A test delivery proves the endpoint.
-- Acceptance: A delivery for `order.completed` carries `X-Signature` equal to the HMAC of the body; altering one byte invalidates it; `testWebhookEndpoint` sends a signed ping.
+- Acceptance: A delivery for `order.completed` carries `X-Signature` equal to the HMAC of the body (built as `X-HaKorem-Signature: t=<time>,v1=<HMAC of "<t>.<raw body>">`, docs/API.md section 14, A-437); altering one byte invalidates it; `testWebhookEndpoint` sends a signed ping.
 - Test: `test/int/api/webhook-signing.int.spec.ts › signs each delivery with the endpoint secret`
 
 **FR-API-009** Webhook retry and dead letter

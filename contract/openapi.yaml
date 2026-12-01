@@ -1,7 +1,7 @@
 openapi: "3.1.0"
 info:
   title: "HaKorem Farms Platform API"
-  version: "2.60.0"
+  version: "2.61.0"
   summary: "The only interface between the HaKorem Farms backend and its frontends."
   description: "Trading, stock, money and investor reporting for a livestock, meat and produce business in Ghana.\n\nThis contract was written by hand in backend session B1, before any endpoint exists, so the frontend can build against a mock server. From B2 the backend generates it from code and CI fails if the generated file differs from this one.\n\nConventions, which apply to every operation, are in `docs/API.md`. In brief:\n\n- Money is integer pesewas in fields named `...Pesewas`, never a float and never negative; each object that carries money also carries `currency`.\n\n- Weights are decimal strings in kilograms with three places (`...Kg`), quantities are decimal strings with three places, and every captured weight carries its `weightSource`.\n\n- Every state-changing request sends `Idempotency-Key`; cookie-authenticated ones also send `X-CSRF-Token`.\n\n- Lists use cursor pagination. Errors use one envelope that carries a `correlationId`.\n\n- Times are UTC in RFC 3339; business dates are calendar dates in Africa/Accra.\n\n- A business refusal is 422 with a stable code; an action that needs a second person returns 202 with `ApprovalPending`.\n\nChanges are versioned and recorded in `docs/CONTRACT_CHANGELOG.md`."
   contact:
@@ -78859,8 +78859,13 @@ paths:
       tags:
         - api
       summary: "List the events an integration can subscribe to"
-      description: "Permission: `api.integration.read`."
+      description: "FR-API-008, ADR-0113 (2.61.0). The events a webhook endpoint may subscribe to, by type, each with the permission its integration must hold where the event happens (A-438): `ord.OrderPlaced`, `ord.OrderCompleted`, `ord.OrderDispatched` (`ord.order.read`), `pay.PaymentCleared` (`pay.payment.read`) and `mdm.ProductChanged` (`mdm.product.read`). A receiver is sent the catalogue's fields of each event only: never a phone number, an address, a cost or a margin.\n\nPermission: `api.integration.read`."
       x-permission: api.integration.read
+      x-error-codes:
+        - VALIDATION_FAILED
+        - UNAUTHENTICATED
+        - FORBIDDEN
+        - RATE_LIMITED
       parameters:
         - name: cursor
           in: query
@@ -78889,30 +78894,26 @@ paths:
                 default:
                   value:
                     data:
-                      - version: 1
+                      - type: mdm.ProductChanged
+                        version: 1
+                        description: "A product in the catalogue was created or changed"
                         subscribable: true
-                        type: ord.OrderPlaced
-                        description: "An order was placed on any channel"
-                      - version: 1
+                      - type: ord.OrderCompleted
+                        version: 1
+                        description: "An order was completed and invoiced, at the counter or on delivery"
                         subscribable: true
-                        type: ord.OrderDispatched
+                      - type: ord.OrderDispatched
+                        version: 1
                         description: "An order left on a delivery"
-                      - version: 1
                         subscribable: true
-                        type: bil.InvoiceIssued
-                        description: "An invoice or receipt was issued"
-                      - version: 1
+                      - type: ord.OrderPlaced
+                        version: 1
+                        description: "An order was placed on any channel"
                         subscribable: true
-                        type: pay.PaymentCleared
+                      - type: pay.PaymentCleared
+                        version: 1
                         description: "A payment cleared"
-                      - version: 1
                         subscribable: true
-                        type: inv.LowStockDetected
-                        description: "A product fell below its reorder point"
-                      - version: 1
-                        subscribable: true
-                        type: quo.QuoteAccepted
-                        description: "A customer accepted a quote"
                     page:
                       nextCursor: null
                       limit: 25
@@ -78941,8 +78942,14 @@ paths:
       tags:
         - api
       summary: "List an integration's webhook endpoints"
-      description: "Permission: `api.webhook.read`."
+      description: "FR-API-008, ADR-0113 (2.61.0). An integration's endpoints, by id, never their signing secrets. `lastDeliveryAt` is the last delivery any of its events reached; `failingSince` is set while the endpoint is `DISABLED_FAILING`. An integration with a branch the caller does not hold the permission at is 404, alike with one that does not exist.\n\nPermission: `api.webhook.read`."
       x-permission: api.webhook.read
+      x-error-codes:
+        - VALIDATION_FAILED
+        - UNAUTHENTICATED
+        - FORBIDDEN
+        - NOT_FOUND
+        - RATE_LIMITED
       parameters:
         - name: id
           in: path
@@ -78982,7 +78989,7 @@ paths:
                         url: "https://procurement.royalpalm.example/hooks/hakorem"
                         eventTypes:
                           - ord.OrderDispatched
-                          - bil.InvoiceIssued
+                          - ord.OrderCompleted
                         status: ACTIVE
                         lastDeliveryAt: "2026-11-13T11:00:00Z"
                         failingSince: null
@@ -79000,7 +79007,7 @@ paths:
                         integrationId: "019a7a95-2c0a-7b48-a080-bd527bb33630"
                         url: "https://hooks.example.org/stock"
                         eventTypes:
-                          - inv.LowStockDetected
+                          - mdm.ProductChanged
                         status: PAUSED
                         lastDeliveryAt: "2026-11-13T09:00:00Z"
                         failingSince: null
@@ -79052,8 +79059,25 @@ paths:
       tags:
         - api
       summary: "Add a webhook endpoint"
-      description: "Permission: `api.webhook.manage`."
+      description: "FR-API-008, FR-API-010, ADR-0113, A-438, A-439 (2.61.0). The URL must be `https://`, carry no user name or password, name a public host (not a single label such as `localhost`), and every address it resolves to must be public: a loopback, private, link-local (169.254.169.254 included), unique-local, multicast or reserved address is 422 `WEBHOOK_URL_NOT_ALLOWED` with the rule in `details[].code` (`NOT_HTTPS`, `CREDENTIALS`, `INTERNAL_NAME`, `MALFORMED`, `TOO_LONG`, `LOOPBACK`, `PRIVATE`, `LINK_LOCAL`, `UNSPECIFIED`, `MULTICAST`, `RESERVED`, `UNRESOLVED`); it is checked again at every send. Each event type must be in `listEventTypes` and readable by the integration over the whole of every branch it reaches, else 422 `WEBHOOK_SCOPE_TOO_WIDE` naming each (`UNKNOWN_EVENT`, `NOT_IN_SCOPE`, field `/eventTypes/<type>`). The signing secret is in this answer once (`signingSecret`) and kept only sealed; a replay of this request with the same idempotency key is 422 `WEBHOOK_SECRET_SHOWN_ONCE`. A suspended integration is 422 `INVALID_STATE_TRANSITION`. Every refusal and every endpoint saved is on the daily exception report (abuse cases 80 and 81).\n\nPermission: `api.webhook.manage`.\n\nRequires step-up: a TOTP code entered within the last five minutes on this session."
       x-permission: api.webhook.manage
+      x-requires-step-up: true
+      x-error-codes:
+        - VALIDATION_FAILED
+        - IDEMPOTENCY_KEY_REQUIRED
+        - IDEMPOTENCY_KEY_REUSED
+        - UNAUTHENTICATED
+        - FORBIDDEN
+        - CSRF_TOKEN_INVALID
+        - ORIGIN_NOT_ALLOWED
+        - STEP_UP_REQUIRED
+        - TOTP_ENROLMENT_REQUIRED
+        - NOT_FOUND
+        - WEBHOOK_URL_NOT_ALLOWED
+        - WEBHOOK_SCOPE_TOO_WIDE
+        - WEBHOOK_SECRET_SHOWN_ONCE
+        - INVALID_STATE_TRANSITION
+        - RATE_LIMITED
       parameters:
         - name: id
           in: path
@@ -79076,7 +79100,7 @@ paths:
               url: "https://procurement.royalpalm.example/hooks/hakorem"
               eventTypes:
                 - ord.OrderDispatched
-                - bil.InvoiceIssued
+                - ord.OrderCompleted
       responses:
         "201":
           description: OK
@@ -79094,7 +79118,7 @@ paths:
                   url: "https://procurement.royalpalm.example/hooks/hakorem"
                   eventTypes:
                     - ord.OrderDispatched
-                    - bil.InvoiceIssued
+                    - ord.OrderCompleted
                   status: ACTIVE
                   lastDeliveryAt: "2026-11-13T11:00:00Z"
                   failingSince: null
@@ -79122,8 +79146,24 @@ paths:
       tags:
         - api
       summary: "Change or pause a webhook endpoint"
-      description: "Permission: `api.webhook.manage`."
+      description: "FR-API-008, FR-API-010, ADR-0113 (2.61.0). Changes the URL, the event types or the status (`ACTIVE`, `PAUSED`); `ACTIVE` also re-enables an endpoint the sender set `DISABLED_FAILING`. A new URL is checked as on creation, and the whole subscription is checked again against what the integration reads now (422 `WEBHOOK_URL_NOT_ALLOWED`, 422 `WEBHOOK_SCOPE_TOO_WIDE`). The signing secret never changes: for a new one, add a second endpoint and pause this one. 409 `VERSION_CONFLICT` on a stale `version`; 404 for an endpoint of an integration the caller does not reach.\n\nPermission: `api.webhook.manage`.\n\nRequires step-up: a TOTP code entered within the last five minutes on this session."
       x-permission: api.webhook.manage
+      x-requires-step-up: true
+      x-error-codes:
+        - VALIDATION_FAILED
+        - IDEMPOTENCY_KEY_REQUIRED
+        - IDEMPOTENCY_KEY_REUSED
+        - UNAUTHENTICATED
+        - FORBIDDEN
+        - CSRF_TOKEN_INVALID
+        - ORIGIN_NOT_ALLOWED
+        - STEP_UP_REQUIRED
+        - TOTP_ENROLMENT_REQUIRED
+        - NOT_FOUND
+        - VERSION_CONFLICT
+        - WEBHOOK_URL_NOT_ALLOWED
+        - WEBHOOK_SCOPE_TOO_WIDE
+        - RATE_LIMITED
       parameters:
         - name: id
           in: path
@@ -79161,7 +79201,7 @@ paths:
                 url: "https://procurement.royalpalm.example/hooks/hakorem"
                 eventTypes:
                   - ord.OrderDispatched
-                  - bil.InvoiceIssued
+                  - ord.OrderCompleted
                 status: ACTIVE
                 lastDeliveryAt: "2026-11-13T11:00:00Z"
                 failingSince: null
@@ -79188,8 +79228,13 @@ paths:
       tags:
         - api
       summary: "List outbound webhook deliveries, including the dead letter queue"
-      description: "Permission: `api.webhook.read`."
+      description: "FR-API-009, ADR-0113 (2.61.0). Deliveries to the endpoints of the integrations the caller reaches, by id; `status=DEAD` is the dead letter queue. A delivery keeps its id across retries and redelivery; `eventId` is the event's. Failed attempts are retried after about 1, 5, 30 minutes, 2 hours, then every 6 hours, eight attempts in all (SA-10, A-437), then `DEAD`.\n\nPermission: `api.webhook.read`."
       x-permission: api.webhook.read
+      x-error-codes:
+        - VALIDATION_FAILED
+        - UNAUTHENTICATED
+        - FORBIDDEN
+        - RATE_LIMITED
       parameters:
         - name: endpointId
           in: query
@@ -79258,7 +79303,7 @@ paths:
                         createdAt: "2026-11-13T11:01:00Z"
                       - id: "019a7b1b-2d65-71ad-b6e5-23a4a7789c82"
                         endpointId: "019a7b1a-16fe-78ae-ade6-93b1603f0c8f"
-                        eventType: bil.InvoiceIssued
+                        eventType: ord.OrderCompleted
                         eventId: "019a7b1b-4c54-7b90-80c8-c1dc21293aba"
                         status: DELIVERED
                         attempts: 1
@@ -79317,8 +79362,22 @@ paths:
       tags:
         - api
       summary: "Redeliver a dead-lettered webhook"
-      description: "Sends the same delivery id, so a receiver that deduplicates sees it once.\n\nPermission: `api.webhook.manage`."
+      description: "FR-API-009, ADR-0113 (2.61.0). Makes a `DEAD` delivery due again with the same delivery id and event id, so a receiver that deduplicates sees it once; it is sent on the sender's next pass (`PENDING`), its URL and its integration's scope checked again first. Anything not `DEAD` is 422 `INVALID_STATE_TRANSITION`. Every redelivery is on the daily exception report (abuse case 82).\n\nPermission: `api.webhook.manage`.\n\nRequires step-up: a TOTP code entered within the last five minutes on this session."
       x-permission: api.webhook.manage
+      x-requires-step-up: true
+      x-error-codes:
+        - VALIDATION_FAILED
+        - IDEMPOTENCY_KEY_REQUIRED
+        - IDEMPOTENCY_KEY_REUSED
+        - UNAUTHENTICATED
+        - FORBIDDEN
+        - CSRF_TOKEN_INVALID
+        - ORIGIN_NOT_ALLOWED
+        - STEP_UP_REQUIRED
+        - TOTP_ENROLMENT_REQUIRED
+        - NOT_FOUND
+        - INVALID_STATE_TRANSITION
+        - RATE_LIMITED
       parameters:
         - name: id
           in: path
@@ -79375,8 +79434,22 @@ paths:
       tags:
         - api
       summary: "Send a test event to an endpoint"
-      description: "Permission: `api.webhook.manage`."
+      description: "FR-API-008, ADR-0113 (2.61.0). Queues a signed `api.WebhookTest` event carrying no business data, answered `PENDING`; the sender delivers it on its next pass. An endpoint that is not `ACTIVE` is 422 `INVALID_STATE_TRANSITION`.\n\nPermission: `api.webhook.manage`.\n\nRequires step-up: a TOTP code entered within the last five minutes on this session."
       x-permission: api.webhook.manage
+      x-requires-step-up: true
+      x-error-codes:
+        - VALIDATION_FAILED
+        - IDEMPOTENCY_KEY_REQUIRED
+        - IDEMPOTENCY_KEY_REUSED
+        - UNAUTHENTICATED
+        - FORBIDDEN
+        - CSRF_TOKEN_INVALID
+        - ORIGIN_NOT_ALLOWED
+        - STEP_UP_REQUIRED
+        - TOTP_ENROLMENT_REQUIRED
+        - NOT_FOUND
+        - INVALID_STATE_TRANSITION
+        - RATE_LIMITED
       parameters:
         - name: id
           in: path
@@ -110977,6 +111050,8 @@ components:
       permissions:
         - api.integration.manage
         - api.integration.read
+        - api.webhook.manage
+        - api.webhook.read
         - aud.setting.manage
         - aud.setting.read
         - bil.credit_note.approve
@@ -111295,6 +111370,8 @@ components:
       permissions:
         - api.integration.manage
         - api.integration.read
+        - api.webhook.manage
+        - api.webhook.read
         - aud.setting.read
         - bil.credit_note.approve
         - bil.credit_note.create

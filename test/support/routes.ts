@@ -212,6 +212,9 @@ export const VALID_BODY: Readonly<Record<string, object>> = {
   resumeIntegration: { reason: 'Walk' },
   createApiCredential: { integrationId: randomUUID(), rateLimitPerMinute: 60 },
   revokeApiCredential: { reason: 'Walk' },
+  // B12 continued 14: a public literal address and an event in the catalogue; a pause.
+  createWebhookEndpoint: { url: 'https://203.0.113.40/walk', eventTypes: ['ord.OrderPlaced'] },
+  updateWebhookEndpoint: { version: 1, status: 'PAUSED' },
   // B10 continued 4: one link of a quote version revoked with its reason.
   revokeQuoteLink: { reason: 'Sent to the wrong WhatsApp number' },
   draftSupplierClaimCreditNote: { originalInvoiceId: randomUUID(), supplierInvoiceNo: 'APF-CN-0701', invoiceDate: '2026-11-17' },

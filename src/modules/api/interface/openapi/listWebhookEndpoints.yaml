@@ -1,0 +1,116 @@
+operationId: listWebhookEndpoints
+tags:
+  - api
+summary: "List an integration's webhook endpoints"
+description: "FR-API-008, ADR-0113 (2.61.0). An integration's endpoints, by id, never their signing secrets. `lastDeliveryAt` is the last delivery any of its events reached; `failingSince` is set while the endpoint is `DISABLED_FAILING`. An integration with a branch the caller does not hold the permission at is 404, alike with one that does not exist.\n\nPermission: `api.webhook.read`."
+x-permission: api.webhook.read
+x-error-codes:
+  - VALIDATION_FAILED
+  - UNAUTHENTICATED
+  - FORBIDDEN
+  - NOT_FOUND
+  - RATE_LIMITED
+parameters:
+  - name: id
+    in: path
+    required: true
+    schema:
+      type: string
+      format: uuid
+  - name: cursor
+    in: query
+    required: false
+    schema:
+      type: string
+  - name: limit
+    in: query
+    required: false
+    schema:
+      $ref: "#/components/schemas/PageLimit"
+security:
+  - staffSession: []
+  - apiKey: []
+responses:
+  "200":
+    description: OK
+    headers:
+      X-Correlation-Id:
+        $ref: "#/components/headers/CorrelationId"
+    content:
+      application/json:
+        schema:
+          $ref: "#/components/schemas/WebhookEndpointPage"
+        examples:
+          default:
+            value:
+              data:
+                - id: "019a7b1a-16fe-78ae-ade6-93b1603f0c8f"
+                  integrationId: "019a7a95-2c0a-7b48-a080-bd527bb33630"
+                  url: "https://procurement.royalpalm.example/hooks/hakorem"
+                  eventTypes:
+                    - ord.OrderDispatched
+                    - ord.OrderCompleted
+                  status: ACTIVE
+                  lastDeliveryAt: "2026-11-13T11:00:00Z"
+                  failingSince: null
+                  version: 1
+                - id: "019a7b1a-35ed-7291-b7c9-31e8d9f0aac6"
+                  integrationId: "019a7a95-2c0a-7b48-a080-bd527bb33630"
+                  url: "https://erp.example.com/hooks/orders"
+                  eventTypes:
+                    - ord.OrderPlaced
+                  status: ACTIVE
+                  lastDeliveryAt: "2026-11-13T10:00:00Z"
+                  failingSince: null
+                  version: 1
+                - id: "019a7b1a-54dc-7c74-81ad-d02053a148fe"
+                  integrationId: "019a7a95-2c0a-7b48-a080-bd527bb33630"
+                  url: "https://hooks.example.org/stock"
+                  eventTypes:
+                    - mdm.ProductChanged
+                  status: PAUSED
+                  lastDeliveryAt: "2026-11-13T09:00:00Z"
+                  failingSince: null
+                  version: 1
+                - id: "019a7b1a-73cb-7658-9b90-6e57cd52e735"
+                  integrationId: "019a7a95-2c0a-7b48-a080-bd527bb33630"
+                  url: "https://ops.example.net/hakorem"
+                  eventTypes:
+                    - pay.PaymentCleared
+                  status: ACTIVE
+                  lastDeliveryAt: "2026-11-13T08:00:00Z"
+                  failingSince: null
+                  version: 1
+                - id: "019a7b1a-92ba-703b-a574-0c8f4703856d"
+                  integrationId: "019a7a95-2c0a-7b48-a080-bd527bb33630"
+                  url: "https://old.example.com/hook"
+                  eventTypes:
+                    - ord.OrderPlaced
+                  status: DISABLED_FAILING
+                  lastDeliveryAt: "2026-11-13T07:00:00Z"
+                  failingSince: "2026-11-10T03:00:00Z"
+                  version: 1
+              page:
+                nextCursor: null
+                limit: 25
+                hasMore: false
+          empty:
+            summary: "Nothing matches: no rows and no next page"
+            value:
+              data: []
+              page:
+                nextCursor: null
+                limit: 25
+                hasMore: false
+  "400":
+    $ref: "#/components/responses/BadRequest"
+  "401":
+    $ref: "#/components/responses/Unauthenticated"
+  "403":
+    $ref: "#/components/responses/Forbidden"
+  "404":
+    $ref: "#/components/responses/NotFound"
+  "429":
+    $ref: "#/components/responses/RateLimited"
+  "500":
+    $ref: "#/components/responses/InternalError"
