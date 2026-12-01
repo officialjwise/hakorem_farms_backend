@@ -77,6 +77,9 @@ const TAKES_NO_IDENTIFIER = [
   // B12 continued 9: the schedules are listed at the branches the caller reads them at in full; a schedule at another
   // branch, or none, answers 404 to a change (rpt/report-schedule).
   'listReportSchedules',
+  // B12 continued 13: integrations are listed when the caller holds the permission at every branch they reach (another's
+  // integration answers as a made-up one: api/api-keys).
+  'listIntegrations',
 ];
 
 /**

@@ -1,0 +1,58 @@
+operationId: getIntegration
+tags:
+  - api
+summary: "Get an integration"
+description: "FR-API-007, ADR-0112 (2.60.0). One integration whose every branch the caller reads integrations at; any other is 404, alike with one that does not exist.\n\nPermission: `api.integration.read`."
+x-permission: api.integration.read
+x-error-codes:
+  - VALIDATION_FAILED
+  - UNAUTHENTICATED
+  - FORBIDDEN
+  - NOT_FOUND
+  - RATE_LIMITED
+parameters:
+  - name: id
+    in: path
+    required: true
+    schema:
+      type: string
+      format: uuid
+security:
+  - staffSession: []
+  - apiKey: []
+responses:
+  "200":
+    description: OK
+    headers:
+      X-Correlation-Id:
+        $ref: "#/components/headers/CorrelationId"
+    content:
+      application/json:
+        schema:
+          $ref: "#/components/schemas/Integration"
+        example:
+          id: "019a7a9a-9c0d-7844-bd7c-8d12dfd005f0"
+          name: "Accounting export"
+          principalId: "019a7b19-1f86-7992-aeca-a1f592b71ad3"
+          ownerContact: "Efua Asante, accountant"
+          purpose: "Monthly journal export to the external accounting package"
+          status: ACTIVE
+          roles:
+            - INTEGRATION_ACCOUNTING
+          branchIds:
+            - "019a7a90-0b1c-7d2e-8f30-4a5b6c7d8e9f"
+          credentialCount: 1
+          webhookEndpointCount: 0
+          version: 1
+  "400":
+    $ref: "#/components/responses/BadRequest"
+  "401":
+    $ref: "#/components/responses/Unauthenticated"
+  "403":
+    $ref: "#/components/responses/Forbidden"
+  "404":
+    $ref: "#/components/responses/NotFound"
+  "429":
+    $ref: "#/components/responses/RateLimited"
+  "500":
+    $ref: "#/components/responses/InternalError"

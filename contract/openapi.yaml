@@ -1,7 +1,7 @@
 openapi: "3.1.0"
 info:
   title: "HaKorem Farms Platform API"
-  version: "2.59.0"
+  version: "2.60.0"
   summary: "The only interface between the HaKorem Farms backend and its frontends."
   description: "Trading, stock, money and investor reporting for a livestock, meat and produce business in Ghana.\n\nThis contract was written by hand in backend session B1, before any endpoint exists, so the frontend can build against a mock server. From B2 the backend generates it from code and CI fails if the generated file differs from this one.\n\nConventions, which apply to every operation, are in `docs/API.md`. In brief:\n\n- Money is integer pesewas in fields named `...Pesewas`, never a float and never negative; each object that carries money also carries `currency`.\n\n- Weights are decimal strings in kilograms with three places (`...Kg`), quantities are decimal strings with three places, and every captured weight carries its `weightSource`.\n\n- Every state-changing request sends `Idempotency-Key`; cookie-authenticated ones also send `X-CSRF-Token`.\n\n- Lists use cursor pagination. Errors use one envelope that carries a `correlationId`.\n\n- Times are UTC in RFC 3339; business dates are calendar dates in Africa/Accra.\n\n- A business refusal is 422 with a stable code; an action that needs a second person returns 202 with `ApprovalPending`.\n\nChanges are versioned and recorded in `docs/CONTRACT_CHANGELOG.md`."
   contact:
@@ -3463,7 +3463,6 @@ paths:
         - $ref: "#/components/parameters/CsrfToken"
       security:
         - staffSession: []
-        - apiKey: []
       requestBody:
         required: true
         content:
@@ -3557,7 +3556,6 @@ paths:
         - $ref: "#/components/parameters/CsrfToken"
       security:
         - staffSession: []
-        - apiKey: []
       requestBody:
         required: true
         content:
@@ -3905,8 +3903,13 @@ paths:
       tags:
         - iam
       summary: "List API keys"
-      description: "Permission: `iam.api_credential.read`."
+      description: "FR-API-007, ADR-0112 (2.60.0). The keys of the integrations whose every branch the caller reads keys at, newest first, masked to their prefix, with when each was last used (to the minute), its limit, its expiry and its end (`revokedAt`, which is in the future for a key rotated within the last 24 hours). Never the secret.\n\nPermission: `iam.api_credential.read`."
       x-permission: iam.api_credential.read
+      x-error-codes:
+        - VALIDATION_FAILED
+        - UNAUTHENTICATED
+        - FORBIDDEN
+        - RATE_LIMITED
       parameters:
         - name: integrationId
           in: query
@@ -4022,9 +4025,24 @@ paths:
       tags:
         - iam
       summary: "Create an API key"
-      description: "Permission: `iam.api_credential.manage`.\n\nRequires step-up: a TOTP code entered within the last five minutes on this session."
+      description: "FR-API-007, ADR-0112, A-433 (2.60.0). Issues a key for an active integration: `hk_live_` and an eight-character prefix, a dot, and the secret. The whole key is in this answer once (`secret`) and kept nowhere but as its SHA-256; a replay of this request with the same idempotency key is 422 `API_KEY_SHOWN_ONCE` (rotate or revoke the key instead). `rateLimitPerMinute` 1 to 600 calls a minute (429 past it, per key); `expiresAt` within a year (a year when left out). 422 `API_CREDENTIAL_INVALID` names `RATE_LIMIT_RANGE` or `EXPIRY_RANGE`; 422 `INVALID_STATE_TRANSITION` for a suspended integration; 404 for an integration with a branch the caller does not manage keys at. Every key issued is on the daily exception report (abuse case 78). Keyed and audited without the key.\n\nPermission: `iam.api_credential.manage`.\n\nRequires step-up: a TOTP code entered within the last five minutes on this session."
       x-permission: iam.api_credential.manage
       x-requires-step-up: true
+      x-error-codes:
+        - VALIDATION_FAILED
+        - IDEMPOTENCY_KEY_REQUIRED
+        - IDEMPOTENCY_KEY_REUSED
+        - UNAUTHENTICATED
+        - FORBIDDEN
+        - CSRF_TOKEN_INVALID
+        - ORIGIN_NOT_ALLOWED
+        - STEP_UP_REQUIRED
+        - TOTP_ENROLMENT_REQUIRED
+        - NOT_FOUND
+        - API_CREDENTIAL_INVALID
+        - API_KEY_SHOWN_ONCE
+        - INVALID_STATE_TRANSITION
+        - RATE_LIMITED
       parameters:
         - $ref: "#/components/parameters/IdempotencyKey"
         - $ref: "#/components/parameters/CsrfToken"
@@ -4083,9 +4101,24 @@ paths:
       tags:
         - iam
       summary: "Rotate an API key"
-      description: "Issues a new key and revokes the old one after a 24-hour overlap.\n\nPermission: `iam.api_credential.manage`.\n\nRequires step-up: a TOTP code entered within the last five minutes on this session."
+      description: "FR-API-007, ADR-0112 (2.60.0). Issues a new key with the same limit and expiry, answered once as on creation (a replay is 422 `API_KEY_SHOWN_ONCE`), and ends the old one 24 hours later (or at its own end, if sooner). 422 `API_CREDENTIAL_ENDED` for a key already rotated or ended; 422 `INVALID_STATE_TRANSITION` for a suspended integration. Keyed and audited without the key.\n\nPermission: `iam.api_credential.manage`.\n\nRequires step-up: a TOTP code entered within the last five minutes on this session."
       x-permission: iam.api_credential.manage
       x-requires-step-up: true
+      x-error-codes:
+        - VALIDATION_FAILED
+        - IDEMPOTENCY_KEY_REQUIRED
+        - IDEMPOTENCY_KEY_REUSED
+        - UNAUTHENTICATED
+        - FORBIDDEN
+        - CSRF_TOKEN_INVALID
+        - ORIGIN_NOT_ALLOWED
+        - STEP_UP_REQUIRED
+        - TOTP_ENROLMENT_REQUIRED
+        - NOT_FOUND
+        - API_CREDENTIAL_ENDED
+        - API_KEY_SHOWN_ONCE
+        - INVALID_STATE_TRANSITION
+        - RATE_LIMITED
       parameters:
         - name: id
           in: path
@@ -4142,8 +4175,22 @@ paths:
       tags:
         - iam
       summary: "Revoke an API key now"
-      description: "Permission: `iam.api_credential.manage`."
+      description: "FR-API-007, ADR-0112 (2.60.0). Ends a key now, a rotated key's grace included. Needs a fresh step-up, as every change to an integration or a key does (A-433). 422 `API_CREDENTIAL_ENDED` for a key already ended. Keyed and audited with the reason.\n\nPermission: `iam.api_credential.manage`.\n\nRequires step-up: a TOTP code entered within the last five minutes on this session."
       x-permission: iam.api_credential.manage
+      x-requires-step-up: true
+      x-error-codes:
+        - VALIDATION_FAILED
+        - IDEMPOTENCY_KEY_REQUIRED
+        - IDEMPOTENCY_KEY_REUSED
+        - UNAUTHENTICATED
+        - FORBIDDEN
+        - CSRF_TOKEN_INVALID
+        - ORIGIN_NOT_ALLOWED
+        - STEP_UP_REQUIRED
+        - TOTP_ENROLMENT_REQUIRED
+        - NOT_FOUND
+        - API_CREDENTIAL_ENDED
+        - RATE_LIMITED
       parameters:
         - name: id
           in: path
@@ -78300,8 +78347,13 @@ paths:
       tags:
         - api
       summary: "List integrations"
-      description: "Permission: `api.integration.read`."
+      description: "FR-API-007, ADR-0112 (2.60.0). The integrations whose every branch the caller reads integrations at, by id, each with its roles, the whole branches they are granted at (`branchIds`), its live keys (`credentialCount`) and, until B12 continued 14 builds webhooks, `webhookEndpointCount` 0.\n\nPermission: `api.integration.read`."
       x-permission: api.integration.read
+      x-error-codes:
+        - VALIDATION_FAILED
+        - UNAUTHENTICATED
+        - FORBIDDEN
+        - RATE_LIMITED
       parameters:
         - name: cursor
           in: query
@@ -78338,6 +78390,8 @@ paths:
                         status: ACTIVE
                         roles:
                           - INTEGRATION_ACCOUNTING
+                        branchIds:
+                          - "019a7a90-0b1c-7d2e-8f30-4a5b6c7d8e9f"
                         credentialCount: 1
                         webhookEndpointCount: 0
                         version: 1
@@ -78349,6 +78403,8 @@ paths:
                         status: ACTIVE
                         roles:
                           - INTEGRATION_ORDERING
+                        branchIds:
+                          - "019a7a90-0b1c-7d2e-8f30-4a5b6c7d8e9f"
                         credentialCount: 1
                         webhookEndpointCount: 1
                         version: 1
@@ -78360,6 +78416,8 @@ paths:
                         status: ACTIVE
                         roles:
                           - INTEGRATION_HEALTH
+                        branchIds:
+                          - "019a7a90-0b1c-7d2e-8f30-4a5b6c7d8e9f"
                         credentialCount: 1
                         webhookEndpointCount: 0
                         version: 1
@@ -78371,6 +78429,8 @@ paths:
                         status: ACTIVE
                         roles:
                           - INTEGRATION_SUPPLIER
+                        branchIds:
+                          - "019a7a90-0b1c-7d2e-8f30-4a5b6c7d8e9f"
                         credentialCount: 1
                         webhookEndpointCount: 0
                         version: 1
@@ -78382,6 +78442,8 @@ paths:
                         status: SUSPENDED
                         roles:
                           - INTEGRATION_CATALOGUE
+                        branchIds:
+                          - "019a7a90-0b1c-7d2e-8f30-4a5b6c7d8e9f"
                         credentialCount: 1
                         webhookEndpointCount: 0
                         version: 1
@@ -78412,9 +78474,22 @@ paths:
       tags:
         - api
       summary: "Register an integration"
-      description: "Permission: `api.integration.manage`.\n\nRequires step-up: a TOTP code entered within the last five minutes on this session."
+      description: "FR-API-007, ADR-0112, A-432 (2.60.0). A third party allowed to call the API with its own keys: its own identity (`principalId`), and a reach that is exactly `roleIds` granted at the whole branches `branchIds` (each one where the caller manages integrations, 403 otherwise; when left out, every branch where the caller does). 422 `INTEGRATION_SCOPE_TOO_WIDE` names every broken rule at once (`details[].code`): `TOTP_ROLE`, `STEP_UP` (a permission needing a fresh second factor), `ADMINISTRATION` (IAM, AUD or API), `INVESTOR` (CAP), `COUNTER` (POS), `NOT_HELD_BY_MAKER` (a permission the caller does not hold whole-branch at a branch named), `ROLE_UNKNOWN`, `NO_ROLE`, `NO_BRANCH`; the refusal is audited and on the daily exception report (abuse case 78). 422 `INTEGRATION_NAME_TAKEN` when a live integration has the name. Keyed and audited.\n\nPermission: `api.integration.manage`.\n\nRequires step-up: a TOTP code entered within the last five minutes on this session."
       x-permission: api.integration.manage
       x-requires-step-up: true
+      x-error-codes:
+        - VALIDATION_FAILED
+        - IDEMPOTENCY_KEY_REQUIRED
+        - IDEMPOTENCY_KEY_REUSED
+        - UNAUTHENTICATED
+        - FORBIDDEN
+        - CSRF_TOKEN_INVALID
+        - ORIGIN_NOT_ALLOWED
+        - STEP_UP_REQUIRED
+        - TOTP_ENROLMENT_REQUIRED
+        - INTEGRATION_SCOPE_TOO_WIDE
+        - INTEGRATION_NAME_TAKEN
+        - RATE_LIMITED
       parameters:
         - $ref: "#/components/parameters/IdempotencyKey"
         - $ref: "#/components/parameters/CsrfToken"
@@ -78452,6 +78527,8 @@ paths:
                 status: ACTIVE
                 roles:
                   - INTEGRATION_ACCOUNTING
+                branchIds:
+                  - "019a7a90-0b1c-7d2e-8f30-4a5b6c7d8e9f"
                 credentialCount: 1
                 webhookEndpointCount: 0
                 version: 1
@@ -78475,8 +78552,14 @@ paths:
       tags:
         - api
       summary: "Get an integration"
-      description: "Permission: `api.integration.read`."
+      description: "FR-API-007, ADR-0112 (2.60.0). One integration whose every branch the caller reads integrations at; any other is 404, alike with one that does not exist.\n\nPermission: `api.integration.read`."
       x-permission: api.integration.read
+      x-error-codes:
+        - VALIDATION_FAILED
+        - UNAUTHENTICATED
+        - FORBIDDEN
+        - NOT_FOUND
+        - RATE_LIMITED
       parameters:
         - name: id
           in: path
@@ -78506,6 +78589,8 @@ paths:
                 status: ACTIVE
                 roles:
                   - INTEGRATION_ACCOUNTING
+                branchIds:
+                  - "019a7a90-0b1c-7d2e-8f30-4a5b6c7d8e9f"
                 credentialCount: 1
                 webhookEndpointCount: 0
                 version: 1
@@ -78526,9 +78611,23 @@ paths:
       tags:
         - api
       summary: "Change an integration"
-      description: "Permission: `api.integration.manage`.\n\nRequires step-up: a TOTP code entered within the last five minutes on this session."
+      description: "FR-API-007, ADR-0112, A-432 (2.60.0). The owner's contact, the purpose, or the reach (`roleIds`, `branchIds`; the side left out is kept), at the `version` read (409 otherwise), judged as on creation (422 `INTEGRATION_SCOPE_TOO_WIDE`). An integration with a branch the caller does not manage integrations at is 404. The name never changes. Keyed and audited.\n\nPermission: `api.integration.manage`.\n\nRequires step-up: a TOTP code entered within the last five minutes on this session."
       x-permission: api.integration.manage
       x-requires-step-up: true
+      x-error-codes:
+        - VALIDATION_FAILED
+        - IDEMPOTENCY_KEY_REQUIRED
+        - IDEMPOTENCY_KEY_REUSED
+        - UNAUTHENTICATED
+        - FORBIDDEN
+        - CSRF_TOKEN_INVALID
+        - ORIGIN_NOT_ALLOWED
+        - STEP_UP_REQUIRED
+        - TOTP_ENROLMENT_REQUIRED
+        - NOT_FOUND
+        - VERSION_CONFLICT
+        - INTEGRATION_SCOPE_TOO_WIDE
+        - RATE_LIMITED
       parameters:
         - name: id
           in: path
@@ -78569,6 +78668,8 @@ paths:
                 status: ACTIVE
                 roles:
                   - INTEGRATION_ACCOUNTING
+                branchIds:
+                  - "019a7a90-0b1c-7d2e-8f30-4a5b6c7d8e9f"
                 credentialCount: 1
                 webhookEndpointCount: 0
                 version: 1
@@ -78594,8 +78695,22 @@ paths:
       tags:
         - api
       summary: "Suspend an integration and its keys"
-      description: "Permission: `api.integration.manage`."
+      description: "FR-API-007, ADR-0112 (2.60.0). Stops the integration at once: its identity is disabled, so every key and grant it has stops working until it is resumed. Needs a fresh step-up, as every change to an integration or a key does (A-433). 422 `INVALID_STATE_TRANSITION` when already suspended. Keyed and audited with the reason.\n\nPermission: `api.integration.manage`.\n\nRequires step-up: a TOTP code entered within the last five minutes on this session."
       x-permission: api.integration.manage
+      x-requires-step-up: true
+      x-error-codes:
+        - VALIDATION_FAILED
+        - IDEMPOTENCY_KEY_REQUIRED
+        - IDEMPOTENCY_KEY_REUSED
+        - UNAUTHENTICATED
+        - FORBIDDEN
+        - CSRF_TOKEN_INVALID
+        - ORIGIN_NOT_ALLOWED
+        - STEP_UP_REQUIRED
+        - TOTP_ENROLMENT_REQUIRED
+        - NOT_FOUND
+        - INVALID_STATE_TRANSITION
+        - RATE_LIMITED
       parameters:
         - name: id
           in: path
@@ -78635,6 +78750,8 @@ paths:
                 status: ACTIVE
                 roles:
                   - INTEGRATION_ACCOUNTING
+                branchIds:
+                  - "019a7a90-0b1c-7d2e-8f30-4a5b6c7d8e9f"
                 credentialCount: 1
                 webhookEndpointCount: 0
                 version: 1
@@ -78660,8 +78777,22 @@ paths:
       tags:
         - api
       summary: "Resume a suspended integration"
-      description: "Permission: `api.integration.manage`."
+      description: "FR-API-007, ADR-0112 (2.60.0). Lets a suspended integration's keys that have not ended work again. 422 `INVALID_STATE_TRANSITION` when it is active. Keyed and audited with the reason.\n\nPermission: `api.integration.manage`.\n\nRequires step-up: a TOTP code entered within the last five minutes on this session."
       x-permission: api.integration.manage
+      x-requires-step-up: true
+      x-error-codes:
+        - VALIDATION_FAILED
+        - IDEMPOTENCY_KEY_REQUIRED
+        - IDEMPOTENCY_KEY_REUSED
+        - UNAUTHENTICATED
+        - FORBIDDEN
+        - CSRF_TOKEN_INVALID
+        - ORIGIN_NOT_ALLOWED
+        - STEP_UP_REQUIRED
+        - TOTP_ENROLMENT_REQUIRED
+        - NOT_FOUND
+        - INVALID_STATE_TRANSITION
+        - RATE_LIMITED
       parameters:
         - name: id
           in: path
@@ -78701,6 +78832,8 @@ paths:
                 status: ACTIVE
                 roles:
                   - INTEGRATION_ACCOUNTING
+                branchIds:
+                  - "019a7a90-0b1c-7d2e-8f30-4a5b6c7d8e9f"
                 credentialCount: 1
                 webhookEndpointCount: 0
                 version: 1
@@ -110222,6 +110355,12 @@ components:
             type: string
         credentialCount:
           type: integer
+        branchIds:
+          type: array
+          description: "The whole branches the integration's roles are granted at (A-432, 2.60.0)."
+          items:
+            type: string
+            format: uuid
         webhookEndpointCount:
           type: integer
         version:
@@ -110234,6 +110373,7 @@ components:
         - purpose
         - status
         - roles
+        - branchIds
         - credentialCount
         - webhookEndpointCount
         - version
@@ -110248,6 +110388,14 @@ components:
           type: string
         roleIds:
           type: array
+          items:
+            type: string
+            format: uuid
+        branchIds:
+          type: array
+          description: "The whole branches the roles are granted at, each one where the caller manages integrations; when left out on creation, every branch where the caller does (A-432, 2.60.0)."
+          minItems: 1
+          maxItems: 50
           items:
             type: string
             format: uuid
@@ -110268,6 +110416,14 @@ components:
           type: string
         roleIds:
           type: array
+          items:
+            type: string
+            format: uuid
+        branchIds:
+          type: array
+          description: "The whole branches the roles are granted at, each one where the caller manages integrations; when left out on creation, every branch where the caller does (A-432, 2.60.0)."
+          minItems: 1
+          maxItems: 50
           items:
             type: string
             format: uuid
@@ -110819,6 +110975,8 @@ components:
       isSystem: true
       requiresTotp: true
       permissions:
+        - api.integration.manage
+        - api.integration.read
         - aud.setting.manage
         - aud.setting.read
         - bil.credit_note.approve
@@ -110881,6 +111039,8 @@ components:
         - fin.posting_rule.manage
         - fin.posting_rule.read
         - fin.report.read
+        - iam.api_credential.manage
+        - iam.api_credential.read
         - iam.approval.cancel.own
         - iam.approval.read
         - iam.grant.manage
@@ -111133,6 +111293,8 @@ components:
       isSystem: true
       requiresTotp: true
       permissions:
+        - api.integration.manage
+        - api.integration.read
         - aud.setting.read
         - bil.credit_note.approve
         - bil.credit_note.create
@@ -111159,6 +111321,8 @@ components:
         - doc.document.read
         - doc.template.manage
         - doc.template.read
+        - iam.api_credential.manage
+        - iam.api_credential.read
         - iam.approval.cancel.own
         - iam.approval.read
         - iam.grant.manage
