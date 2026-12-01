@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { ManualClock } from '@hakorem/kernel';
+import { ManualClock, toBusinessDate } from '@hakorem/kernel';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { ProviderPayments } from '../../../src/modules/pay';
 import { runWithRequestContext, type Actor } from '../../../src/platform/context/request-context';
@@ -7,6 +7,7 @@ import { DocumentRegistry } from '../../../src/platform/documents/document-regis
 import { UnitOfWork } from '../../../src/platform/database/unit-of-work';
 import { runSeedUnits } from '../../../src/seed/run-seed';
 import { seedUnits } from '../../../src/seed/seed-units';
+import { documentWorker } from '../../support/documents';
 import { PAYSTACK_MTN_TEST_PHONE, paystackEnvironment, startFakePaystack, type FakePaystack } from '../../support/fake-paystack';
 import { consoleGet, consolePost, createUser, enrolAndLogin, login, relaxRateLimits, testStartTime, type TestSession, type TestUser } from '../../support/iam';
 import { approveAndDeliver, balanceOf, deliverWebhook, initiateCharge, issueInvoice, journalCount, journalOf, referenceFor, runSweep, trialBalanceSum } from '../../support/pay';
@@ -261,6 +262,16 @@ describe('the payment edge cases of the brief land exactly once, and the money i
       [paymentId],
     );
     expect(raised.rows.map((r) => r.payload)).toEqual([expect.objectContaining({ kind: 'PROVIDER_PAID_AFTER_FAILURE', severity: 'URGENT', abuseCases: [73], amountPesewas: 41_000 })]);
+    // It reaches the Owner's daily exception report as an URGENT break against the payment, with case 73 (B12 continued 12).
+    await documentWorker(api, database, clock).settle();
+    const today = toBusinessDate(clock.now());
+    const report = await get('owner', `/exceptions/daily-report?date=${today}`);
+    expect(report.status, JSON.stringify(report.body)).toBe(200);
+    const items = (report.body.items as { kind: string; sourceKind: string; severity: string; abuseCases: number[]; amountPesewas: number | null; subjectDocument: { id: string } | null; branchId: string }[]).filter(
+      (i) => i.sourceKind === 'PROVIDER_PAID_AFTER_FAILURE' && i.subjectDocument?.id === paymentId,
+    );
+    expect(items).toEqual([expect.objectContaining({ kind: 'RECONCILIATION_BREAK', severity: 'URGENT', amountPesewas: 41_000, branchId })]);
+    expect(items[0]!.abuseCases).toContain(73);
   });
 
   it('initiating twice with the same key creates one payment and one provider call; the same key with another body is 409', async () => {
