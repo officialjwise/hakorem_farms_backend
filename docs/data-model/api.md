@@ -17,7 +17,7 @@ A third-party system allowed to call the API or receive webhooks.
 | `purpose` | `text` | NOT NULL | |
 | `status` | `text` | NOT NULL, CHECK in (`ACTIVE`, `SUSPENDED`) | |
 
-Standard columns: `MASTER`.
+Standard columns: `MASTER`. Built in B12 continued 13 (migration 0407, ADR-0112): the principal never changes (`api.integration_guard`); a suspended integration's principal is `DISABLED`, which stops every key and grant it has. Its scope is its principal's role grants at whole branches (A-432), set only through IAM's `ApiCredentials`.
 
 ### `api.webhook_endpoint` · MASTER
 
