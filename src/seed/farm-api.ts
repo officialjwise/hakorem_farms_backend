@@ -1,6 +1,6 @@
 import type { INestApplicationContext } from '@nestjs/common';
 import type pg from 'pg';
-import { Integrations } from '../modules/api';
+import { Integrations, Webhooks } from '../modules/api';
 import { RoleAdmin } from '../modules/iam';
 import { PG_POOL } from '../platform/platform.module';
 import { SeedStaff } from './seed-staff';
@@ -58,6 +58,36 @@ export function farmSeedApi(): ServiceSeedUnit {
       // The secret is dropped here, unread, and the key revoked: nothing seeded can call the API.
       await staff.as('owner', (owner) => integrations.revokeCredential(owner, issued.body.credential.id, 'Seeded with no usable secret', uuidOf(key('revoke'))));
       return { records: 3 };
+    },
+  };
+}
+
+/**
+ * The seeded integration's webhook endpoint (B12 continued 14, FR-API-008, ADR-0113): subscribed to catalogue changes,
+ * which its role reads, at an address of the documentation range (RFC 5737) that reaches no one, and paused at once,
+ * so nothing seeded is ever sent. Its signing secret is answered once and dropped unread, as the key's is.
+ */
+export const SEED_WEBHOOK = { url: 'https://203.0.113.24/hakorem/hooks', eventTypes: ['mdm.ProductChanged'] } as const;
+
+export function farmSeedApiWebhooks(): ServiceSeedUnit {
+  return {
+    kind: 'SERVICE',
+    name: 'api-webhooks',
+    async run(app: INestApplicationContext) {
+      const pool = app.get<pg.Pool>(PG_POOL);
+      const integration = (await pool.query<{ id: string }>('SELECT id FROM api.integration WHERE name = $1 AND deleted_at IS NULL', [SEED_INTEGRATION.name])).rows[0];
+      if (integration === undefined) return { records: 0 };
+      const staff = await SeedStaff.load(app);
+      const webhooks = app.get(Webhooks);
+      let endpoint = (await pool.query<{ id: string; status: string; version: number }>('SELECT id, status, version FROM api.webhook_endpoint WHERE integration_id = $1 ORDER BY id LIMIT 1', [integration.id])).rows[0];
+      if (endpoint === undefined) {
+        // The secret in the answer is dropped here, unread.
+        const created = await staff.as('owner', (owner) => webhooks.create(owner, integration.id, { url: SEED_WEBHOOK.url, eventTypes: [...SEED_WEBHOOK.eventTypes] }, uuidOf(key('hook'))));
+        endpoint = { id: created.body.endpoint.id, status: created.body.endpoint.status, version: created.body.endpoint.version };
+      }
+      if (endpoint.status !== 'ACTIVE') return { records: 0 };
+      await staff.as('owner', (owner) => webhooks.update(owner, endpoint.id, { version: endpoint.version, status: 'PAUSED' }, uuidOf(key('pause'))));
+      return { records: 1 };
     },
   };
 }
