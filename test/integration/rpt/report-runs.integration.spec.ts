@@ -75,19 +75,20 @@ describe('the report definitions', () => {
       expect(response.status, JSON.stringify(response.body)).toBe(200);
       return (response.body.data as { code: string; canExport: boolean; isBulk: boolean; formats: string[] }[]).map((d) => `${d.code}:${d.canExport}:${d.isBulk}:${d.formats.join('+')}`);
     };
-    const all = ['SALES_SUMMARY:true:false:SCREEN+PDF+XLSX', 'SALES_BY_CASHIER:true:false:SCREEN+PDF+XLSX', 'PURCHASES:true:false:SCREEN+PDF+XLSX', 'CUSTOMER_LIST:true:true:SCREEN+PDF+XLSX'];
+    const operational = ['STOCK_ON_HAND', 'AGEING_STOCK', 'EXPIRING_LOTS', 'MORTALITY_RATE', 'FEED_CONVERSION', 'DELIVERY_PERFORMANCE'].map((c) => `${c}:true:false:SCREEN+PDF+XLSX`);
+    const all = ['SALES_SUMMARY:true:false:SCREEN+PDF+XLSX', 'SALES_BY_CASHIER:true:false:SCREEN+PDF+XLSX', 'PURCHASES:true:false:SCREEN+PDF+XLSX', 'CUSTOMER_LIST:true:true:SCREEN+PDF+XLSX', ...operational];
     expect(await codes(owner)).toEqual(all);
     expect(await codes(manager)).toEqual(all);
     expect(await codes(accountant)).toEqual(all.slice(0, 3));
   });
 
   it('pages the list with a signed cursor', async () => {
-    const first = await consoleGet(api.server, owner, '/v1/reports?limit=3');
-    expect(first.body.data).toHaveLength(3);
+    const first = await consoleGet(api.server, owner, '/v1/reports?limit=7');
+    expect(first.body.data).toHaveLength(7);
     expect(first.body.page.hasMore).toBe(true);
-    const second = await consoleGet(api.server, owner, `/v1/reports?limit=3&cursor=${encodeURIComponent(first.body.page.nextCursor as string)}`);
-    expect((second.body.data as { code: string }[]).map((d) => d.code)).toEqual(['CUSTOMER_LIST']);
-    expect(second.body.page).toEqual({ nextCursor: null, limit: 3, hasMore: false });
+    const second = await consoleGet(api.server, owner, `/v1/reports?limit=7&cursor=${encodeURIComponent(first.body.page.nextCursor as string)}`);
+    expect((second.body.data as { code: string }[]).map((d) => d.code)).toEqual(['MORTALITY_RATE', 'FEED_CONVERSION', 'DELIVERY_PERFORMANCE']);
+    expect(second.body.page).toEqual({ nextCursor: null, limit: 7, hasMore: false });
   });
 
   it('refuses every role without the report permission, on every report operation', async () => {
@@ -189,7 +190,7 @@ describe('the parameters and the codes', () => {
     const backwards = await run(owner, 'SALES_SUMMARY', { parameters: { from: period.to, to: period.from }, format: 'SCREEN' });
     expect(backwards.status).toBe(422);
     expect(backwards.body.error.code).toBe('REPORT_PERIOD_INVALID');
-    expect((await run(owner, 'STOCK_ON_HAND', { parameters: {}, format: 'SCREEN' })).status).toBe(404);
+    expect((await run(owner, 'VAT_RETURN', { parameters: {}, format: 'SCREEN' })).status).toBe(404);
     expect((await run(owner, 'SALES_SUMMARY', { parameters: period, format: 'CSV' })).status).toBe(400);
   });
 

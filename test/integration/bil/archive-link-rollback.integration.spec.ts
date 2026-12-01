@@ -48,6 +48,10 @@ describe('0155 rolls back and applies again over archived documents', () => {
       rolledBack.push(step.name);
     }
     expect(rolledBack).toEqual([
+      '0389_rpt_operational_reports',
+      '0388_liv_publish_growth_facts',
+      '0387_del_publish_deliveries',
+      '0386_inv_publish_stock_units',
       '0385_mdm_publish_customer_list',
       '0384_inv_publish_goods_receipt_refs',
       '0383_pur_publish_supplier_invoices',

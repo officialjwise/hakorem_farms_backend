@@ -45,7 +45,8 @@ describe('the bulk export rule', () => {
 
   it('knows the codes it answers', () => {
     expect(isReportCode('SALES_SUMMARY')).toBe(true);
-    expect(isReportCode('STOCK_ON_HAND')).toBe(false);
+    expect(isReportCode('STOCK_ON_HAND')).toBe(true);
+    expect(isReportCode('NOT_A_REPORT')).toBe(false);
   });
 });
 

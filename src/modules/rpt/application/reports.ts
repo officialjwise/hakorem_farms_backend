@@ -9,13 +9,16 @@ import type { Idempotency, StoredResponse } from '../../../platform/idempotency/
 import { FORMAT_CONTENT_TYPE, FORMAT_EXTENSION, writeSheet } from '../../../platform/spreadsheet/spreadsheet';
 import type { FileStore } from '../../../platform/storage/file-store';
 import type { Authoriser, PrincipalNames, PrincipalRef } from '../../iam';
+import { balanceLineKey, valueBalanceLines } from '../../inv';
 import type { MasterDataRefs } from '../../mdm';
 import type { Period } from '../domain/dashboard';
 import { reportParameters, type ReportParameters } from '../domain/report-parameters';
 import { pdfLines, sheetRows } from '../domain/report-files';
+import { ageingStock, deliveryPerformance, dueDeliveries, expiringLots, feedConversionReport, mortalityRate, stockOnHand } from '../domain/operational';
 import { customerList, isBulkExport, isReportCode, purchases, REPORT_CODES, salesByCashier, salesSummary, type ReportCode, type ReportFormat, type Tabular } from '../domain/reports';
 import { ReportPeriodInvalidError } from './errors';
-import type { DefinitionRecord, ExportRequestRecord, ReportSource, ReportStore, RunRecord } from './report-store';
+import type { DefinitionRecord, DeliveryRow, ExportRequestRecord, FeedFigures, PenMortalityRow, ReportSource, ReportStore, RunRecord, StockFigures } from './report-store';
+import { animalsLabel, feedGroups } from './feed-groups';
 
 export const REPORT_READ = 'rpt.report.read';
 export const REPORT_EXPORT_BULK = 'rpt.report.export.bulk';
@@ -69,7 +72,11 @@ type Figures =
   | { readonly code: 'SALES_SUMMARY'; readonly orders: Awaited<ReturnType<ReportSource['completedOrders']>>; readonly payments: Awaited<ReturnType<ReportSource['orderPayments']>> }
   | { readonly code: 'SALES_BY_CASHIER'; readonly orders: Awaited<ReturnType<ReportSource['completedOrders']>>; readonly voiders: string[] }
   | { readonly code: 'PURCHASES'; readonly receipts: Awaited<ReturnType<ReportSource['goodsReceipts']>>; readonly invoices: Awaited<ReturnType<ReportSource['supplierInvoices']>> }
-  | { readonly code: 'CUSTOMER_LIST'; readonly customers: Awaited<ReturnType<ReportSource['customers']>> };
+  | { readonly code: 'CUSTOMER_LIST'; readonly customers: Awaited<ReturnType<ReportSource['customers']>> }
+  | { readonly code: 'STOCK_ON_HAND' | 'AGEING_STOCK' | 'EXPIRING_LOTS'; readonly stock: StockFigures; readonly branchIds: readonly string[]; readonly today: string; readonly window: Period | null }
+  | { readonly code: 'MORTALITY_RATE'; readonly pens: PenMortalityRow[] }
+  | { readonly code: 'FEED_CONVERSION'; readonly feed: FeedFigures }
+  | { readonly code: 'DELIVERY_PERFORMANCE'; readonly deliveries: DeliveryRow[]; readonly now: Date };
 
 /** Who may run a report, and over which branches. */
 interface RunScope {
@@ -233,6 +240,16 @@ export class Reports {
         return { code, receipts: await this.source.goodsReceipts(rtx, period(), branchIds), invoices: await this.source.supplierInvoices(rtx, period(), branchIds) };
       case 'CUSTOMER_LIST':
         return { code, customers: await this.source.customers(rtx) };
+      case 'STOCK_ON_HAND':
+      case 'AGEING_STOCK':
+      case 'EXPIRING_LOTS':
+        return { code, stock: await this.source.stock(rtx, branchIds), branchIds, today: toBusinessDate(this.clock.now()), window: code === 'EXPIRING_LOTS' ? period() : null };
+      case 'MORTALITY_RATE':
+        return { code, pens: await this.source.penMortality(rtx, period(), branchIds) };
+      case 'FEED_CONVERSION':
+        return { code, feed: await this.source.feed(rtx, period(), branchIds) };
+      case 'DELIVERY_PERFORMANCE':
+        return { code, deliveries: await this.source.deliveries(rtx, period(), branchIds), now: this.clock.now() };
     }
   }
 
@@ -262,6 +279,34 @@ export class Reports {
       }
       case 'CUSTOMER_LIST':
         return customerList(figures.customers.map((c) => ({ publicId: c.publicId, name: c.name, phone: c.phone, tier: c.tierCode })));
+      case 'STOCK_ON_HAND':
+      case 'AGEING_STOCK':
+      case 'EXPIRING_LOTS':
+        return this.stockReport(tx, figures);
+      case 'MORTALITY_RATE': {
+        const pens = await this.refs.locationsIn(tx, figures.pens.map((p) => p.locationId));
+        return mortalityRate(figures.pens.map((p) => ({ pen: pens.get(p.locationId)?.name ?? p.locationId, headDays: p.headDays, deaths: p.deaths, lossPesewas: p.lossPesewas })));
+      }
+      case 'FEED_CONVERSION': {
+        const groups = feedGroups(figures.feed);
+        const pens = await this.refs.locationsIn(tx, groups.flatMap((g) => (g.locationId === null ? [] : [g.locationId])));
+        const species = await this.refs.speciesIn(tx, groups.flatMap((g) => ('speciesId' in g.kind ? [g.kind.speciesId] : [])));
+        return feedConversionReport(
+          groups.map((g) => ({
+            pen: g.locationId === null ? '' : (pens.get(g.locationId)?.name ?? g.locationId),
+            batch: 'batchNo' in g.kind ? g.kind.batchNo : animalsLabel(species.get(g.kind.speciesId)?.name ?? g.kind.speciesId, g.kind.tags),
+            feedKg: g.feedKg,
+            gainKg: g.gainKg,
+            conversion: g.conversion,
+          })),
+        );
+      }
+      case 'DELIVERY_PERFORMANCE': {
+        const due = dueDeliveries(figures.deliveries, figures.now);
+        const ids = [...new Set(due.flatMap((d) => (d.driverId === null ? [] : [d.driverId])))];
+        const names = new Map([...(await this.names.refs(tx, ids)).entries()].map(([id, ref]) => [id, ref.displayName]));
+        return deliveryPerformance(due, names);
+      }
     }
   }
 
@@ -272,6 +317,50 @@ export class Reports {
   }
 
   // Private.
+
+  /** The stock reports: every published line valued as inventory values it, then the lines at the run's branches named. */
+  private async stockReport(tx: Transaction, figures: Extract<Figures, { readonly stock: StockFigures }>): Promise<Tabular> {
+    const units = new Map(figures.stock.units.map((u) => [u.stockUnitId, u] as const));
+    const values = valueBalanceLines(
+      figures.stock.pools,
+      figures.stock.balances.map((b) => ({ ...b, unitBranchId: b.stockUnitId === null ? null : (units.get(b.stockUnitId)?.branchId ?? null) })),
+    );
+    const scoped = new Set(figures.branchIds);
+    const lines = figures.stock.balances.filter((b) => scoped.has(b.branchId));
+    const products = await this.refs.productsIn(tx, [...new Set(lines.map((l) => l.productId))]);
+    const locations = await this.refs.locationsIn(tx, [...new Set(lines.map((l) => l.locationId))]);
+    const named = lines.map((l) => {
+      const unit = l.stockUnitId === null ? undefined : units.get(l.stockUnitId);
+      const product = products.get(l.productId);
+      return { line: l, unit, product, location: locations.get(l.locationId)?.name ?? l.locationId, value: values.get(balanceLineKey(l))!.value.pesewas };
+    });
+    if (figures.code === 'STOCK_ON_HAND') {
+      return stockOnHand(
+        named.map((n) => ({
+          location: n.location,
+          product: n.product?.name ?? n.line.productId,
+          uom: n.product?.baseUom ?? '',
+          tracking: n.unit?.tracking ?? null,
+          identifier: n.unit?.identifier ?? null,
+          qty: n.line.onHandQty,
+          valuePesewas: n.value,
+        })),
+      );
+    }
+    // A lot of goods: ageing leaves out a flock, which ages as livestock, not as stock on a shelf (A-412).
+    const lots = named
+      .filter((n) => n.unit?.tracking === 'LOT' && (figures.code === 'EXPIRING_LOTS' || (n.product?.speciesId ?? null) === null))
+      .map((n) => ({
+        lot: n.unit!.identifier,
+        product: n.product?.name ?? n.line.productId,
+        location: n.location,
+        receivedOn: n.unit!.producedOn ?? n.unit!.firstMovementOn ?? figures.today,
+        expiresOn: n.unit!.expiresOn,
+        qty: n.line.onHandQty,
+        valuePesewas: n.value,
+      }));
+    return figures.code === 'AGEING_STOCK' ? ageingStock(lots, figures.today) : expiringLots(lots, figures.window!, figures.today);
+  }
 
   private async scopeIn(tx: Transaction, actor: Actor | undefined, code: string, raw: Readonly<Record<string, unknown>>, format: ReportFormat): Promise<RunScope> {
     await this.authoriser.authorise(tx, actor, REPORT_READ);

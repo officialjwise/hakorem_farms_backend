@@ -5,7 +5,18 @@ import { allocate, Money } from '@hakorem/kernel';
  * (the contract's named example of each, column for column), the parameters each takes, and the pure rules that turn
  * the published figures into rows and totals. Money is integer pesewas throughout; a split is `allocate`'s.
  */
-export const REPORT_CODES = ['SALES_SUMMARY', 'SALES_BY_CASHIER', 'PURCHASES', 'CUSTOMER_LIST'] as const;
+export const REPORT_CODES = [
+  'SALES_SUMMARY',
+  'SALES_BY_CASHIER',
+  'PURCHASES',
+  'CUSTOMER_LIST',
+  'STOCK_ON_HAND',
+  'AGEING_STOCK',
+  'EXPIRING_LOTS',
+  'MORTALITY_RATE',
+  'FEED_CONVERSION',
+  'DELIVERY_PERFORMANCE',
+] as const;
 export type ReportCode = (typeof REPORT_CODES)[number];
 export type ReportFormat = 'SCREEN' | 'PDF' | 'XLSX';
 export type ColumnType = 'TEXT' | 'PESEWAS' | 'KG' | 'QUANTITY' | 'PERCENT' | 'DATE' | 'DATETIME' | 'INTEGER';
@@ -65,6 +76,50 @@ export const COLUMNS: Readonly<Record<ReportCode, readonly ReportColumn[]>> = {
     { key: 'name', label: 'Name', type: 'TEXT' },
     { key: 'phone', label: 'Phone', type: 'TEXT' },
     { key: 'tier', label: 'Tier', type: 'TEXT' },
+  ],
+  STOCK_ON_HAND: [
+    { key: 'location', label: 'Location', type: 'TEXT' },
+    { key: 'product', label: 'Product', type: 'TEXT' },
+    { key: 'qty', label: 'On hand', type: 'QUANTITY' },
+    { key: 'uom', label: 'Unit', type: 'TEXT' },
+    { key: 'valueAtCostPesewas', label: 'Value at cost', type: 'PESEWAS' },
+  ],
+  AGEING_STOCK: [
+    { key: 'lot', label: 'Lot', type: 'TEXT' },
+    { key: 'product', label: 'Product', type: 'TEXT' },
+    { key: 'receivedOn', label: 'Received', type: 'DATE' },
+    { key: 'ageDays', label: 'Age, days', type: 'INTEGER' },
+    { key: 'qty', label: 'On hand', type: 'QUANTITY' },
+    { key: 'valueAtCostPesewas', label: 'Value at cost', type: 'PESEWAS' },
+  ],
+  EXPIRING_LOTS: [
+    { key: 'lot', label: 'Lot', type: 'TEXT' },
+    { key: 'product', label: 'Product', type: 'TEXT' },
+    { key: 'location', label: 'Location', type: 'TEXT' },
+    { key: 'expiresOn', label: 'Expires', type: 'DATE' },
+    { key: 'daysToExpiry', label: 'Days left', type: 'INTEGER' },
+    { key: 'qty', label: 'On hand', type: 'QUANTITY' },
+    { key: 'valueAtCostPesewas', label: 'Value at cost', type: 'PESEWAS' },
+  ],
+  MORTALITY_RATE: [
+    { key: 'pen', label: 'Pen', type: 'TEXT' },
+    { key: 'headKept', label: 'Head-days', type: 'INTEGER' },
+    { key: 'deaths', label: 'Deaths', type: 'INTEGER' },
+    { key: 'ratePerThousandHeadDays', label: 'Deaths per 1,000 head-days', type: 'QUANTITY' },
+    { key: 'lossPesewas', label: 'Loss at cost', type: 'PESEWAS' },
+  ],
+  FEED_CONVERSION: [
+    { key: 'pen', label: 'Pen', type: 'TEXT' },
+    { key: 'batch', label: 'Batch', type: 'TEXT' },
+    { key: 'feedKg', label: 'Feed eaten', type: 'KG' },
+    { key: 'gainKg', label: 'Weight gained', type: 'KG' },
+    { key: 'conversion', label: 'Feed per kg gained', type: 'TEXT' },
+  ],
+  DELIVERY_PERFORMANCE: [
+    { key: 'driver', label: 'Driver', type: 'TEXT' },
+    { key: 'deliveries', label: 'Deliveries', type: 'INTEGER' },
+    { key: 'onTime', label: 'On time', type: 'INTEGER' },
+    { key: 'onTimePercent', label: 'On time %', type: 'PERCENT' },
   ],
 };
 

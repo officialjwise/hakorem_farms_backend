@@ -2,7 +2,7 @@ operationId: runReport
 tags:
   - rpt
 summary: "Run a report on screen or export it"
-description: "Every code `listReportDefinitions` lists is answered with the parameters it lists, in the columns of its named example (`Prefer: example=<CODE>` on the mock). From 2.54.0 (B12 continued 7) the API answers `SALES_SUMMARY`, `SALES_BY_CASHIER`, `PURCHASES` and `CUSTOMER_LIST`; the other examples here are the codes B12 continued 8 adds, and until then the API answers them 404 and does not list them. A report is read on the reporting connection (`hk_report`: published views and the reporting schema only, a lower connection limit and a statement timeout), so it cannot slow the counter.\n\n- `SCREEN`: 201 with the rows and totals, the run recorded with its row count and audited. A run the statement timeout cancels is still 201, `status: FAILED`, `rowCount: null`. A replay with the same key answers the run as recorded without its rows (no report row is stored anywhere): run it again to see them.\n- `PDF` or `XLSX`: 202 `QUEUED`; the worker makes the file with the same rows and totals within the minute, then `getReportRun` answers it `READY` with a five-minute signed link. The rows are counted when the export is asked for: a bulk export (the customer list at any size, or any report of more than 100 rows) also needs `rpt.report.export.bulk` with a fresh step-up (403 `STEP_UP_REQUIRED` otherwise, nothing queued), and every export is audited with its row count and reaches the daily exception report as `BULK_EXPORT`. An export whose asker lost the permission before it was made, or that grew past 100 rows without having been cleared as bulk, is `FAILED`.\n\nWho runs what: a `FINANCIAL` report needs `rpt.report.read` (the Owner, the Manager, the Accountant); an `OPERATIONAL` one also `rpt.report.operational` (the Owner and the Manager); the customer list also `mdm.customer.read`. A report covers the branches where the caller holds these for the whole branch, or the one `branchId` names (403 when they do not hold it there). Parameters are read strictly: an unknown or malformed one is 400 at `/parameters/<name>`; a period that ends after today, starts after it ends or spans more than 92 days is 422 `REPORT_PERIOD_INVALID`.\n\nPermission: `rpt.report.read`, plus `rpt.report.export` for PDF or XLSX, `rpt.report.export.bulk` with step-up for a bulk export, and each report's own permission."
+description: "Every code `listReportDefinitions` lists is answered with the parameters it lists, in the columns of its named example (`Prefer: example=<CODE>` on the mock). From 2.54.0 (B12 continued 7) the API answers `SALES_SUMMARY`, `SALES_BY_CASHIER`, `PURCHASES` and `CUSTOMER_LIST`; from 2.55.0 (B12 continued 8) also the six operational reports: `STOCK_ON_HAND` (each location's stock valued at cost line by line as `getStockOnHand` values it, a lot named, a pen's animals grouped with their tags), `AGEING_STOCK` (each lot of goods on hand, aged from its production day or else its first receipt), `EXPIRING_LOTS` (each lot on hand at each location expiring inside the window, days left below zero once past), `MORTALITY_RATE` (per pen: head-days, deaths written off and their value, deaths per 1,000 head-days to three places), `FEED_CONVERSION` (per flock and per pen's animals of one species: feed, gain and feed per kilogram gained to three places, as `listGrowth` states them) and `DELIVERY_PERFORMANCE` (per driver: deliveries due in the period that ended or fell due, those delivered by the end of their slot or dispatch day, and the share on time). A code not listed (`VAT_RETURN` and the other planned ones) is 404. A report is read on the reporting connection (`hk_report`: published views and the reporting schema only, a lower connection limit and a statement timeout), so it cannot slow the counter.\n\n- `SCREEN`: 201 with the rows and totals, the run recorded with its row count and audited. A run the statement timeout cancels is still 201, `status: FAILED`, `rowCount: null`. A replay with the same key answers the run as recorded without its rows (no report row is stored anywhere): run it again to see them.\n- `PDF` or `XLSX`: 202 `QUEUED`; the worker makes the file with the same rows and totals within the minute, then `getReportRun` answers it `READY` with a five-minute signed link. The rows are counted when the export is asked for: a bulk export (the customer list at any size, or any report of more than 100 rows) also needs `rpt.report.export.bulk` with a fresh step-up (403 `STEP_UP_REQUIRED` otherwise, nothing queued), and every export is audited with its row count and reaches the daily exception report as `BULK_EXPORT`. An export whose asker lost the permission before it was made, or that grew past 100 rows without having been cleared as bulk, is `FAILED`.\n\nWho runs what: a `FINANCIAL` report needs `rpt.report.read` (the Owner, the Manager, the Accountant); an `OPERATIONAL` one also `rpt.report.operational` (the Owner and the Manager); the customer list also `mdm.customer.read`. A report covers the branches where the caller holds these for the whole branch, or the one `branchId` names (403 when they do not hold it there). Parameters are read strictly: an unknown or malformed one is 400 at `/parameters/<name>`; a period that ends after today, starts after it ends or spans more than 92 days is 422 `REPORT_PERIOD_INVALID`. `STOCK_ON_HAND` and `AGEING_STOCK` read stock as it stands: their optional `to` is today (`BEFORE_TODAY` or `IN_THE_FUTURE` otherwise); `EXPIRING_LOTS` takes a window of expiry dates that may run into the future.\n\nPermission: `rpt.report.read`, plus `rpt.report.export` for PDF or XLSX, `rpt.report.export.bulk` with step-up for a bulk export, and each report's own permission."
 x-permission: rpt.report.read
 parameters:
   - name: code
@@ -39,7 +39,7 @@ responses:
           $ref: "#/components/schemas/ReportRun"
         examples:
           STOCK_ON_HAND:
-            summary: "Stock on hand at cost at Dodowa (B12 continued 8)"
+            summary: "Stock on hand at cost at Dodowa"
             value:
               id: "019a7abb-98ec-73d6-890e-463ba591bf01"
               reportCode: STOCK_ON_HAND
@@ -116,7 +116,7 @@ responses:
                 id: "019a7a86-3046-711a-a652-1a7389f79351"
                 displayName: "Akosua Boateng"
           AGEING_STOCK:
-            summary: "Lots by age at Dodowa (B12 continued 8)"
+            summary: "Lots by age at Dodowa"
             value:
               id: "019a7abb-98ec-73d6-890e-463ba591bf02"
               reportCode: AGEING_STOCK
@@ -174,7 +174,7 @@ responses:
                 id: "019a7a86-3046-711a-a652-1a7389f79351"
                 displayName: "Akosua Boateng"
           EXPIRING_LOTS:
-            summary: "Lots expiring in the next month (B12 continued 8)"
+            summary: "Lots expiring in the next month"
             value:
               id: "019a7abb-98ec-73d6-890e-463ba591bf03"
               reportCode: EXPIRING_LOTS
@@ -225,7 +225,7 @@ responses:
                 id: "019a7a86-3046-711a-a652-1a7389f79351"
                 displayName: "Akosua Boateng"
           MORTALITY_RATE:
-            summary: "Mortality in October (B12 continued 8)"
+            summary: "Mortality per 1,000 head-days in October"
             value:
               id: "019a7abb-98ec-73d6-890e-463ba591bf19"
               reportCode: MORTALITY_RATE
@@ -234,7 +234,7 @@ responses:
                 to: "2026-10-31"
               format: SCREEN
               status: READY
-              rowCount: 5
+              rowCount: 2
               result:
                 columns:
                   - key: pen
@@ -246,9 +246,9 @@ responses:
                   - key: deaths
                     label: Deaths
                     type: INTEGER
-                  - key: ratePercent
-                    label: "Mortality %"
-                    type: PERCENT
+                  - key: ratePerThousandHeadDays
+                    label: "Deaths per 1,000 head-days"
+                    type: QUANTITY
                   - key: lossPesewas
                     label: "Loss at cost"
                     type: PESEWAS
@@ -256,15 +256,17 @@ responses:
                   - pen: "Broiler house 1"
                     headKept: 13980
                     deaths: 6
-                    ratePercent: "1.29"
+                    ratePerThousandHeadDays: "0.429"
                     lossPesewas: 81000
                   - pen: "Goat pen 2"
                     headKept: 810
                     deaths: 1
-                    ratePercent: "3.57"
+                    ratePerThousandHeadDays: "1.235"
                     lossPesewas: 58900
                 totals:
+                  headKept: 14790
                   deaths: 7
+                  ratePerThousandHeadDays: "0.473"
                   lossPesewas: 139900
               file: null
               dataAsOf: "2026-11-13T09:30:00Z"
@@ -273,7 +275,7 @@ responses:
                 id: "019a7a86-3046-711a-a652-1a7389f79351"
                 displayName: "Akua Mensah"
           FEED_CONVERSION:
-            summary: "Feed conversion by batch and pen (B12 continued 8)"
+            summary: "Feed conversion by batch and pen"
             value:
               id: "019a7abb-98ec-73d6-890e-463ba591bf04"
               reportCode: FEED_CONVERSION
@@ -306,12 +308,12 @@ responses:
                     batch: BR-2026-1110
                     feedKg: "41.250"
                     gainKg: "23.640"
-                    conversion: "1.74"
+                    conversion: "1.745"
                   - pen: "Goat and sheep pens"
-                    batch: "Goats G-0142 to G-0145"
+                    batch: "Goat G-0142 to G-0145"
                     feedKg: "18.600"
                     gainKg: "2.130"
-                    conversion: "8.73"
+                    conversion: "8.732"
                 totals:
                   feedKg: "59.850"
                   gainKg: "25.770"
@@ -322,7 +324,7 @@ responses:
                 id: "019a7a86-3046-711a-a652-1a7389f79351"
                 displayName: "Akosua Boateng"
           DELIVERY_PERFORMANCE:
-            summary: "Deliveries on time by driver (B12 continued 8)"
+            summary: "Deliveries on time by driver"
             value:
               id: "019a7abb-98ec-73d6-890e-463ba591bf05"
               reportCode: DELIVERY_PERFORMANCE

@@ -5,14 +5,18 @@ import type {
   CompletedOrderRow,
   CustomerListRow,
   DefinitionRecord,
+  DeliveryRow,
   ExportRequestRecord,
+  FeedFigures,
   GoodsReceiptRow,
   OrderPaymentRow,
+  PenMortalityRow,
   ReportSource,
   ReportStore,
   RunListEntry,
   RunFilter,
   RunRecord,
+  StockFigures,
   SupplierInvoiceRow,
 } from '../application/report-store';
 
@@ -219,5 +223,130 @@ export class PgReportSource implements ReportSource {
       'SELECT c.public_id, c.name, c.phone_e164, c.tier_code FROM mdm.pub_customer_list c ORDER BY c.name, c.public_id',
     );
     return rows.map((r) => ({ publicId: r.public_id, name: r.name, phone: r.phone_e164, tierCode: r.tier_code }));
+  }
+
+  async stock(tx: Transaction, branchIds: readonly string[]): Promise<StockFigures> {
+    // Every line of every pool the branches' lines share, wherever it stands, so each pool's value is shared out whole.
+    const { rows: balances } = await tx.query<{ product_id: string; stock_unit_id: string | null; location_id: string; branch_id: string; on_hand_qty: string }>(
+      `SELECT b.product_id, b.stock_unit_id, b.location_id, b.branch_id, b.on_hand_qty::text AS on_hand_qty
+         FROM inv.pub_stock_on_hand b
+        WHERE b.product_id IN (SELECT s.product_id FROM inv.pub_stock_on_hand s WHERE s.branch_id = ANY($1::uuid[]))
+        ORDER BY b.location_id, b.product_id, b.stock_unit_id NULLS FIRST`,
+      [branchIds],
+    );
+    const productIds = [...new Set(balances.map((b) => b.product_id))];
+    const unitIds = [...new Set(balances.flatMap((b) => (b.stock_unit_id === null ? [] : [b.stock_unit_id])))];
+    const { rows: pools } = await tx.query<{ product_id: string; stock_unit_id: string | null; branch_id: string; qty: string; value: string }>(
+      'SELECT v.product_id, v.stock_unit_id, v.branch_id, v.qty::text AS qty, v.value_pesewas::text AS value FROM inv.pub_stock_value v WHERE v.product_id = ANY($1::uuid[])',
+      [productIds],
+    );
+    const { rows: units } = await tx.query<{ stock_unit_id: string; tracking: 'SERIAL' | 'LOT'; branch_id: string; identifier: string; produced_on: string | null; expires_on: string | null; first_on: string | null }>(
+      `SELECT u.stock_unit_id, u.tracking, u.branch_id, u.identifier, to_char(u.produced_on, 'YYYY-MM-DD') AS produced_on,
+              to_char(u.expires_on, 'YYYY-MM-DD') AS expires_on, to_char(u.first_movement_at AT TIME ZONE 'Africa/Accra', 'YYYY-MM-DD') AS first_on
+         FROM inv.pub_stock_unit u WHERE u.stock_unit_id = ANY($1::uuid[])`,
+      [unitIds],
+    );
+    return {
+      balances: balances.map((b) => ({ productId: b.product_id, stockUnitId: b.stock_unit_id, locationId: b.location_id, branchId: b.branch_id, onHandQty: b.on_hand_qty })),
+      pools: pools.map((p) => ({ productId: p.product_id, stockUnitId: p.stock_unit_id, branchId: p.branch_id, qty: p.qty, valuePesewas: BigInt(p.value) })),
+      units: units.map((u) => ({ stockUnitId: u.stock_unit_id, tracking: u.tracking, branchId: u.branch_id, identifier: u.identifier, producedOn: u.produced_on, expiresOn: u.expires_on, firstMovementOn: u.first_on })),
+    };
+  }
+
+  async penMortality(tx: Transaction, period: Period, branchIds: readonly string[]): Promise<PenMortalityRow[]> {
+    // Each leg of a live animal's movement counts toward every day of the period that starts after the day it
+    // happened on; a death is the leg out of the pen, a reversed death the leg back in.
+    const { rows } = await tx.query<{ location_id: string; head_days: string; deaths: string; loss: string }>(
+      `WITH legs AS (
+         SELECT m.to_location_id AS location_id, m.qty_base AS qty, COALESCE(m.value_pesewas, 0) AS value, m.movement_type, m.occurred_at
+           FROM inv.pub_movement m JOIN mdm.pub_product p ON p.product_id = m.product_id
+          WHERE p.species_id IS NOT NULL AND m.to_location_id IS NOT NULL
+         UNION ALL
+         SELECT m.from_location_id, -m.qty_base, -COALESCE(m.value_pesewas, 0), m.movement_type, m.occurred_at
+           FROM inv.pub_movement m JOIN mdm.pub_product p ON p.product_id = m.product_id
+          WHERE p.species_id IS NOT NULL AND m.from_location_id IS NOT NULL),
+       dated AS (SELECT l.location_id, l.qty, l.value, l.movement_type, (l.occurred_at AT TIME ZONE 'Africa/Accra')::date AS day FROM legs l),
+       pens AS (
+         SELECT d.location_id,
+                sum(d.qty * GREATEST(0, $3::date - GREATEST(d.day, $2::date - 1))) AS head_days,
+                sum(CASE WHEN d.movement_type = 'MORTALITY' AND d.day BETWEEN $2::date AND $3::date THEN -d.qty ELSE 0 END) AS deaths,
+                sum(CASE WHEN d.movement_type = 'MORTALITY' AND d.day BETWEEN $2::date AND $3::date THEN -d.value ELSE 0 END) AS loss
+           FROM dated d
+          WHERE d.day <= $3::date
+          GROUP BY d.location_id)
+       SELECT p.location_id, p.head_days::numeric(20,3)::text AS head_days, p.deaths::numeric(14,3)::text AS deaths, p.loss::text AS loss
+         FROM pens p CROSS JOIN LATERAL mdm.location_stock_facts(p.location_id) f
+        WHERE NOT f.is_virtual AND f.branch_id = ANY($1::uuid[]) AND (p.head_days <> 0 OR p.deaths <> 0)
+        ORDER BY p.location_id`,
+      [branchIds, period.from, period.to],
+    );
+    return rows.map((r) => ({ locationId: r.location_id, headDays: r.head_days, deaths: r.deaths, lossPesewas: BigInt(r.loss) }));
+  }
+
+  async deliveries(tx: Transaction, period: Period, branchIds: readonly string[]): Promise<DeliveryRow[]> {
+    // Due at the end of its slot, or, without one, at the end of the Africa/Accra day it was dispatched on.
+    const { rows } = await tx.query<{ driver_id: string | null; status: DeliveryRow['status']; delivered_at: Date | null; due_at: Date }>(
+      `SELECT d.driver_id, d.status, d.delivered_at,
+              CASE WHEN d.slot_date IS NOT NULL THEN (d.slot_date + d.slot_ends_at) AT TIME ZONE 'Africa/Accra'
+                   ELSE ((d.dispatched_at AT TIME ZONE 'Africa/Accra')::date + 1)::timestamp AT TIME ZONE 'Africa/Accra' END AS due_at
+         FROM del.pub_delivery d
+        WHERE d.branch_id = ANY($1::uuid[])
+          AND COALESCE(d.slot_date, (d.dispatched_at AT TIME ZONE 'Africa/Accra')::date) BETWEEN $2::date AND $3::date
+        ORDER BY d.delivery_id`,
+      [branchIds, period.from, period.to],
+    );
+    return rows.map((r) => ({ driverId: r.driver_id, status: r.status, deliveredAt: r.delivered_at, dueAt: r.due_at }));
+  }
+
+  async feed(tx: Transaction, period: Period, branchIds: readonly string[]): Promise<FeedFigures> {
+    // The period's first and last instants, as LIV's growth read takes them (Africa/Accra keeps GMT all year).
+    const start = new Date(`${period.from}T00:00:00.000Z`);
+    const end = new Date(`${period.to}T23:59:59.999Z`);
+    const { rows: batches } = await tx.query<{ batch_no: string; stock_unit_id: string; location_id: string | null }>(
+      `SELECT b.batch_no, b.stock_unit_id, b.location_id FROM liv.pub_batch b
+        WHERE b.branch_id = ANY($1::uuid[]) AND b.started_on <= $2::date AND (b.closed_at IS NULL OR b.closed_at >= $3) AND b.stock_unit_id IS NOT NULL
+        ORDER BY b.batch_id`,
+      [branchIds, period.to, start],
+    );
+    const { rows: animals } = await tx.query<{ stock_unit_id: string; tag_no: string; species_id: string }>(
+      `SELECT a.stock_unit_id, a.tag_no, a.species_id FROM liv.pub_animal a
+        WHERE a.branch_id = ANY($1::uuid[]) AND (a.status = 'ALIVE' OR a.status_changed_at >= $2) ORDER BY a.stock_unit_id`,
+      [branchIds, start],
+    );
+    const unitIds = [...batches.map((b) => b.stock_unit_id), ...animals.map((a) => a.stock_unit_id)];
+    const standing = async (at: Date) =>
+      (
+        await tx.query<{ stock_unit_id: string; location_id: string; qty: string }>(
+          `WITH legs AS (
+             SELECT m.stock_unit_id, m.to_location_id AS location_id, m.qty_base AS qty FROM inv.pub_movement m
+              WHERE m.stock_unit_id = ANY($1::uuid[]) AND m.occurred_at <= $2 AND m.to_location_id IS NOT NULL
+             UNION ALL
+             SELECT m.stock_unit_id, m.from_location_id, -m.qty_base FROM inv.pub_movement m
+              WHERE m.stock_unit_id = ANY($1::uuid[]) AND m.occurred_at <= $2 AND m.from_location_id IS NOT NULL)
+           SELECT l.stock_unit_id, l.location_id, sum(l.qty)::text AS qty FROM legs l
+            WHERE NOT (SELECT f.is_virtual FROM mdm.location_stock_facts(l.location_id) f)
+            GROUP BY l.stock_unit_id, l.location_id HAVING sum(l.qty) > 0
+            ORDER BY l.stock_unit_id, l.location_id`,
+          [unitIds, at],
+        )
+      ).rows.map((r) => ({ stockUnitId: r.stock_unit_id, locationId: r.location_id, qty: r.qty }));
+    const { rows: weighings } = await tx.query<{ stock_unit_id: string; weight_kg: string; measured_at: Date }>(
+      `SELECT w.stock_unit_id, w.weight_kg::text AS weight_kg, w.measured_at FROM liv.pub_weighing w
+        WHERE w.stock_unit_id = ANY($1::uuid[]) AND w.measured_at >= $2 AND w.measured_at <= $3 ORDER BY w.measured_at, w.weighing_id`,
+      [unitIds, start, end],
+    );
+    const { rows: feed } = await tx.query<{ feed_consumption_id: string; location_id: string; qty: string; stock_unit_id: string; head_days: number }>(
+      `SELECT f.feed_consumption_id, f.location_id, f.qty::text AS qty, f.stock_unit_id, f.head_days FROM liv.pub_feed_allocation f
+        WHERE f.branch_id = ANY($1::uuid[]) AND f.consumed_on BETWEEN $2::date AND $3::date ORDER BY f.feed_consumption_id, f.stock_unit_id`,
+      [branchIds, period.from, period.to],
+    );
+    return {
+      batches: batches.map((b) => ({ batchNo: b.batch_no, stockUnitId: b.stock_unit_id, locationId: b.location_id })),
+      animals: animals.map((a) => ({ stockUnitId: a.stock_unit_id, tagNo: a.tag_no, speciesId: a.species_id })),
+      atStart: await standing(start),
+      atEnd: await standing(end),
+      weighings: weighings.map((w) => ({ stockUnitId: w.stock_unit_id, weightKg: w.weight_kg, measuredAt: w.measured_at })),
+      feed: feed.map((f) => ({ consumptionId: f.feed_consumption_id, locationId: f.location_id, qty: f.qty, stockUnitId: f.stock_unit_id, headDays: BigInt(f.head_days) })),
+    };
   }
 }
