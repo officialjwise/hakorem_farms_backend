@@ -10,7 +10,7 @@ const SENSITIVE_KEY = /pass(word)?|secret|token|pin[-_]?(salt|hash)$|authori[sz]
 const PHONE_NUMBER = /(?:\+233|\b0)(?:[\s-]?\d){9}\b/g;
 
 /** An integration's API key (ADR-0112): its prefix is kept, so a log line still says which key; the secret never is. */
-const API_KEY = /\b(hk_live_[A-Za-z0-9]{8})\.[A-Za-z0-9_-]+/g;
+const INTEGRATION_KEY_FORM = /\b(hk_live_[A-Za-z0-9]{8})\.[A-Za-z0-9_-]+/g;
 
 export const REDACTED = '[redacted]';
 
@@ -25,7 +25,7 @@ function maskPhone(match: string): string {
 }
 
 export function scrubString(value: string): string {
-  return value.replace(API_KEY, `$1.${REDACTED}`).replace(PHONE_NUMBER, maskPhone);
+  return value.replace(INTEGRATION_KEY_FORM, `$1.${REDACTED}`).replace(PHONE_NUMBER, maskPhone);
 }
 
 export function scrub(value: unknown, depth = 0): unknown {
