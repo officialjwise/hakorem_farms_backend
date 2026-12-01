@@ -303,6 +303,10 @@ Trade receivables (1200) per branch: `branch_id`, `balance_pesewas` (debits less
 
 The balance (debits less credits) of each cash and bank account, codes 1000 to 1130, per branch: `branch_id`, `account_code`, `account_name`, `balance_pesewas` (signed). Read by RPT's dashboard (A-196). Built in B08 continued 1c (0138).
 
+### `fin.pub_account`, `fin.pub_accounting_period`, `fin.pub_period_balance`, `fin.pub_journal_line` · published views
+
+The ledger for the reporting connection (B12 continued 10, migration 0396, ADR-0109): each live account (`id`, `code`, `name`, `type`, `cash_flow_category`, `subledger_kind`); each period's dates and status; a locked or closed period's balances by account, branch and closing flag; each journal line (`journal_entry_id`, `line_no`, `account_id`, `side`, `amount_pesewas`, `branch_id`, `posting_date`) with its entry's `period_id` and `entry_kind`, and `tax_levy_id`, the levy a tax line names (no other subledger party, no memo). Read by RPT's VAT return and statement exports, which apply FIN's own `profitAndLoss`, `balanceSheet` and `trialBalance` to them exactly as `getProfitAndLoss`, `getBalanceSheet` and `getTrialBalance` do. Granted to `hk_app`, `hk_worker`, `hk_report`.
+
 ### `fin.fixed_asset` · MASTER
 
 The fixed asset register (FR-FIN-014). Built in B08 continued 1c2 (migration 0142, ADR-0059, A-199). Registering an asset posts nothing: its cost reaches 1510 to 1540 the way the money left, and the nightly reconciliation compares the register with those accounts and 1590 (the subledger sources `fin.fixed-asset-cost` and `fin.fixed-asset-depreciation`).

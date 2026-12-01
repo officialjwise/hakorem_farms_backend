@@ -173,6 +173,11 @@ For RPT only (ADR-0011, ADR-0023): `product_id`, `sku`, `name`, `tracking`, `sto
 
 ## Parties
 
+
+### `mdm.pub_tax_levy` · published view (B12 continued 10, migration 0398)
+
+Every levy (`id`, `code`, `name`, `sort_order`, `is_active`: false once removed), in the order a return is filed. Read by RPT's VAT return (ADR-0109).
+
 ### `mdm.customer_tier` · MASTER
 
 Customer tiers, an input to pricing.

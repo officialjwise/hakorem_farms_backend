@@ -250,6 +250,7 @@ Public media are served from a separate origin so that user-uploaded content nev
 | `REPORT_CONCURRENCY` | Parallel report runs | Opt, `2` | `2` |
 | `PDF_RENDER_CONCURRENCY` | Parallel PDF renders | Opt, `2` | `2` |
 | `HEALTH_CACHE_SECONDS` | Cache of the health computation, so probes cannot load the database | Opt, `5` | `5` |
+| `DASHBOARD_CACHE_SECONDS` | How long the owner dashboard's answer is kept for readers of the same branches (A-420); `0` keeps none | Opt, `30` | `30` |
 
 ### 3.9 Deployment and compose variables
 
