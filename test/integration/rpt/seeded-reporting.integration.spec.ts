@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { ManualClock, toBusinessDate } from '@hakorem/kernel';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { EXCEPTION_KINDS } from '../../../src/modules/rpt/domain/exception-kinds';
-import { SEED_LABOUR_RUN, SEED_PORTAL_INVESTORS } from '../../../src/seed/farm-rpt';
+import { SEED_LABOUR_RUN, SEED_PORTAL_INVESTORS, SEED_REPORT_RUN } from '../../../src/seed/farm-rpt';
 import { runSeedUnits } from '../../../src/seed/run-seed';
 import { seedUnits } from '../../../src/seed/seed-units';
 import { documentWorker } from '../../support/documents';
@@ -103,8 +103,19 @@ describe('the seeded farm for reporting (B12 continued 4)', () => {
     expect(bulk.rows[0]!.requires_step_up).toBe(true);
   });
 
+  it('seeds one report run: the Accountant’s sales summary of the week on screen, recorded with its row count and no row of it kept (B12 continued 7)', async () => {
+    const { rows } = await admin().query<{ report_code: string; format: string; status: string; row_count: number; file_id: string | null; actor: string; days: number }>(
+      `SELECT r.report_code, r.format, r.status, r.row_count, r.file_id, p.display_name AS actor, (r.parameters->>'to')::date - (r.parameters->>'from')::date + 1 AS days
+         FROM rpt.report_run r JOIN iam.principal p ON p.id = r.actor_id`,
+    );
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ report_code: SEED_REPORT_RUN.code, format: 'SCREEN', status: 'READY', file_id: null, days: SEED_REPORT_RUN.days });
+    expect(rows[0]!.row_count).toBeGreaterThan(0);
+    expect((await admin().query("SELECT count(*)::int AS n FROM iam.principal p JOIN iam.role_grant g ON g.principal_id = p.id JOIN iam.role r ON r.id = g.role_id WHERE r.code = 'ACCOUNTANT' AND p.display_name = $1", [rows[0]!.actor])).rows[0].n).toBeGreaterThan(0);
+  });
+
   it('writes nothing on a second run, and the seeded ledger still balances', async () => {
-    const count = async () => (await admin().query<{ n: number }>("SELECT (SELECT count(*) FROM rpt.exception_item)::int + (SELECT count(*) FROM pur.purchase_order)::int + (SELECT count(*) FROM fin.journal_entry)::int AS n")).rows[0]!.n;
+    const count = async () => (await admin().query<{ n: number }>("SELECT (SELECT count(*) FROM rpt.exception_item)::int + (SELECT count(*) FROM rpt.report_run)::int + (SELECT count(*) FROM pur.purchase_order)::int + (SELECT count(*) FROM fin.journal_entry)::int AS n")).rows[0]!.n;
     const before = await count();
     await runSeedUnits(database.pool('app'), api.app, units());
     expect(await count()).toBe(before);

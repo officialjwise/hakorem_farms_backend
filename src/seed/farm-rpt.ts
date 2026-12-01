@@ -6,7 +6,7 @@ import { Capital } from '../modules/cap';
 import { OverheadAllocations } from '../modules/cst';
 import { MdmImports } from '../modules/mdm';
 import { PurchaseOrders } from '../modules/pur';
-import { ExceptionProjector, ExceptionSweep } from '../modules/rpt';
+import { ExceptionProjector, ExceptionSweep, Reports } from '../modules/rpt';
 import type { EventEnvelope } from '../platform/events/domain-events';
 import { CLOCK, PG_POOL } from '../platform/platform.module';
 import { exceptionSources } from './exception-day-sources';
@@ -42,6 +42,30 @@ const key = (...parts: string[]): string => `seed:rpt:${parts.join(':')}`;
 const DAY_MS = 86_400_000;
 /** An invented client address hash: an HMAC as SHP publishes it, never an address. */
 const SEED_ADDRESS_HASH = createHash('sha256').update('seed:rpt:checkout-address').digest('hex');
+
+/** The seeded report run (B12 continued 7): the Accountant's sales summary of the trading week, on screen. */
+export const SEED_REPORT_RUN = { code: 'SALES_SUMMARY', days: 7 } as const;
+
+/**
+ * B12 continued 7: one report run, as the Accountant runs it on screen: the sales summary over the seven days ending
+ * today. Recorded and audited as every run is; no row of the report is stored (A-407). A second run writes nothing.
+ */
+export function farmSeedRptRuns(): ServiceSeedUnit {
+  return {
+    kind: 'SERVICE',
+    name: 'rpt-report-runs',
+    async run(app: INestApplicationContext) {
+      const pool = app.get<pg.Pool>(PG_POOL);
+      if ((await pool.query('SELECT 1 FROM rpt.report_run LIMIT 1')).rows.length > 0) return { records: 0 };
+      const staff = await SeedStaff.load(app);
+      const clock = app.get<Clock>(CLOCK);
+      const to = toBusinessDate(clock.now());
+      const from = toBusinessDate(new Date(clock.now().getTime() - (SEED_REPORT_RUN.days - 1) * DAY_MS));
+      await staff.as('accountant', (accountant) => app.get(Reports).run(accountant, SEED_REPORT_RUN.code, { parameters: { from, to }, format: 'SCREEN' }, key('report-run', SEED_REPORT_RUN.code)));
+      return { records: 1 };
+    },
+  };
+}
 
 export function farmSeedRpt(): ServiceSeedUnit {
   return {
