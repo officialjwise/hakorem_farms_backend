@@ -65,6 +65,7 @@ responses:
           clearedAt: null
           reversesPaymentId: null
           failureReason: null
+          pendingApproval: null
           allocations: []
           branchId: "019a7a83-2aef-79e3-9f1b-a708a7ae1fe6"
   "400":

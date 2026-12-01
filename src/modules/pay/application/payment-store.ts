@@ -299,6 +299,8 @@ export interface PaymentStore {
   reversalByApproval(tx: Transaction, approvalRequestId: string): Promise<ReversalRecord | null>;
   /** The reversal of a payment that is not rejected (one at most), locked. */
   openReversalOf(tx: Transaction, paymentId: string): Promise<ReversalRecord | null>;
+  /** The reversals still waiting for approval of any of the payments (one at most each), unlocked, for their reads (CR-067). */
+  pendingReversalsOf(tx: Transaction, paymentIds: readonly string[]): Promise<{ readonly paymentId: string; readonly reasonCode: string }[]>;
   updateReversal(tx: Transaction, id: string, change: { readonly status?: ReversalRecord['status']; readonly approvalRequestId?: string; readonly reversingPaymentId?: string }, actorId: string): Promise<void>;
 
   insertStoreCredit(tx: Transaction, entry: Omit<StoreCreditEntryRecord, 'recordedAt'> & { readonly actorId: string }): Promise<void>;

@@ -74,6 +74,7 @@ responses:
           clearedAt: null
           reversesPaymentId: null
           failureReason: null
+          pendingApproval: null
           allocations:
             - id: "019a7ae6-fa15-71d3-b70b-26074cc89ee5"
               billingDocument:

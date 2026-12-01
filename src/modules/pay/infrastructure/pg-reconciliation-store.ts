@@ -375,6 +375,20 @@ export class PgReconciliationStore implements ReconciliationStore {
     return rows[0] === undefined ? null : resolution(rows[0]);
   }
 
+  async pendingResolutionsAbout(
+    tx: Transaction,
+    breakIds: readonly string[],
+    paymentIds: readonly string[],
+  ): Promise<{ readonly id: string; readonly breakId: string; readonly paymentId: string | null; readonly posting: ResolutionPosting }[]> {
+    const { rows } = await tx.query<{ id: string; break_id: string; payment_id: string | null; posting: ResolutionPosting }>(
+      `SELECT r.id, r.break_id, b.payment_id, r.posting
+         FROM pay.break_resolution r JOIN pay.reconciliation_break b ON b.id = r.break_id
+        WHERE r.status = 'PENDING_APPROVAL' AND (r.break_id = ANY($1::uuid[]) OR b.payment_id = ANY($2::uuid[]))`,
+      [breakIds, paymentIds],
+    );
+    return rows.map((r) => ({ id: r.id, breakId: r.break_id, paymentId: r.payment_id, posting: r.posting }));
+  }
+
   async resolution(tx: Transaction, id: string): Promise<ResolutionRecord | null> {
     const { rows } = await tx.query<ResolutionRow>(`SELECT ${RESOLUTION} FROM pay.break_resolution WHERE id = $1`, [id]);
     return rows[0] === undefined ? null : resolution(rows[0]);

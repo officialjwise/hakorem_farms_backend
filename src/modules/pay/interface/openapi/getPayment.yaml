@@ -2,7 +2,7 @@ operationId: getPayment
 tags:
   - pay
 summary: "Get a payment"
-description: "Poll this after initiating mobile money; or listen for the order or shift to update.\n\nPermission: `pay.payment.read`."
+description: "Poll this after initiating mobile money; or listen for the order or shift to update. **Since 2.59.0 (CR-067)** `pendingApproval` names the approval waiting on the payment: its reversal, else the oldest waiting resolution of a check about it, to every caller who may read it, null when nothing waits; `approvalRequestId` opens the request only for a holder of `iam.approval.read`.\n\nPermission: `pay.payment.read`."
 x-permission: pay.payment.read
 parameters:
   - name: id
@@ -56,6 +56,24 @@ responses:
           clearedAt: "2026-11-13T09:06:00Z"
           reversesPaymentId: null
           failureReason: null
+          pendingApproval:
+            approvalRequestId: "019a7af1-0c3e-7d52-9b4e-62a1f0d8c7a4"
+            kind: PAYMENT_REVERSAL
+            status: PENDING
+            action: REVERSE_OTHER
+            summary: "Reverse a mobile money payment of GH₵500.00 (recorded in error)"
+            amountPesewas: 50000
+            currency: GHS
+            requestedBy:
+              id: "019a7a86-4f35-7afd-b035-b8ab03a83188"
+              displayName: "Akosua Boateng"
+            requestedAt: "2026-11-13T10:42:00Z"
+            expiresAt: null
+            waitsOn:
+              permission: pay.reversal.approve
+              roleCodes:
+                - OWNER
+              requesterCanDecide: false
           allocations:
             - id: "019a7ae6-7e59-7a45-bf7d-ad2966042607"
               billingDocument:

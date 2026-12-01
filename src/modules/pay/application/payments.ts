@@ -17,6 +17,7 @@ import { pageProbe } from '../domain/time';
 import type { DepositAllocated, PaymentCleared } from '../events';
 import { AllocationExceedsAvailableError, PaymentInvalidError, PaymentRequiresVerificationError, type PaymentRule } from './errors';
 import type { AllocationRecord, NewPayment, PaymentFilter, PaymentRecord, PaymentStatus, PaymentStore } from './payment-store';
+import type { PendingApprovals, PendingApprovalView } from './pending-approvals';
 import type { TillCashAnswer, TillCashRequest, TillShiftRegistry } from './till-shifts';
 
 export const PAYMENT_CLEARED = 'pay.PaymentCleared';
@@ -142,6 +143,8 @@ export interface PaymentDocumentView {
   readonly failureReason: string | null;
   readonly allocations: readonly { readonly id: string; readonly billingDocument: DocumentRefView; readonly amountPesewas: number; readonly direction: 'APPLY' | 'UNAPPLY'; readonly recordedAt: string }[];
   readonly branchId: string;
+  /** CR-067: the approval waiting on the payment (its reversal, else a check's resolution about it); null when nothing waits. */
+  readonly pendingApproval: PendingApprovalView | null;
 }
 
 export interface Page<T> {
@@ -190,6 +193,7 @@ export class Payments {
     private readonly bankAccounts: BankAccounts,
     private readonly tills: TillShiftRegistry,
     private readonly principals: PrincipalNames,
+    private readonly pending: PendingApprovals,
   ) {
     this.nextId = createUuidV7Generator(clock);
   }
@@ -613,6 +617,7 @@ export class Payments {
     const banks = await this.bankAccounts.payoutAccountsIn(tx, records.flatMap((r) => (r.bankAccountId === null ? [] : [r.bankAccountId])));
     // A cash-on-delivery payment names the driver who holds it (BL-096, ADR-0092).
     const drivers = await this.principals.refs(tx, [...new Set(records.flatMap((r) => (r.heldByDriverId === undefined || r.heldByDriverId === null ? [] : [r.heldByDriverId])))]);
+    const waiting = await this.pending.ofPaymentsIn(tx, records.map((r) => r.id));
     return records.map((r) => {
       const bank = r.bankAccountId === null ? undefined : banks.get(r.bankAccountId);
       const method = methods.get(r.paymentMethodId)!;
@@ -653,6 +658,7 @@ export class Payments {
           };
         }),
         branchId: r.branchId,
+        pendingApproval: waiting.get(r.id) ?? null,
       };
     });
   }

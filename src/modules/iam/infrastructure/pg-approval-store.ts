@@ -127,6 +127,26 @@ export class PgApprovalStore implements ApprovalStore {
     );
   }
 
+  async pendingOfSubjects(tx: Transaction, kind: string, subjectDocumentIds: readonly string[]): Promise<ApprovalListing[]> {
+    const { rows } = await tx.query<ListingRow>(`${LISTING_SELECT} WHERE a.kind = $1 AND a.subject_document_id = ANY($2::uuid[]) AND a.status = 'PENDING' ORDER BY a.requested_at, a.id`, [kind, subjectDocumentIds]);
+    return rows.map(listing);
+  }
+
+  async approverRoleCodes(tx: Transaction, permission: string, branchId: string, excludedPrincipalId: string, now: Date): Promise<string[]> {
+    const { rows } = await tx.query<{ code: string }>(
+      `SELECT DISTINCT r.code
+         FROM iam.role r
+         JOIN iam.role_permission rp ON rp.role_id = r.id AND rp.deleted_at IS NULL AND rp.permission_code = $1
+         JOIN iam.role_grant g ON g.role_id = r.id AND g.branch_id = $2
+         JOIN iam.principal p ON p.id = g.principal_id
+        WHERE g.principal_id <> $3 AND g.deleted_at IS NULL AND g.valid_from <= $4 AND (g.valid_to IS NULL OR g.valid_to > $4)
+          AND g.location_id IS NULL AND r.deleted_at IS NULL AND p.status = 'ACTIVE'
+        ORDER BY r.code`,
+      [permission, branchId, excludedPrincipalId, now],
+    );
+    return rows.map((r) => r.code);
+  }
+
   async approverRule(tx: Transaction, kind: string, branchId: string): Promise<ApproverRule | null> {
     const { rows } = await tx.query<{ approver_permission: string; requires_step_up: boolean; threshold_pesewas: string | null }>(
       `SELECT approver_permission, requires_step_up, threshold_pesewas FROM iam.approval_policy

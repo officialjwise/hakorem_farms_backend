@@ -65,6 +65,7 @@ responses:
                   resolvedBy: null
                   resolvedAt: null
                   resolutionNote: null
+                  pendingApproval: null
                 - id: "019a7aee-b5d5-7ab1-bfe9-b3e5b9082cc3"
                   kind: UNVERIFIED_PAYMENT
                   branchId: "019a7a83-2aef-79e3-9f1b-a708a7ae1fe6"
@@ -82,6 +83,7 @@ responses:
                   resolvedBy: null
                   resolvedAt: null
                   resolutionNote: null
+                  pendingApproval: null
                 - id: "019a7aee-f3b3-7e78-93b0-f054ac6a6932"
                   kind: REFUND_FAILED
                   branchId: "019a7a83-2aef-79e3-9f1b-a708a7ae1fe6"
@@ -99,6 +101,7 @@ responses:
                   resolvedBy: null
                   resolvedAt: null
                   resolutionNote: null
+                  pendingApproval: null
                 - id: "019a7aef-3191-723f-b777-2cc39fcca5a1"
                   kind: BANK_LINE_UNMATCHED
                   branchId: "019a7a83-2aef-79e3-9f1b-a708a7ae1fe6"
@@ -114,6 +117,7 @@ responses:
                   resolvedBy: null
                   resolvedAt: null
                   resolutionNote: null
+                  pendingApproval: null
                 - id: "019a7aef-5080-7c22-815a-cafb197d43d9"
                   kind: WEBHOOK_UNKNOWN_ORDER
                   branchId: "019a7a83-2aef-79e3-9f1b-a708a7ae1fe6"
@@ -131,6 +135,7 @@ responses:
                   resolvedBy: null
                   resolvedAt: null
                   resolutionNote: null
+                  pendingApproval: null
                 - id: "019a7aef-8e5e-7fe9-a521-076a0cdf8047"
                   kind: LEDGER_CASH_DIFFERS
                   branchId: "019a7a83-2aef-79e3-9f1b-a708a7ae1fe6"
@@ -148,6 +153,7 @@ responses:
                     displayName: "Efua Asante"
                   resolvedAt: "2026-11-13T11:00:00Z"
                   resolutionNote: "Cash drop of GHS 120.00 posted to the wrong shift; corrected by journal"
+                  pendingApproval: null
               page:
                 nextCursor: eyJpZCI6IjAxOWE3YyJ9
                 limit: 25

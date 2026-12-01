@@ -1,11 +1,11 @@
 /**
  * IAM's public door (MODULE_BOUNDARIES, IAM card). Higher modules import only from here: the policy engine every
- * handler calls, the maker-checker mechanism, principal display names, the staff sessions seen from an address (QUO,
- * abuse case 40), and the ScopeNames port MDM implements.
+ * handler calls, the maker-checker mechanism (with the request still waiting on a subject, CR-067), principal display
+ * names, the staff sessions seen from an address (QUO, abuse case 40), and the ScopeNames port MDM implements.
  */
 export { Authoriser, type AuthoriseScope } from './application/authoriser';
 export type { GrantScope } from './domain/authorisation-policy';
-export { Approvals, type ApprovalHandler, type ApprovalJudgement, type ApprovalListing, type ApprovalRecord, type NewApproval } from './application/approvals';
+export { Approvals, type ApprovalHandler, type ApprovalJudgement, type ApprovalListing, type ApprovalRecord, type NewApproval, type WaitingApproval } from './application/approvals';
 export { PRINCIPAL_NAMES, type PrincipalNames, type PrincipalRef } from './application/principal-names';
 export { STAFF_SESSIONS_SEEN, type StaffSessionSeen, type StaffSessionsSeen } from './application/staff-sessions-seen';
 export { ScopeNamesRegistry } from './application/authentication.service';

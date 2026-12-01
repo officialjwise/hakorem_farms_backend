@@ -34,6 +34,7 @@ let wallet: string;
 const admin = () => database.pool('admin');
 const as = (who: string) => sessions.get(who)!;
 const post = (who: string, path: string, body: object = {}, key: string = randomUUID()) => consolePost(api.server, as(who), `/v1${path}`, key).send(body);
+const read = (who: string, path: string) => consoleGet(api.server, as(who), `/v1${path}`);
 const rows = async <T>(sql: string, values: unknown[] = []): Promise<T[]> => (await admin().query(sql, values)).rows as T[];
 const one = async <T>(sql: string, values: unknown[] = []): Promise<T> => (await rows<T>(sql, values))[0]!;
 const num = async (sql: string, values: unknown[] = []): Promise<number> => Number((await one<{ n: string | null }>(sql, values)).n ?? 0);
@@ -181,6 +182,24 @@ describe('an unverified mobile money tender waits in 1115 and moves to 1110 exac
     expect(asked.status, JSON.stringify(asked.body)).toBe(202);
     const docs = await documentsOf(verified.id);
     expect([await balance('1115', docs), await balance('1110', docs)]).toEqual([20_000, 0]);
+    // CR-067: the waiting confirmation shows on the check and on its payment, to every reader of each; it waits on the
+    // roles of someone else at the branch, and opens nothing for the shop's cashier, who holds no iam.approval.read.
+    const waiting = {
+      approvalRequestId: asked.body.approvalRequestId,
+      kind: 'RECONCILIATION_BREAK',
+      status: 'PENDING',
+      action: 'CONFIRM_RECEIVED',
+      amountPesewas: 20_000,
+      currency: 'GHS',
+      requestedBy: { id: users.get('accountant')!.principalId, displayName: 'Yaw Agyeman' },
+      expiresAt: null,
+      waitsOn: { permission: 'pay.reconciliation.approve', roleCodes: ['MANAGER', 'OWNER'], requesterCanDecide: false },
+    };
+    for (const who of ['owner', 'manager', 'accountant']) {
+      expect((await read(who, `/reconciliation/breaks/${brk.id}`)).body.pendingApproval, who).toMatchObject(waiting);
+      expect((await read(who, `/payments/${tender.id}`)).body.pendingApproval, who).toMatchObject(waiting);
+    }
+    expect((await read('abena', `/iam/approvals/${asked.body.approvalRequestId as string}`)).status).toBe(403);
     // The maker cannot check it; a manager with a fresh step-up can.
     const own = await approve('accountant', asked.body.approvalRequestId as string);
     expect(own.status).toBe(403);
@@ -199,6 +218,7 @@ describe('an unverified mobile money tender waits in 1115 and moves to 1110 exac
     ]);
     expect(await one('SELECT amount_pesewas::text AS amount, break_id FROM pay.unverified_verification WHERE payment_id = $1', [tender.id])).toEqual({ amount: '20000', break_id: brk.id });
     expect((await breakOf(tender.id)).status).toBe('RESOLVED');
+    expect([(await read('accountant', `/reconciliation/breaks/${brk.id}`)).body.pendingApproval, (await read('accountant', `/payments/${tender.id}`)).body.pendingApproval]).toEqual([null, null]);
     // The payment row itself is unchanged: a payment never cleared unverified (ck_payment_verified).
     expect(await tenderOf(verified.id)).toMatchObject({ status: 'PENDING', verification: 'UNVERIFIED' });
   });

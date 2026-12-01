@@ -394,6 +394,11 @@ export class PgPaymentStore implements PaymentStore {
     return this.reversalWhere(tx, "payment_id = $1 AND status <> 'REJECTED'", paymentId);
   }
 
+  async pendingReversalsOf(tx: Transaction, paymentIds: readonly string[]): Promise<{ readonly paymentId: string; readonly reasonCode: string }[]> {
+    const { rows } = await tx.query<{ payment_id: string; reason_code: string }>("SELECT payment_id, reason_code FROM pay.payment_reversal WHERE payment_id = ANY($1::uuid[]) AND status = 'PENDING_APPROVAL'", [paymentIds]);
+    return rows.map((r) => ({ paymentId: r.payment_id, reasonCode: r.reason_code }));
+  }
+
   private async reversalWhere(tx: Transaction, where: string, value: string): Promise<ReversalRecord | null> {
     const { rows } = await tx.query<{ id: string; payment_id: string; reason_code: string; note: string; approval_request_id: string | null; reversing_payment_id: string | null; status: ReversalRecord['status']; branch_id: string; created_by: string }>(
       `SELECT id, payment_id, reason_code, note, approval_request_id, reversing_payment_id, status, branch_id, created_by FROM pay.payment_reversal WHERE ${where} FOR UPDATE`,

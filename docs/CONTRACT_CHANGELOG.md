@@ -5,6 +5,7 @@ Every change to `contract/openapi.yaml`, newest first. A breaking change needs a
 Version numbers follow semantic versioning: a major bump breaks an existing client, a minor bump adds operations or optional fields, a patch fixes descriptions or examples.
 
 **Read first (cold-read summary), rewritten for 2.0.0:** changes that alter an answer or a request a client already handles.
+- **2.59.0, minor, LOUD for `Payment.pendingApproval` and `ReconciliationBreak.pendingApproval` (a new field on two existing answers, always sent, null when nothing waits):** no field, parameter or status removed, renamed or retyped; no operation added (CR-067).
 - **2.58.0, minor, no existing shape of an implemented operation changed:** `runReport` and `listReportDefinitions` answer the four egg reports (`EGG_SALES_BY_SHOP`, `EGG_CRATE_MARGIN`, `EGG_BREAKAGE`, `EGG_STOCK_VALUATION`; CR-060), each with a named example.
 - **2.57.0, minor, no existing shape of an implemented operation changed:** `runReport` and `listReportDefinitions` answer `VAT_RETURN` and four exports (`PROFIT_AND_LOSS`, `BALANCE_SHEET`, `TRIAL_BALANCE`, `DAILY_EXCEPTIONS`, PDF and XLSX only); `getOwnerDashboard`'s `alerts` and `exceptionsToday` are now always answered and `pendingFigures` is empty (LOUD for a client that showed them as waiting); the dashboard's answer may be up to 30 seconds old (`asOf` says when).
 - **2.56.0, minor, no existing shape of an implemented operation changed:** the three planned report schedule operations move into code (`listReportSchedules`, `createReportSchedule`, `updateReportSchedule`) with their planned shapes; LOUD only for the planned behaviour: `parameters` takes `relativeDate` (`TODAY` or `YESTERDAY`) alone, the cron is daily, weekly or monthly only, a bulk report cannot be scheduled, and 422 `REPORT_SCHEDULE_INVALID` is new. The seeded roles' grants gain `rpt.schedule.read` and `rpt.schedule.manage`.
@@ -70,6 +71,17 @@ Version numbers follow semantic versioning: a major bump breaks an existing clie
 - **1.53.0, LOUD for the Farm hand:** `reportCareMortality` and `submitCareMortalityRecord` refuse a report without its `EVIDENCE` photograph from a reporter who cannot see its value (the Farm hand), whatever the value, with 422 `MORTALITY_PHOTO_REQUIRED`. `markSupplierPaymentPaid` and the payment reads answer `paymentNo` (`SPY-…`) where it was null. Every list's single `example` is now an `examples` map (`default` and `empty`).
 - **1.50.0, LOUD:** `createOrder` answers **202 `ApprovalPending`** (kind `PRICE_OVERRIDE`) where it answered 422 `PRICE_OVERRIDE_NEEDS_APPROVAL` for a price outside the band or below list beyond the seller's limit.
 - Earlier LOUD changes, each on an operation that was still planned when it changed, are in their entries below and in "Reading 1.5.0 to 1.37.0 cold".
+
+## 2.59.0 (2026-12-01, B12 continued 12, a payment's waiting approval)
+
+Minor (ADR-0111, A-429, A-430; no migration). No field, parameter or status of an implemented operation removed, renamed or retyped; no operation added. **LOUD:** two existing answers gain a required, nullable field.
+
+- **`Payment.pendingApproval`** (CR-067): the approval waiting on the payment, always sent, null when nothing waits: its reversal (`PAYMENT_REVERSAL`), else the oldest waiting resolution of a check about it (`RECONCILIATION_BREAK`). Every operation that answers a `Payment` sends it (`getPayment`, `listPayments`, `listUnmatchedPayments`, `recordPayment`, `initiateMobileMoneyCharge`, `checkPaymentStatus`, `allocatePayment`, `unallocatePayment`, `reversePayment`'s stored answer, `clearCheque`).
+- **`ReconciliationBreak.pendingApproval`**: the check's waiting resolution, else a waiting reversal of its payment (`getReconciliationBreak`, `listReconciliationBreaks`).
+- **New schemas `PendingApproval` and `ApprovalWaitsOn`:** `approvalRequestId`, `kind`, `status` (`PENDING`, or `EXPIRED` past `expiresAt`), `action` (`REVERSE_NOT_RECEIVED`, `REVERSE_OTHER`, `CONFIRM_RECEIVED`, `HOLD_IN_SUSPENSE`, `RESOLVE`), the request's own `summary` and `amountPesewas` with `currency`, `requestedBy`, `requestedAt`, `expiresAt`, and `waitsOn` (`permission`, the sorted `roleCodes` that hold it at the branch through someone other than the requester, `requesterCanDecide: false`). No person who may decide it is named.
+- Sent to every caller who may read the payment or the check; no new permission. `approvalRequestId` opens the request (`getApproval`) only for a holder of `iam.approval.read`, as before.
+- `getPayment`'s and `getReconciliationBreak`'s examples show one waiting; every other example shows null.
+- 617 operations from code, 52 planned; Redocly clean, no warnings.
 
 ## 2.58.0 (2026-12-01, B12 continued 11, the egg reports)
 

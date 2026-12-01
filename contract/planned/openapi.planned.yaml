@@ -1,7 +1,7 @@
 openapi: "3.1.0"
 info:
   title: "HaKorem Farms Platform API"
-  version: "2.58.0"
+  version: "2.59.0"
   summary: "The only interface between the HaKorem Farms backend and its frontends."
   description: "Trading, stock, money and investor reporting for a livestock, meat and produce business in Ghana.\n\nThis contract was written by hand in backend session B1, before any endpoint exists, so the frontend can build against a mock server. From B2 the backend generates it from code and CI fails if the generated file differs from this one.\n\nConventions, which apply to every operation, are in `docs/API.md`. In brief:\n\n- Money is integer pesewas in fields named `...Pesewas`, never a float and never negative; each object that carries money also carries `currency`.\n\n- Weights are decimal strings in kilograms with three places (`...Kg`), quantities are decimal strings with three places, and every captured weight carries its `weightSource`.\n\n- Every state-changing request sends `Idempotency-Key`; cookie-authenticated ones also send `X-CSRF-Token`.\n\n- Lists use cursor pagination. Errors use one envelope that carries a `correlationId`.\n\n- Times are UTC in RFC 3339; business dates are calendar dates in Africa/Accra.\n\n- A business refusal is 422 with a stable code; an action that needs a second person returns 202 with `ApprovalPending`.\n\nChanges are versioned and recorded in `docs/CONTRACT_CHANGELOG.md`."
   contact:
@@ -19706,6 +19706,11 @@ components:
         branchId:
           type: string
           format: uuid
+        pendingApproval:
+          description: "Since 2.59.0 (CR-067): the approval waiting on this payment, always sent, null when nothing waits: its reversal (`PAYMENT_REVERSAL`), else the oldest waiting resolution of a check about it (`RECONCILIATION_BREAK`). Null again once it is approved, rejected or cancelled; the payment then shows the outcome as before."
+          anyOf:
+            - $ref: "#/components/schemas/PendingApproval"
+            - type: "null"
       required:
         - id
         - paymentNo
@@ -19733,6 +19738,7 @@ components:
         - failureReason
         - allocations
         - branchId
+        - pendingApproval
     AllocationInput:
       type: object
       properties:
@@ -20164,6 +20170,90 @@ components:
         - feePesewas
         - matchedPayment
         - matchStatus
+    PendingApproval:
+      type: object
+      description: "An approval waiting on a payment or a check (CR-067, since 2.59.0), sent to every caller who may read the record: no new permission. `approvalRequestId` opens the request (`getApproval`) only for a holder of `iam.approval.read`. `waitsOn` names who may decide it by permission and role, never by person."
+      properties:
+        approvalRequestId:
+          type: string
+          format: uuid
+        kind:
+          type: string
+          enum:
+            - PAYMENT_REVERSAL
+            - RECONCILIATION_BREAK
+        status:
+          type: string
+          enum:
+            - PENDING
+            - EXPIRED
+          description: "`EXPIRED` once past `expiresAt`, until someone asks again. A payment's and a check's requests carry no expiry today, so they read `PENDING` until decided or cancelled."
+        action:
+          type: string
+          enum:
+            - REVERSE_NOT_RECEIVED
+            - REVERSE_OTHER
+            - CONFIRM_RECEIVED
+            - HOLD_IN_SUSPENSE
+            - RESOLVE
+          description: "What it does once approved: a reversal of a mobile money tender the provider never paid (`MOBILE_MONEY_NOT_RECEIVED`) or any other reversal; a resolution confirming a tender as received (`VERIFIED`), holding money in suspense (`UNIDENTIFIED_RECEIPT`) or closing with a note (`NONE`)."
+        summary:
+          type: string
+          description: "The request's own summary, as the approval inbox shows it."
+        amountPesewas:
+          anyOf:
+            - $ref: "#/components/schemas/Pesewas"
+            - type: "null"
+          description: "The request's own amount."
+        currency:
+          $ref: "#/components/schemas/Currency"
+        requestedBy:
+          $ref: "#/components/schemas/PrincipalRef"
+        requestedAt:
+          type: string
+          format: date-time
+        expiresAt:
+          type:
+            - string
+            - "null"
+          format: date-time
+        waitsOn:
+          $ref: "#/components/schemas/ApprovalWaitsOn"
+      required:
+        - approvalRequestId
+        - kind
+        - status
+        - action
+        - summary
+        - amountPesewas
+        - currency
+        - requestedBy
+        - requestedAt
+        - expiresAt
+        - waitsOn
+    ApprovalWaitsOn:
+      type: object
+      description: "Who may decide a waiting request (CR-067): the permission its kind's policy names at the branch, and the codes of the roles that hold it there through someone other than the requester (an empty list means nobody else at the branch can decide it yet). Role codes only: no person is named."
+      properties:
+        permission:
+          type:
+            - string
+            - "null"
+          description: "For example `pay.reversal.approve` or `pay.reconciliation.approve`; null only if no policy names the kind."
+        roleCodes:
+          type: array
+          items:
+            type: string
+          description: "Sorted, for example `[MANAGER, OWNER]`."
+        requesterCanDecide:
+          type: boolean
+          enum:
+            - false
+          description: "Always false: the person who asked can never decide it (maker and checker are never the same person)."
+      required:
+        - permission
+        - roleCodes
+        - requesterCanDecide
     PaymentRefLite:
       type: object
       properties:
@@ -20459,6 +20549,11 @@ components:
           type:
             - string
             - "null"
+        pendingApproval:
+          description: "Since 2.59.0 (CR-067): the approval waiting on this check, always sent, null when nothing waits: its resolution (`RECONCILIATION_BREAK`), else a waiting reversal of its payment (`PAYMENT_REVERSAL`). Null again once it is approved, rejected or cancelled; the check then shows the outcome as before (`RESOLVED`, `resolvedBy`)."
+          anyOf:
+            - $ref: "#/components/schemas/PendingApproval"
+            - type: "null"
       required:
         - id
         - kind
@@ -20474,6 +20569,7 @@ components:
         - resolvedBy
         - resolvedAt
         - resolutionNote
+        - pendingApproval
     ReconciliationBreakPage:
       type: object
       description: "A page of `ReconciliationBreak` results."

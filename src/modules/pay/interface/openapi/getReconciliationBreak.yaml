@@ -2,7 +2,7 @@ operationId: getReconciliationBreak
 tags:
   - pay
 summary: "Get a reconciliation break"
-description: "One break with the records on each side in `details` (FR-PAY-017, 1.44.0).\n\nPermission: `pay.reconciliation.read`."
+description: "One break with the records on each side in `details` (FR-PAY-017, 1.44.0). **Since 2.59.0 (CR-067)** `pendingApproval` names the approval waiting on the check: its resolution, else a waiting reversal of its payment, to every caller who may read it, null when nothing waits; `approvalRequestId` opens the request only for a holder of `iam.approval.read`.\n\nPermission: `pay.reconciliation.read`."
 x-permission: pay.reconciliation.read
 parameters:
   - name: id
@@ -45,6 +45,25 @@ responses:
           resolvedBy: null
           resolvedAt: null
           resolutionNote: null
+          pendingApproval:
+            approvalRequestId: "019a7af3-5b21-7e08-8c6d-0f3e9a71b25c"
+            kind: RECONCILIATION_BREAK
+            status: PENDING
+            action: RESOLVE
+            summary: "Resolve settlement not found of GH₵180.00"
+            amountPesewas: 18000
+            currency: GHS
+            requestedBy:
+              id: "019a7a86-8d13-7ec4-93fc-f519f70a6df7"
+              displayName: "Yaw Agyeman"
+            requestedAt: "2026-11-13T11:05:00Z"
+            expiresAt: null
+            waitsOn:
+              permission: pay.reconciliation.approve
+              roleCodes:
+                - MANAGER
+                - OWNER
+              requesterCanDecide: false
   "400":
     $ref: "#/components/responses/BadRequest"
   "401":
