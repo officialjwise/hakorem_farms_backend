@@ -27,6 +27,11 @@ const tokens = {
   quote: issueLinkToken('quo_').token,
   document: issueLinkToken('doc_').token,
   mistyped: `trk_${randomBytes(9).toString('base64url')}`,
+  // Refused for their form: a wrong length, a wrong prefix, a character outside base64url.
+  refusedReceipt: `${randomBytes(12).toString('base64url')}.${randomBytes(6).toString('hex')}`,
+  refusedQuote: `quo_${randomBytes(40).toString('base64url')}`,
+  refusedDocument: `trk_${randomBytes(32).toString('base64url')}`,
+  refusedDecision: `quo_${randomBytes(8).toString('base64url')}`,
 };
 
 beforeAll(async () => {
@@ -61,10 +66,16 @@ describe('a link token in a path is never logged or traced (abuse case 75)', () 
       { answer: await post(`/v1/shop/quotes/${tokens.quote}/accept`), template: '/v1/shop/quotes/:token/accept' },
       { answer: await post(`/v1/shop/quotes/${tokens.quote}/decline`), template: '/v1/shop/quotes/:token/decline' },
       { answer: await get(`/v1/shop/documents/${tokens.document}`), template: '/v1/shop/documents/:token' },
+      { answer: await get(`/v1/shop/receipts/${tokens.refusedReceipt}`), template: '/v1/shop/receipts/:token' },
+      { answer: await get(`/v1/shop/quotes/${tokens.refusedQuote}`), template: '/v1/shop/quotes/:token' },
+      { answer: await post(`/v1/shop/quotes/${tokens.refusedDecision}/accept`), template: '/v1/shop/quotes/:token/accept' },
+      { answer: await post(`/v1/shop/quotes/${tokens.refusedDecision}/decline`), template: '/v1/shop/quotes/:token/decline' },
+      { answer: await get(`/v1/shop/documents/${tokens.refusedDocument}`), template: '/v1/shop/documents/:token' },
     ];
     for (const { answer, template } of driven) {
       // An unknown or refused token is still refused: nothing but the log changed.
       expect([400, 404, 422], `${template} answered ${answer.status}`).toContain(answer.status);
+      expect(answer.body.error?.correlationId).toBe(answer.headers['x-correlation-id']);
       const line = completed().find((entry) => entry['correlationId'] === answer.headers['x-correlation-id']);
       expect(line?.['path'], template).toBe(template);
     }
@@ -83,6 +94,8 @@ describe('a link token in a path is never logged or traced (abuse case 75)', () 
 
   it('leaves no token in any log line, error log or span attribute', () => {
     const logs = JSON.stringify(api.logLines());
+    // A refused or unknown token is answered, never logged as an error.
+    expect(api.logLines().filter((line) => line['level'] === 'error' || line['level'] === 'fatal')).toEqual([]);
     const spans = JSON.stringify(exporter.getFinishedSpans().map((span) => ({ name: span.name, attributes: span.attributes, events: span.events })));
     expect(exporter.getFinishedSpans().length).toBeGreaterThan(0);
     for (const [name, token] of Object.entries(tokens)) {
