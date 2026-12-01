@@ -3,13 +3,17 @@ import type { Logger } from 'pino';
 import type { AuditTrail } from '../../../platform/audit/audit-trail';
 import type { Actor } from '../../../platform/context/request-context';
 import type { UnitOfWork } from '../../../platform/database/unit-of-work';
+import type { DomainEvents } from '../../../platform/events/domain-events';
 import type { FileStore } from '../../../platform/storage/file-store';
 import type { Authoriser } from '../../iam';
 import type { ReportParameters } from '../domain/report-parameters';
 import { isBulkExport } from '../domain/reports';
+import { coversOf } from '../domain/schedules';
+import type { ScheduledReportReady } from '../events';
 import type { ExportRequestRecord, ReportStore, RunRecord } from './report-store';
 import { isTimeout, REPORT_EXPORT_BULK, reportFile, reportFileName, type Reports } from './reports';
 
+export const SCHEDULED_REPORT_READY = 'rpt.ScheduledReportReady';
 /** At most this many exports are made in one pass of the job. */
 const EXPORTS_PER_PASS = 5;
 /** An export taken this long ago and still not finished belongs to a worker that stopped: it is taken again. */
@@ -40,6 +44,7 @@ export class ReportExports {
     private readonly audit: AuditTrail,
     private readonly clock: Clock,
     private readonly logger: Logger,
+    private readonly events: DomainEvents,
   ) {}
 
   async run(): Promise<ExportPass> {
@@ -100,6 +105,20 @@ export class ReportExports {
           before: null,
           after: { entity: request.reportCode, format: request.format, rowCount, bulk: request.isBulk, fileId: stored.id, parameters: request.parameters },
         });
+        // A scheduled report is announced to its recipient in the same transaction (FR-RPT-006, A-420).
+        if (request.scheduleId !== undefined && request.scheduleId !== null) {
+          const payload: ScheduledReportReady = {
+            runId: request.id,
+            scheduleId: request.scheduleId,
+            reportCode: request.reportCode,
+            reportName: definition.name,
+            format: request.format,
+            recipientId: request.requestedBy,
+            branchId: request.branchId,
+            covers: coversOf(request.parameters),
+          };
+          await this.events.publish<ScheduledReportReady>(tx, { type: SCHEDULED_REPORT_READY, subjectType: 'ReportRun', subjectId: request.id, branchId: request.branchId, occurredAt: this.clock.now(), payload });
+        }
       });
       return true;
     } catch (error) {
@@ -128,6 +147,7 @@ export class ReportExports {
       durationMs: Math.max(0, this.clock.now().getTime() - started.getTime()),
       requestedAt: request.requestedAt,
       actorId: request.requestedBy,
+      scheduleId: request.scheduleId ?? null,
       ...outcome,
     };
   }

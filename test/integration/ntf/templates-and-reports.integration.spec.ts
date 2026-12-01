@@ -82,6 +82,8 @@ describe('message templates: listed, versioned, two people to each change, no li
         ...['ORDER_COLLECTED', 'ORDER_DISPATCHED', 'ORDER_TRACKING', 'PAYMENT_REMINDER_1', 'PAYMENT_REMINDER_2', 'PAYMENT_REMINDER_3', 'SALE_RECEIPT'].map((c) => `${c}/SMS/1`),
         // B11 continued 13: the document sends and the remittance advice, by SMS, WhatsApp and email.
         ...['DOCUMENT_SENT', 'REMITTANCE_ADVICE'].flatMap((c) => ['EMAIL', 'SMS', 'WHATSAPP'].map((channel) => `${c}/${channel}/1`)),
+        // B12 continued 9: a scheduled report's file, in the console to its recipient.
+        'SCHEDULED_REPORT_READY/IN_APP/1',
       ].sort(),
     );
     v1 = listed.body.data.find((t: { code: string }) => t.code === 'ORDER_DISPATCHED').id as string;

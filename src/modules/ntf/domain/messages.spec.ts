@@ -14,6 +14,7 @@ import {
   MAX_SEND_ATTEMPTS,
   messageKey,
   mortalityReturnedOf,
+  scheduledReportOf,
   reminderMessageOf,
   orderIdOf,
   RECIPIENT_HOURLY_LIMIT,
@@ -200,5 +201,23 @@ describe('the document sends (B11 continued 13)', () => {
     expect(balanceLine(127_500n, 0n)).toBe('GHS 1,275.00');
     expect(balanceLine(0n, 4_005n)).toBe('GHS 40.05 in credit');
     expect(balanceLine(0n, 0n)).toBe('GHS 0.00');
+  });
+});
+
+describe("a scheduled report's message (B12 continued 9)", () => {
+  const RUN = '019a7b15-03c8-795c-8e94-9e9769351775';
+  const WHO = '019a7a86-3046-711a-a652-1a7389f79351';
+  it('names the report, what it covers and its format, for the run’s own recipient', () => {
+    expect(scheduledReportOf({ runId: RUN, recipientId: WHO, branchId: null, reportName: 'Sales by cashier', covers: '2026-11-13', format: 'XLSX' })).toEqual({
+      runId: RUN,
+      recipientId: WHO,
+      branchId: null,
+      data: { reportName: 'Sales by cashier', covers: '2026-11-13', format: 'XLSX' },
+    });
+    expect(scheduledReportOf({ runId: RUN, recipientId: WHO, branchId: WHO })).toMatchObject({ branchId: WHO, data: { reportName: 'report', covers: 'today', format: 'PDF' } });
+  });
+  it('sends nothing for an event without a run or a recipient', () => {
+    expect(scheduledReportOf({ recipientId: WHO })).toBeNull();
+    expect(scheduledReportOf({ runId: RUN, recipientId: 'someone' })).toBeNull();
   });
 });

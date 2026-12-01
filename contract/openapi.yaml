@@ -1,7 +1,7 @@
 openapi: "3.1.0"
 info:
   title: "HaKorem Farms Platform API"
-  version: "2.55.0"
+  version: "2.56.0"
   summary: "The only interface between the HaKorem Farms backend and its frontends."
   description: "Trading, stock, money and investor reporting for a livestock, meat and produce business in Ghana.\n\nThis contract was written by hand in backend session B1, before any endpoint exists, so the frontend can build against a mock server. From B2 the backend generates it from code and CI fails if the generated file differs from this one.\n\nConventions, which apply to every operation, are in `docs/API.md`. In brief:\n\n- Money is integer pesewas in fields named `...Pesewas`, never a float and never negative; each object that carries money also carries `currency`.\n\n- Weights are decimal strings in kilograms with three places (`...Kg`), quantities are decimal strings with three places, and every captured weight carries its `weightSource`.\n\n- Every state-changing request sends `Idempotency-Key`; cookie-authenticated ones also send `X-CSRF-Token`.\n\n- Lists use cursor pagination. Errors use one envelope that carries a `correlationId`.\n\n- Times are UTC in RFC 3339; business dates are calendar dates in Africa/Accra.\n\n- A business refusal is 422 with a stable code; an action that needs a second person returns 202 with `ApprovalPending`.\n\nChanges are versioned and recorded in `docs/CONTRACT_CHANGELOG.md`."
   contact:
@@ -76225,264 +76225,6 @@ paths:
           $ref: "#/components/responses/RateLimited"
         "500":
           $ref: "#/components/responses/InternalError"
-  "/report-schedules":
-    get:
-      operationId: listReportSchedules
-      tags:
-        - rpt
-      summary: "List scheduled reports"
-      description: "Permission: `rpt.schedule.read`."
-      x-permission: rpt.schedule.read
-      parameters:
-        - name: cursor
-          in: query
-          required: false
-          schema:
-            type: string
-        - name: limit
-          in: query
-          required: false
-          schema:
-            $ref: "#/components/schemas/PageLimit"
-      security:
-        - staffSession: []
-        - apiKey: []
-      responses:
-        "200":
-          description: OK
-          headers:
-            X-Correlation-Id:
-              $ref: "#/components/headers/CorrelationId"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ReportSchedulePage"
-              examples:
-                default:
-                  value:
-                    data:
-                      - id: "019a7b14-691d-77eb-bd23-878208c0005f"
-                        reportCode: EXCEPTIONS_DAILY
-                        branchId: "019a7a83-2aef-79e3-9f1b-a708a7ae1fe6"
-                        parameters:
-                          relativeDate: YESTERDAY
-                        cron: "0 21 * * *"
-                        format: PDF
-                        recipients:
-                          - id: "019a7a86-3046-711a-a652-1a7389f79351"
-                            displayName: "Akua Mensah"
-                        isActive: true
-                        lastRunAt: "2026-11-12T21:00:00Z"
-                        version: 1
-                      - id: "019a7b14-880c-71ce-8706-25b982719e97"
-                        reportCode: DAILY_SALES
-                        branchId: "019a7a83-2aef-79e3-9f1b-a708a7ae1fe6"
-                        parameters:
-                          relativeDate: YESTERDAY
-                        cron: "0 6 * * *"
-                        format: PDF
-                        recipients:
-                          - id: "019a7a86-3046-711a-a652-1a7389f79351"
-                            displayName: "Akua Mensah"
-                        isActive: true
-                        lastRunAt: "2026-11-12T21:00:00Z"
-                        version: 1
-                      - id: "019a7b14-a6fb-7bb1-90ea-c3f0fc223cce"
-                        reportCode: STOCK_ON_HAND
-                        branchId: "019a7a83-2aef-79e3-9f1b-a708a7ae1fe6"
-                        parameters:
-                          relativeDate: YESTERDAY
-                        cron: "0 6 * * 1"
-                        format: XLSX
-                        recipients:
-                          - id: "019a7a86-3046-711a-a652-1a7389f79351"
-                            displayName: "Akua Mensah"
-                        isActive: true
-                        lastRunAt: "2026-11-12T21:00:00Z"
-                        version: 1
-                      - id: "019a7b14-c5ea-7595-aacd-622875d3db06"
-                        reportCode: AGEING
-                        branchId: "019a7a83-2aef-79e3-9f1b-a708a7ae1fe6"
-                        parameters:
-                          relativeDate: YESTERDAY
-                        cron: "0 7 1 * *"
-                        format: PDF
-                        recipients:
-                          - id: "019a7a86-3046-711a-a652-1a7389f79351"
-                            displayName: "Akua Mensah"
-                        isActive: true
-                        lastRunAt: "2026-11-12T21:00:00Z"
-                        version: 1
-                      - id: "019a7b14-e4d9-7f78-b4b1-005fef84793d"
-                        reportCode: MORTALITY_RATE
-                        branchId: "019a7a83-2aef-79e3-9f1b-a708a7ae1fe6"
-                        parameters:
-                          relativeDate: YESTERDAY
-                        cron: "0 7 * * 1"
-                        format: PDF
-                        recipients:
-                          - id: "019a7a86-3046-711a-a652-1a7389f79351"
-                            displayName: "Akua Mensah"
-                        isActive: true
-                        lastRunAt: "2026-11-12T21:00:00Z"
-                        version: 1
-                    page:
-                      nextCursor: null
-                      limit: 25
-                      hasMore: false
-                empty:
-                  summary: "Nothing matches: no rows and no next page"
-                  value:
-                    data: []
-                    page:
-                      nextCursor: null
-                      limit: 25
-                      hasMore: false
-        "400":
-          $ref: "#/components/responses/BadRequest"
-        "401":
-          $ref: "#/components/responses/Unauthenticated"
-        "403":
-          $ref: "#/components/responses/Forbidden"
-        "429":
-          $ref: "#/components/responses/RateLimited"
-        "500":
-          $ref: "#/components/responses/InternalError"
-    post:
-      operationId: createReportSchedule
-      tags:
-        - rpt
-      summary: "Schedule a report by email"
-      description: "Recipients must hold the report's permission when it runs.\n\nPermission: `rpt.schedule.manage`."
-      x-permission: rpt.schedule.manage
-      parameters:
-        - $ref: "#/components/parameters/IdempotencyKey"
-        - $ref: "#/components/parameters/CsrfToken"
-      security:
-        - staffSession: []
-        - apiKey: []
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/ReportScheduleCreate"
-            example:
-              reportCode: EXCEPTIONS_DAILY
-              branchId: "019a7a83-2aef-79e3-9f1b-a708a7ae1fe6"
-              parameters:
-                relativeDate: TODAY
-              cron: "0 21 * * *"
-              format: PDF
-              recipientIds:
-                - "019a7a86-3046-711a-a652-1a7389f79351"
-      responses:
-        "201":
-          description: OK
-          headers:
-            X-Correlation-Id:
-              $ref: "#/components/headers/CorrelationId"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ReportSchedule"
-              example:
-                id: "019a7b14-691d-77eb-bd23-878208c0005f"
-                reportCode: EXCEPTIONS_DAILY
-                branchId: "019a7a83-2aef-79e3-9f1b-a708a7ae1fe6"
-                parameters:
-                  relativeDate: YESTERDAY
-                cron: "0 21 * * *"
-                format: PDF
-                recipients:
-                  - id: "019a7a86-3046-711a-a652-1a7389f79351"
-                    displayName: "Akua Mensah"
-                isActive: true
-                lastRunAt: "2026-11-12T21:00:00Z"
-                version: 1
-        "400":
-          $ref: "#/components/responses/BadRequest"
-        "401":
-          $ref: "#/components/responses/Unauthenticated"
-        "403":
-          $ref: "#/components/responses/Forbidden"
-        "409":
-          $ref: "#/components/responses/Conflict"
-        "422":
-          $ref: "#/components/responses/BusinessRuleViolation"
-        "429":
-          $ref: "#/components/responses/RateLimited"
-        "500":
-          $ref: "#/components/responses/InternalError"
-  "/report-schedules/{id}":
-    patch:
-      operationId: updateReportSchedule
-      tags:
-        - rpt
-      summary: "Change or pause a scheduled report"
-      description: "Permission: `rpt.schedule.manage`."
-      x-permission: rpt.schedule.manage
-      parameters:
-        - name: id
-          in: path
-          required: true
-          schema:
-            type: string
-            format: uuid
-        - $ref: "#/components/parameters/IdempotencyKey"
-        - $ref: "#/components/parameters/CsrfToken"
-      security:
-        - staffSession: []
-        - apiKey: []
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/ReportScheduleUpdate"
-            example:
-              version: 1
-              isActive: false
-      responses:
-        "200":
-          description: OK
-          headers:
-            X-Correlation-Id:
-              $ref: "#/components/headers/CorrelationId"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ReportSchedule"
-              example:
-                id: "019a7b14-691d-77eb-bd23-878208c0005f"
-                reportCode: EXCEPTIONS_DAILY
-                branchId: "019a7a83-2aef-79e3-9f1b-a708a7ae1fe6"
-                parameters:
-                  relativeDate: YESTERDAY
-                cron: "0 21 * * *"
-                format: PDF
-                recipients:
-                  - id: "019a7a86-3046-711a-a652-1a7389f79351"
-                    displayName: "Akua Mensah"
-                isActive: true
-                lastRunAt: "2026-11-12T21:00:00Z"
-                version: 1
-        "400":
-          $ref: "#/components/responses/BadRequest"
-        "401":
-          $ref: "#/components/responses/Unauthenticated"
-        "403":
-          $ref: "#/components/responses/Forbidden"
-        "404":
-          $ref: "#/components/responses/NotFound"
-        "409":
-          $ref: "#/components/responses/Conflict"
-        "422":
-          $ref: "#/components/responses/BusinessRuleViolation"
-        "429":
-          $ref: "#/components/responses/RateLimited"
-        "500":
-          $ref: "#/components/responses/InternalError"
   "/notification-templates":
     get:
       operationId: listNotificationTemplates
@@ -83132,6 +82874,269 @@ paths:
                     displayName: "Kwabena Owusu"
                   reviewedAt: "2026-11-13T17:30:00Z"
                   note: "Checked the void slip with Adwoa: a wrong goat was rung up."
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/BusinessRuleViolation"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        "500":
+          $ref: "#/components/responses/InternalError"
+  "/report-schedules":
+    get:
+      operationId: listReportSchedules
+      tags:
+        - rpt
+      summary: "List scheduled reports"
+      description: "FR-RPT-006 (2.56.0). The schedules at the branches the caller reads them at for the whole branch, and those at no branch, in the order they were made. `lastRunAt` is the latest occurrence run, or null. Recipients are named; nothing of a report's rows is kept here.\n\nPermission: `rpt.schedule.read`."
+      x-permission: rpt.schedule.read
+      x-error-codes:
+        - VALIDATION_FAILED
+        - UNAUTHENTICATED
+        - FORBIDDEN
+        - RATE_LIMITED
+      parameters:
+        - name: cursor
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: limit
+          in: query
+          required: false
+          schema:
+            $ref: "#/components/schemas/PageLimit"
+      security:
+        - staffSession: []
+        - apiKey: []
+      responses:
+        "200":
+          description: OK
+          headers:
+            X-Correlation-Id:
+              $ref: "#/components/headers/CorrelationId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReportSchedulePage"
+              examples:
+                default:
+                  value:
+                    data:
+                      - id: "019a7b14-691d-77eb-bd23-878208c0005f"
+                        reportCode: SALES_SUMMARY
+                        branchId: "019a7a83-2aef-79e3-9f1b-a708a7ae1fe6"
+                        parameters:
+                          relativeDate: YESTERDAY
+                        cron: "30 6 * * *"
+                        format: PDF
+                        recipients:
+                          - id: "019a7a86-3046-711a-a652-1a7389f79351"
+                            displayName: "Akua Mensah"
+                          - id: "019a7a86-5a1c-7c0e-9b7d-3c2e8f6a1d42"
+                            displayName: "Yaw Boateng"
+                        isActive: true
+                        lastRunAt: "2026-11-13T06:30:00Z"
+                        version: 1
+                      - id: "019a7b14-880c-71ce-8706-25b982719e97"
+                        reportCode: STOCK_ON_HAND
+                        branchId: "019a7a83-2aef-79e3-9f1b-a708a7ae1fe6"
+                        parameters:
+                          relativeDate: TODAY
+                        cron: "0 18 * * 6"
+                        format: XLSX
+                        recipients:
+                          - id: "019a7a86-3046-711a-a652-1a7389f79351"
+                            displayName: "Akua Mensah"
+                        isActive: true
+                        lastRunAt: "2026-11-07T18:00:00Z"
+                        version: 1
+                      - id: "019a7b14-a6fb-7bb1-90ea-c3f0fc223cce"
+                        reportCode: PURCHASES
+                        branchId: "019a7a83-2aef-79e3-9f1b-a708a7ae1fe6"
+                        parameters:
+                          relativeDate: YESTERDAY
+                        cron: "0 7 1 * *"
+                        format: PDF
+                        recipients:
+                          - id: "019a7a86-3046-711a-a652-1a7389f79351"
+                            displayName: "Akua Mensah"
+                        isActive: true
+                        lastRunAt: "2026-11-01T07:00:00Z"
+                        version: 2
+                    page:
+                      nextCursor: null
+                      limit: 25
+                      hasMore: false
+                empty:
+                  summary: "Nothing matches: no rows and no next page"
+                  value:
+                    data: []
+                    page:
+                      nextCursor: null
+                      limit: 25
+                      hasMore: false
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        "500":
+          $ref: "#/components/responses/InternalError"
+    post:
+      operationId: createReportSchedule
+      tags:
+        - rpt
+      summary: "Schedule a report"
+      description: "FR-RPT-006, ADR-0108, A-419, A-420 (2.56.0). A report, its branch (optional), `parameters.relativeDate` (`TODAY` or `YESTERDAY`: the day each occurrence covers, as the report reads its dates), a cron in Africa/Accra (minute, hour, then a day of the month 1 to 28 or `*`, `*`, and a day of the week 0 to 6 or `*`; daily, weekly or monthly, never both days), the file's format and 1 to 20 recipients. The maker must be able to run and export the report there themselves (403 otherwise; a period the report cannot cover is 422 `REPORT_PERIOD_INVALID`, a stock report for yesterday included). Each occurrence runs once, even when the scheduler fires twice, from the first one after the schedule is made: the worker makes one file per recipient who may run and export the report when it runs, as that recipient's own export over the branches they read, and tells them in the console with a link to the run (`getReportRun` gives the file). A recipient who has lost the permission is skipped and the schedule goes on. 422 `REPORT_SCHEDULE_INVALID` names every broken rule at once: `REPORT_UNKNOWN`, `BULK_REPORT` (a bulk export needs a step-up, which a schedule cannot give), `CRON_UNSUPPORTED`, `RECIPIENT_COUNT`, `RECIPIENT_REPEATED`, `RECIPIENT_UNKNOWN`, `RECIPIENT_NOT_PERMITTED`. Keyed and audited.\n\nPermission: `rpt.schedule.manage`."
+      x-permission: rpt.schedule.manage
+      x-error-codes:
+        - VALIDATION_FAILED
+        - IDEMPOTENCY_KEY_REQUIRED
+        - IDEMPOTENCY_KEY_REUSED
+        - UNAUTHENTICATED
+        - FORBIDDEN
+        - CSRF_TOKEN_INVALID
+        - ORIGIN_NOT_ALLOWED
+        - REPORT_PERIOD_INVALID
+        - REPORT_SCHEDULE_INVALID
+        - RATE_LIMITED
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+        - $ref: "#/components/parameters/CsrfToken"
+      security:
+        - staffSession: []
+        - apiKey: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReportScheduleCreate"
+            example:
+              reportCode: SALES_SUMMARY
+              branchId: "019a7a83-2aef-79e3-9f1b-a708a7ae1fe6"
+              parameters:
+                relativeDate: YESTERDAY
+              cron: "30 6 * * *"
+              format: PDF
+              recipientIds:
+                - "019a7a86-3046-711a-a652-1a7389f79351"
+      responses:
+        "201":
+          description: OK
+          headers:
+            X-Correlation-Id:
+              $ref: "#/components/headers/CorrelationId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReportSchedule"
+              example:
+                id: "019a7b14-691d-77eb-bd23-878208c0005f"
+                reportCode: SALES_SUMMARY
+                branchId: "019a7a83-2aef-79e3-9f1b-a708a7ae1fe6"
+                parameters:
+                  relativeDate: YESTERDAY
+                cron: "30 6 * * *"
+                format: PDF
+                recipients:
+                  - id: "019a7a86-3046-711a-a652-1a7389f79351"
+                    displayName: "Akua Mensah"
+                isActive: true
+                lastRunAt: null
+                version: 1
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/BusinessRuleViolation"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        "500":
+          $ref: "#/components/responses/InternalError"
+  "/report-schedules/{id}":
+    patch:
+      operationId: updateReportSchedule
+      tags:
+        - rpt
+      summary: "Change or pause a scheduled report"
+      description: "FR-RPT-006 (2.56.0). The cron, the recipients or `isActive`, at the `version` read (409 otherwise); the report, its branch, parameters and format stay. A new cron or a resumed schedule counts its occurrences from the change, so nothing already past is sent. A new cron or new recipients are checked as `createReportSchedule` checks a schedule (422 `REPORT_SCHEDULE_INVALID`); pausing or resuming alone is never refused. A schedule at a branch the caller does not manage, or none, is 404. Keyed and audited.\n\nPermission: `rpt.schedule.manage`."
+      x-permission: rpt.schedule.manage
+      x-error-codes:
+        - VALIDATION_FAILED
+        - IDEMPOTENCY_KEY_REQUIRED
+        - IDEMPOTENCY_KEY_REUSED
+        - UNAUTHENTICATED
+        - FORBIDDEN
+        - CSRF_TOKEN_INVALID
+        - ORIGIN_NOT_ALLOWED
+        - NOT_FOUND
+        - VERSION_CONFLICT
+        - REPORT_PERIOD_INVALID
+        - REPORT_SCHEDULE_INVALID
+        - RATE_LIMITED
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - $ref: "#/components/parameters/IdempotencyKey"
+        - $ref: "#/components/parameters/CsrfToken"
+      security:
+        - staffSession: []
+        - apiKey: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReportScheduleUpdate"
+            example:
+              version: 1
+              isActive: false
+      responses:
+        "200":
+          description: OK
+          headers:
+            X-Correlation-Id:
+              $ref: "#/components/headers/CorrelationId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReportSchedule"
+              example:
+                id: "019a7b14-691d-77eb-bd23-878208c0005f"
+                reportCode: SALES_SUMMARY
+                branchId: "019a7a83-2aef-79e3-9f1b-a708a7ae1fe6"
+                parameters:
+                  relativeDate: YESTERDAY
+                cron: "30 6 * * *"
+                format: PDF
+                recipients:
+                  - id: "019a7a86-3046-711a-a652-1a7389f79351"
+                    displayName: "Akua Mensah"
+                isActive: false
+                lastRunAt: "2026-11-13T06:30:00Z"
+                version: 2
         "400":
           $ref: "#/components/responses/BadRequest"
         "401":
@@ -110396,6 +110401,8 @@ components:
         - rpt.report.export.bulk
         - rpt.report.operational
         - rpt.report.read
+        - rpt.schedule.manage
+        - rpt.schedule.read
         - rpt.tile.read
         - whl.account.hold
         - whl.account.manage
@@ -110659,6 +110666,7 @@ components:
         - rpt.report.export
         - rpt.report.operational
         - rpt.report.read
+        - rpt.schedule.read
         - rpt.tile.read
         - whl.account.hold
         - whl.account.manage
@@ -110802,6 +110810,8 @@ components:
         - rpt.exceptions.read
         - rpt.report.export
         - rpt.report.read
+        - rpt.schedule.manage
+        - rpt.schedule.read
         - rpt.tile.read
         - whl.account.hold
         - whl.account.read

@@ -77,6 +77,7 @@ const FULL: Record<string, Record<string, unknown>> = {
   'cap.LoanRepaid': { repaymentId: DOC, financingId: DOC, financingNo: 'FN-1', lenderName: 'Adinkra Rural Bank', branchId: BRANCH, principalPesewas: 100000, interestPesewas: 4500, postingDate: '2026-11-13', recordedBy: ACTOR },
   'cap.FinancingAccrualBlocked': { financingId: DOC, financingNo: 'FN-1', branchId: BRANCH, monthEnd: '2026-10-31' },
   'cst.OverheadAllocated': { runId: DOC, branchId: BRANCH, costElement: 'LABOUR', periodStart: '2026-10-01', periodEnd: '2026-10-31', totalPesewas: 30001, capitalisedPesewas: 30001, expensedPesewas: 0, makerId: ACTOR, checkerId: OTHER, movementIds: [], abuseCases: [72] },
+  'rpt.ProjectionDriftDetected': { projection: 'rpt.sale_fact', from: '2026-08-31', to: '2026-11-30', measure: 'PESEWAS', projectedTotal: '94001', ofRecordTotal: '94000', differenceCount: 1, differences: [{ date: '2026-11-30', branchId: BRANCH, key: 'POS', projected: '94001', ofRecord: '94000' }] },
   'cst.ProjectionDriftDetected': { projection: 'cst.margin_fact', from: '2020-01-01', to: '2026-11-12', revenueProjectedPesewas: '100', revenueLedgerPesewas: '110', costOfSalesProjectedPesewas: '50', costOfSalesLedgerPesewas: '40' },
   'del.DriverCashRemitted': { reconciliationId: DOC, driverId: ACTOR, driverName: 'Kwesi Appiah', receivedBy: OTHER, shiftId: DOC, register: { id: DOC, code: 'T1' }, branchId: BRANCH, expectedPesewas: 154000, receivedPesewas: 144000, shortPesewas: 10000, overPesewas: 0, varianceDirection: 'SHORT', proofIds: [], abuseCases: [6, 43], handedInAt: AT.toISOString() },
   'del.DeliveryCompleted': { deliveryId: DOC, deliveryNo: 'DL-2', branchId: BRANCH, driverId: ACTOR, vehicleLocationId: DOC, proofId: DOC, codDuePesewas: 50000, codCollectedPesewas: 45000, codShortPesewas: 5000, codVarianceReasonCode: 'CUSTOMER_SHORT', returnedLines: [{ orderLineId: DOC }], returnedReasonCode: 'REFUSED', returnedCreditPesewas: 3000 },
@@ -301,6 +302,10 @@ describe('classify: every event the projector reads raises its kind with abuse c
   it('CST: an allocation case 72, a drift URGENT with both differences summed', () => {
     expect(classify(event('cst.OverheadAllocated', FULL['cst.OverheadAllocated']!))[0]).toMatchObject({ kind: 'OVERHEAD_ALLOCATION', abuseCases: [72], actorId: ACTOR, amountPesewas: 30001n, details: { checkerId: OTHER } });
     expect(classify(event('cst.ProjectionDriftDetected', FULL['cst.ProjectionDriftDetected']!))[0]).toMatchObject({ kind: 'PROJECTION_DRIFT', amountPesewas: 20n, abuseCases: [15, 72] });
+    expect(classify(event('rpt.ProjectionDriftDetected', FULL['rpt.ProjectionDriftDetected']!))[0]).toMatchObject({ kind: 'PROJECTION_DRIFT', sourceKind: 'rpt.sale_fact', amountPesewas: 1n, abuseCases: [15] });
+    expect(classify(event('rpt.ProjectionDriftDetected', { projection: 'rpt.sale_fact', measure: 'PESEWAS', projectedTotal: '5', ofRecordTotal: '7' }))[0]!.amountPesewas).toBe(2n);
+    const stock = classify(event('rpt.ProjectionDriftDetected', { projection: 'rpt.stock_position_fact', measure: 'QTY', projectedTotal: '13.000', ofRecordTotal: '12.000', differenceCount: 1 }))[0]!;
+    expect([stock.amountPesewas, stock.summary]).toEqual([null, 'The daily stock position do not match their module of record for  to : 1 difference(s), nothing corrected']);
     expect(classify(event('cst.ProjectionDriftDetected', { revenueProjectedPesewas: '7', revenueLedgerPesewas: '5', costOfSalesProjectedPesewas: '1', costOfSalesLedgerPesewas: '4' }))[0]!.amountPesewas).toBe(5n);
   });
 

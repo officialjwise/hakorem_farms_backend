@@ -64,6 +64,15 @@ Standard columns: `LEDGER`.
 
 **As built in B12 continued 8 (migration 0389, ADR-0107, A-411 to A-415).** Six `OPERATIONAL` rows join `rpt.report_definition` (`rpt.report.operational`): `STOCK_ON_HAND` and `AGEING_STOCK` (an optional `to`, today only, and `branchId`), `EXPIRING_LOTS` (`from` and `to`, a window of expiry dates), `MORTALITY_RATE`, `FEED_CONVERSION` and `DELIVERY_PERFORMANCE` (a period). No `rpt` table is added: they read, on the reporting connection, the views their modules publish additively for them, `inv.pub_stock_unit` (0386: a stock unit's product, tracking, pool branch, identifier, status, production and expiry dates, first movement), `del.pub_delivery` (0387: branch, driver, status, dispatched and delivered times, the slot's day and end; no customer or address) and `liv.pub_batch`, `liv.pub_animal`, `liv.pub_weighing`, `liv.pub_feed_allocation` (0388: no cost, owner or supplier), beside `inv.pub_stock_on_hand`, `inv.pub_stock_value`, `inv.pub_movement` and `mdm.pub_product`. The fact tables below (`stock_position_fact`, `livestock_fact`, `delivery_fact`, `sales_fact`), their projector and FR-RPT-010's drift comparison are B12 continued 9's (A-416).
 
+**As built in B12 continued 9 (migrations 0391 and 0394, ADR-0108, A-417 to A-419).**
+
+- `rpt.report_schedule` as above (MASTER), with `effective_from` (occurrences count from it: set when made, given a new cron or resumed), `version` and the MASTER columns; `ck_report_schedule_recipients`: 1 to 20, none twice (`rpt.ids_distinct`). `parameters` is `{ "relativeDate": "TODAY" | "YESTERDAY" }`; the cron is five fields, daily, weekly on a day or monthly on a day 1 to 28 (A-419). Never deleted, only paused.
+- New `rpt.report_schedule_occurrence` · LEDGER: `schedule_id` and `occurrence_at` (the key: once per occurrence), `export_request_ids` (one per recipient permitted then), `skipped_principal_ids`, `recorded_at`, `actor_id`. Insert-only.
+- `rpt.report_export_request` gains `schedule_id` (fk); `rpt.report_run.schedule_id` now names its schedule (fk).
+- New `rpt.sale_fact` · PROJECTION (in place of the per-line `sales_fact` below, which stays unbuilt until a report reads it, A-417): `order_ref` (PK), `branch_id`, `channel`, `business_date`, `completed_at`, `gross_pesewas`, `refreshed_at`; one row per sale in `ord.pub_completed_sale`, written only by `rpt.refresh_sale_facts(order ids, dates)`.
+- `rpt.stock_position_fact` as below, written only by `rpt.put_stock_close` with its new header `rpt.stock_close` · PROJECTION (`as_of_date` PK, `taken_at`, `ledger_mark`: the last movement recorded when the day was taken, `line_count`); `value_pesewas` is signed (`bigint`), a line below zero may carry one; `age_days` from production, else the first movement. A day is taken once (A-418).
+- The application roles and `hk_report` read the facts; nobody writes them but their functions (`hk_report` may not call them).
+
 ### `rpt.projection_checkpoint` · WORK
 
 Where each projector has read up to.

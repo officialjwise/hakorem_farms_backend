@@ -24,7 +24,7 @@ export type ReportParameters = PeriodParameters | AsOfParameters | Record<string
 export type ParameterProblem = { readonly kind: 'SHAPE'; readonly field: string; readonly message: string } | { readonly kind: 'PERIOD'; readonly rules: readonly PeriodRule[] };
 
 /** How each report reads its parameters. */
-type Shape = 'NONE' | 'PERIOD' | 'AS_OF' | 'WINDOW';
+export type Shape = 'NONE' | 'PERIOD' | 'AS_OF' | 'WINDOW';
 
 const SHAPES: Readonly<Record<ReportCode, Shape>> = {
   SALES_SUMMARY: 'PERIOD',
@@ -38,6 +38,11 @@ const SHAPES: Readonly<Record<ReportCode, Shape>> = {
   FEED_CONVERSION: 'PERIOD',
   DELIVERY_PERFORMANCE: 'PERIOD',
 };
+
+/** How a report reads its parameters: a period, an as-of day, a window of dates, or none. */
+export function parameterShape(code: ReportCode): Shape {
+  return SHAPES[code];
+}
 
 const ALLOWED: Readonly<Record<Shape, readonly string[]>> = { NONE: [], PERIOD: ['from', 'to', 'branchId'], AS_OF: ['to', 'branchId'], WINDOW: ['from', 'to', 'branchId'] };
 

@@ -129,6 +129,7 @@ Each opener follows the pattern B0 set in `docs/sessions/B00-architecture.md` ("
 | B12 continued 7 | `B12c7-rpt-reports-api.md` | `b12c7-rpt-reports-api` | B4 to B12 | Report definitions and runs on the reporting connection; runReport answers every listed code (SALES_SUMMARY, SALES_BY_CASHIER, PURCHASES, CUSTOMER_LIST) in its contract example's columns, on screen and as PDF and XLSX through the worker; a bulk export needs step-up and reaches the exception report (built; the session split, A-410) |
 | B12 continued 8 | `B12c8-rpt-reports-api.md` | `b12c8-rpt-reports-api` | B4 to B12 | runReport answers the six operational codes (STOCK_ON_HAND, AGEING_STOCK, EXPIRING_LOTS, MORTALITY_RATE, FEED_CONVERSION, DELIVERY_PERFORMANCE) in their contract examples' columns, each tied to its module of record, on screen and as PDF and XLSX (built; the session split, A-416) |
 | B12 continued 9 | `B12c9-rpt-reports-api.md` | `b12c9-rpt-reports-api` | B4 to B12 | The reporting facts and FR-RPT-010's drift report a 1-pesewa change and correct nothing; schedules deliver once per occurrence; runReport answers the egg reports, the VAT return (tied to the ledger's tax accounts to the pesewa) and the statement and exception exports in their examples' columns as PDF and XLSX; the owner dashboard answers within NFR-023 from the hk_report connection with `alerts` and `exceptionsToday` no longer pending; the public API's keys and signed webhooks pass their abuse tests (inserted by B12 continued 8, A-416) |
+| B12 continued 10 | `B12c10-rpt-reports-api.md` | `b12c10-rpt-reports-api` | B4 to B12 | runReport answers the egg reports, the VAT return (tied to the ledger's tax accounts to the pesewa) and the statement and exception exports in their examples' columns as PDF and XLSX; the owner dashboard answers within NFR-023 from the hk_report connection with `alerts` and `exceptionsToday` no longer pending; the public API's keys and signed webhooks pass their abuse tests (inserted by B12 continued 9, A-298) |
 | B09r | `B09r-reconciliation-real-files.md` | `b09r-reconciliation-real-files` | B4 to B12 | Settlements read from Paystack's Settlements API and the bank parser written against the bank's real export; every matching rule names its source file; no real file committed; runs when both files exist, before B13 at the latest |
 | B13 | `B13-hardening-deploy.md` | `b13-hardening-deploy` | B13 — Hardening, smoke suite and deploy | Every non-functional target met and evidenced on the live server |
 
@@ -5065,6 +5066,8 @@ Stop at the gate and write docs/sessions/B12c8-rpt-reports-api.md.
 
 ## B12 continued 9 — Reporting facts, schedules, the egg reports, the VAT return, exports, the dashboard and the public API
 
+**Split by B12 continued 9 itself (A-298):** it built the reporting facts with FR-RPT-010's nightly comparison and report schedules with the seeded schedule (migrations 0390 to 0395, ADR-0108, contract 2.56.0) and moved the rest, unchanged, to B12 continued 10 below. The opener is kept as it ran.
+
 Branch `b12c9-rpt-reports-api`, from `main`. Report `docs/sessions/B12c9-rpt-reports-api.md`. Inserted by B12 continued 8 (A-416, ADR-0026 Amendments): B12 continued 8 built the six operational reports to a merged green gate (ADR-0107, A-411 to A-415, migrations 0386 to 0389, contract 2.55.0), each read from its module's published views on the reporting connection and valued or measured by that module's own pure rules, and moved the rest of its scope here unchanged. Gate: the reporting facts (`docs/data-model/rpt.md`) are projected and rebuildable, and FR-RPT-010's nightly comparison reports a projected total changed by 1 pesewa as `rpt.ProjectionDriftDetected` and corrects nothing; a schedule delivers once per occurrence; runReport answers the egg reports, the VAT return and the statement and exception exports in their contract examples' columns, as PDF and XLSX; the owner dashboard answers within NFR-023 from the `hk_report` connection with `alerts` and `exceptionsToday` no longer pending; the public API's keys and signed webhooks pass their abuse tests. If the phase cannot reach that gate it splits again at the first boundary its context will not reach, after a merged green gate: (a) the facts with FR-RPT-010, and schedules; (b) the egg reports, the VAT return, the four statement and exception exports and the dashboard's move; (c) the public API.
 
 ```text
@@ -5101,6 +5104,43 @@ lines as well as its items). Extend farm-rpt.ts with a seeded report schedule. N
 2. API: the public API with keys (hashed, scoped, revocable, rate-limited; a key never in a log line) and webhooks
    (signed, replay-safe, retried through the outbox).
 Stop at the gate and write docs/sessions/B12c9-rpt-reports-api.md.
+```
+
+## B12 continued 10 — The egg reports, the VAT return, the statement and exception exports, the dashboard's move and the public API
+
+Branch `b12c10-rpt-reports-api`, from `main`. Report `docs/sessions/B12c10-rpt-reports-api.md`. Inserted by B12 continued 9 (A-298, ADR-0026 Amendments): B12 continued 9 built the reporting facts (`rpt.sale_fact`, the daily stock position) with FR-RPT-010's nightly comparison, and report schedules (each occurrence once, one export per permitted recipient made as that recipient, told in the console) with the seeded schedule, to a merged green gate (ADR-0108, A-417 to A-419, A-297, migrations 0390 to 0395, contract 2.56.0), and moved the rest of its scope here unchanged. Gate: runReport answers the egg reports, the VAT return and the statement and exception exports in their contract examples' columns, as PDF and XLSX; the owner dashboard answers within NFR-023 from the `hk_report` connection with `alerts` and `exceptionsToday` no longer pending; the public API's keys and signed webhooks pass their abuse tests. If the phase cannot reach that gate it splits again at the first boundary its context will not reach, after a merged green gate: (b) the egg reports, the VAT return, the four statement and exception exports and the dashboard's move; (c) the public API.
+
+```text
+Read CLAUDE.md, docs/SHARED_BRIEF.md and the B4 to B12 section of docs/BUILD_PROMPT.md.
+List docs/sessions/ and read only the most recent report (docs/sessions/B12c9-rpt-reports-api.md).
+Read ../frontend/docs/CONTRACT_REQUESTS.md as committed on the frontend's main (CLAUDE.md): implement what is
+reasonable, record in the report what you declined and why, never edit that file and never open frontend source.
+For this phase, read the RPT and API requirement blocks of docs/SRS.md (nothing else from the SRS),
+docs/data-model/rpt.md and api.md, the RPT and API cards in docs/MODULE_BOUNDARIES.md, ADR-0023, ADR-0103, ADR-0104,
+ADR-0106, ADR-0107, ADR-0108 and ADR-0026, and section 4 of docs/security/THREAT_MODEL.md (cases 9, 73 and 76, and the
+rows 77 to 82 this phase may add). Use docs/prompts/module-build-prompt.md as the recipe.
+Do not read any other document unless this phase needs it.
+
+Confirm in three lines: the phase, its scope, and its gate.
+Then execute B12 continued 10 only, on branch b12c10-rpt-reports-api, in this order (the reports' framework was built
+in B12 continued 7, ADR-0106, the six operational reports in B12 continued 8, ADR-0107, and the reporting facts and
+schedules in B12 continued 9, ADR-0108: a new code is a definition row by migration, a ReportSource read over published
+views on the reporting connection, a pure tabulation in RPT's domain in its contract example's columns, and its tests;
+never change the ten codes' answers, the facts or the schedules; CAP, CST, the daily exception report, its seed and its
+rules setting as before):
+1. RPT: the owner dashboard was pulled forward to B05x (A-149): keep getOwnerDashboard's shape, add its caching and the
+   NFR-023 performance budget, move its reads onto the hk_report connection (REPORT_UNIT_OF_WORK, ADR-0106), and remove
+   `alerts` and `exceptionsToday` from RPT's PENDING_FIGURES (the daily exception report answers them now).
+   The owner, 2026-11-23 (from the frontend's F12 and F10n): build CR-060 to CR-062. Every margin is over the selling
+   price, (price less cost) over price, and anything over cost is markup and named markup (the owner, 2026-11-23),
+   CR-060's margin per crate included. Add the egg report codes (CR-060), the VAT return (CR-061, tied to the ledger's
+   tax accounts to the pesewa), and the statement and exception report exports (CR-062: PROFIT_AND_LOSS, BALANCE_SHEET,
+   TRIAL_BALANCE and DAILY_EXCEPTIONS, their figures the operations' own; DAILY_EXCEPTIONS carries the report's count
+   lines as well as its items). Each new code may be scheduled as the others are (ADR-0108). Never seed a password,
+   token or key.
+2. API: the public API with keys (hashed, scoped, revocable, rate-limited; a key never in a log line) and webhooks
+   (signed, replay-safe, retried through the outbox).
+Stop at the gate and write docs/sessions/B12c10-rpt-reports-api.md.
 ```
 
 ## B09r — The reconciliation rules rewritten against the real files

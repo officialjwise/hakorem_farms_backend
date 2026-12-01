@@ -50,10 +50,11 @@ interface RequestRow {
   data_as_of: Date;
   requested_at: Date;
   requested_by: string;
+  schedule_id: string | null;
 }
 
 const RUN_COLUMNS = 'id, report_code, branch_id, parameters, format, status, failure_code, row_count, is_bulk, file_id, duration_ms, data_as_of, requested_at, actor_id';
-const REQUEST_COLUMNS = 'id, report_code, branch_id, branch_ids, parameters, format, counted_rows, is_bulk, status, data_as_of, requested_at, requested_by';
+const REQUEST_COLUMNS = 'id, report_code, branch_id, branch_ids, parameters, format, counted_rows, is_bulk, status, data_as_of, requested_at, requested_by, schedule_id';
 
 const runOf = (r: RunRow): RunRecord => ({
   id: r.id,
@@ -85,6 +86,7 @@ const requestOf = (r: RequestRow): ExportRequestRecord => ({
   dataAsOf: r.data_as_of,
   requestedAt: r.requested_at,
   requestedBy: r.requested_by,
+  scheduleId: r.schedule_id,
 });
 
 /** RPT's report tables (migration 0381), on the application's or the worker's connection. */
@@ -98,9 +100,9 @@ export class PgReportStore implements ReportStore {
 
   async insertRun(tx: Transaction, run: RunRecord): Promise<void> {
     await tx.query(
-      `INSERT INTO rpt.report_run (id, report_code, branch_id, parameters, format, status, failure_code, row_count, is_bulk, file_id, duration_ms, data_as_of, requested_at, actor_id)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)`,
-      [run.id, run.reportCode, run.branchId, JSON.stringify(run.parameters), run.format, run.status, run.failureCode, run.rowCount, run.isBulk, run.fileId, run.durationMs, run.dataAsOf, run.requestedAt, run.actorId],
+      `INSERT INTO rpt.report_run (id, report_code, branch_id, parameters, format, status, failure_code, row_count, is_bulk, file_id, duration_ms, data_as_of, requested_at, actor_id, schedule_id)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)`,
+      [run.id, run.reportCode, run.branchId, JSON.stringify(run.parameters), run.format, run.status, run.failureCode, run.rowCount, run.isBulk, run.fileId, run.durationMs, run.dataAsOf, run.requestedAt, run.actorId, run.scheduleId ?? null],
     );
   }
 
@@ -111,9 +113,9 @@ export class PgReportStore implements ReportStore {
 
   async insertRequest(tx: Transaction, r: ExportRequestRecord): Promise<void> {
     await tx.query(
-      `INSERT INTO rpt.report_export_request (id, report_code, branch_id, branch_ids, parameters, format, counted_rows, is_bulk, status, taken_at, data_as_of, requested_at, requested_by)
-       VALUES ($1, $2, $3, $4::uuid[], $5, $6, $7, $8, 'QUEUED', NULL, $9, $10, $11)`,
-      [r.id, r.reportCode, r.branchId, r.branchIds, JSON.stringify(r.parameters), r.format, r.countedRows, r.isBulk, r.dataAsOf, r.requestedAt, r.requestedBy],
+      `INSERT INTO rpt.report_export_request (id, report_code, branch_id, branch_ids, parameters, format, counted_rows, is_bulk, status, taken_at, data_as_of, requested_at, requested_by, schedule_id)
+       VALUES ($1, $2, $3, $4::uuid[], $5, $6, $7, $8, 'QUEUED', NULL, $9, $10, $11, $12)`,
+      [r.id, r.reportCode, r.branchId, r.branchIds, JSON.stringify(r.parameters), r.format, r.countedRows, r.isBulk, r.dataAsOf, r.requestedAt, r.requestedBy, r.scheduleId ?? null],
     );
   }
 

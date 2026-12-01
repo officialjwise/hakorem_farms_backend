@@ -14,7 +14,7 @@ import { farmSeedPurRegister } from './farm-pur-register';
 import { farmSeedPurCredit } from './farm-pur-credit';
 import { farmSeedShp } from './farm-shp';
 import { farmSeedQuo } from './farm-quo';
-import { farmSeedRpt, farmSeedRptRuns } from './farm-rpt';
+import { farmSeedRpt, farmSeedRptRuns, farmSeedRptSchedules } from './farm-rpt';
 import { farmSeedWhl, farmSeedWhlAccounts, farmSeedWhlDunning } from './farm-whl';
 import { seedRunCalendar } from './seed-calendar';
 import type { SeedUnit } from './seed-unit';
@@ -80,5 +80,5 @@ export function seedUnits(env: SeedEnvironment, options: SeedOptions = {}): read
   if (options.reporting === true && (options.investors !== true || options.tradingDay !== true)) {
     throw new Error('the reporting seed needs the investors and the trading day: pass investors and tradingDay with reporting');
   }
-  return options.reporting === true ? [...withTradingDay, farmSeedRpt(), farmSeedRptRuns()] : withTradingDay;
+  return options.reporting === true ? [...withTradingDay, farmSeedRpt(), farmSeedRptRuns(), farmSeedRptSchedules()] : withTradingDay;
 }

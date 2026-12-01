@@ -859,6 +859,26 @@ const CLASSIFIERS: Readonly<Record<string, Classifier>> = {
     ];
   },
 
+  // RPT: a reporting fact that does not match its module of record (FR-RPT-010, B12 continued 9).
+  'rpt.ProjectionDriftDetected': (e) => {
+    const sales = str(p(e), 'measure') === 'PESEWAS';
+    const gap = (int(p(e), 'projectedTotal') ?? 0n) - (int(p(e), 'ofRecordTotal') ?? 0n);
+    const what = str(p(e), 'projection') === 'rpt.sale_fact' ? 'daily sales totals' : 'daily stock position';
+    return [
+      {
+        kind: 'PROJECTION_DRIFT',
+        sourceKind: str(p(e), 'projection'),
+        severity: 'URGENT',
+        abuseCases: [15],
+        actorId: null,
+        subject: null,
+        amountPesewas: sales ? (gap < 0n ? -gap : gap) : null,
+        summary: `The ${what} do not match their module of record for ${str(p(e), 'from') ?? ''} to ${str(p(e), 'to') ?? ''}: ${String(int(p(e), 'differenceCount') ?? 0n)} difference(s), nothing corrected`,
+        details: pick(p(e), ['projection', 'from', 'to', 'measure', 'projectedTotal', 'ofRecordTotal', 'differenceCount', 'differences']),
+      },
+    ];
+  },
+
   // DEL: the driver's cash and goods, reassignments and the proof's files (abuse cases 6, 43, 44, 47 to 51).
   'del.DriverCashRemitted': (e) => {
     if (str(p(e), 'varianceDirection') === 'EXACT') return [];

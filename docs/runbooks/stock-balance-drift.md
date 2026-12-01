@@ -119,6 +119,26 @@ ledger" (and publishes `cst.ProjectionDriftDetected` with both figures):
    that the projection does not know: open a defect and record it under an incident-log entry. Never edit a projection
    row or a ledger row by hand.
 
+## Reporting facts (B12 continued 9, ADR-0108)
+
+RPT's facts are projections, never the books: `rpt.sale_fact` (the daily sales totals) follows ORD's completed sales,
+and `rpt.stock_position_fact` with `rpt.stock_close` records each business date's stock position, taken once just after
+midnight. When the nightly `reporting-facts` job logs "a reporting fact does not match its module of record" (and
+publishes `rpt.ProjectionDriftDetected` with both figures, on the daily exception report as `PROJECTION_DRIFT`):
+
+1. **Sales (`rpt.sale_fact`, in pesewas).** Check the outbox first: a dead-lettered delivery to `rpt.reporting-facts`
+   leaves a sale behind (`queue-backlog.md`). Then rebuild from the worker's shell: `ReportingFacts.rebuild()` replaces
+   every row from `ord.pub_completed_sale` in one transaction; it is idempotent. Run `ReportingFacts.compare(today)`
+   again; it must report no sales drift. A drift that survives a rebuild is a defect in `rpt.refresh_sale_facts` or an
+   ORD path that completes a sale with none of the events the projector reads: open a defect.
+2. **Stock position (`rpt.stock_position_fact`, in quantity).** A close is compared with the movement ledger summed up
+   to the last movement it saw (`rpt.stock_close.ledger_mark`). The ledger is append-only, so a difference means the
+   close was altered, or a movement was committed after the close with an earlier recorded time (a transaction that
+   was open across the close, A-418). Compare the line with `inv.pub_movement` for the location, product and stock unit
+   by hand. A past close is never taken again: record the finding in the incident log; a close that is wrong is a
+   defect, never a row to edit.
+3. Never edit a fact row by hand; the comparison corrects nothing by design (FR-RPT-010).
+
 ## Verification
 
 - `stock-balance-recompute` run by hand: outcome `SUCCESS`; the health check `last_stock_recompute` is `OK`.
