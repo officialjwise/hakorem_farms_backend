@@ -93,6 +93,9 @@ function webhookFinding(row: AuditFindingRow, base: Pick<ExceptionDraft, 'source
   };
 }
 
+/** The document an audited export names, by the audit row's entity type; a report run otherwise. */
+const EXPORT_DOC_TYPES: Readonly<Record<string, string>> = { ImportJob: 'IMPORT_JOB', AccountingExport: 'ACCOUNTING_EXPORT' };
+
 export function auditFinding(row: AuditFindingRow): ExceptionDraft | null {
   const base = { sourceKey: `audit:${row.id}`, branchId: row.branchId, actorId: row.actorId, raisedAt: row.occurredAt, restrictedTo: null } as const;
   if (row.action === 'AUTHORISATION_FAILURE') {
@@ -164,8 +167,9 @@ export function auditFinding(row: AuditFindingRow): ExceptionDraft | null {
       kind: 'BULK_EXPORT',
       sourceKind: bulk ? 'BULK' : 'SMALL',
       severity: bulk ? 'REVIEW' : 'INFO',
-      abuseCases: [9],
-      subject: row.entityId === null ? null : { id: row.entityId, docType: row.entityType === 'ImportJob' ? 'IMPORT_JOB' : 'REPORT_RUN' },
+      // An accounting export is a period's whole ledger leaving the system: abuse case 83 as well (ADR-0114).
+      abuseCases: row.entityType === 'AccountingExport' ? [9, 83] : [9],
+      subject: row.entityId === null ? null : { id: row.entityId, docType: EXPORT_DOC_TYPES[row.entityType] ?? 'REPORT_RUN' },
       amountPesewas: null,
       summary: `${String(what).toLowerCase().replaceAll('_', ' ')} exported${rows === null ? '' : `: ${rows} rows`}`,
       details: { auditEventId: row.id, module: row.module, entity: what, rowCount: rows, bulk, format: a['format'] ?? null },

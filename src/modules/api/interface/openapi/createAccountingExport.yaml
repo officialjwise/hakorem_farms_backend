@@ -1,0 +1,76 @@
+operationId: createAccountingExport
+tags:
+  - api
+summary: "Export a period's journals for an external accounting package"
+description: "FR-API-012, ADR-0114 (2.62.0). Exports a LOCKED or CLOSED period's journal lines, for every branch or the one `branchId` names, through the accounting export port in the neutral format `CSV_GENERIC_JOURNAL` (one row per journal line: entry number, posting date, entry kind, event, line, account code and name, branch code, debit and credit in cedis to the pesewa, currency; no customer, supplier, memo or description). The file's debit and credit totals equal the trial balance for the period and scope to the pesewa (a farm-wide file's debits also equal its credits), or nothing is stored and the answer is 422. Asking again for the same period, scope and format while the period is at the same version answers the same export (same `id`, file and `contentHash`); a period reopened and locked again exports anew. An OPEN or FUTURE period is 422 `ACCOUNTING_EXPORT_INVALID` (`PERIOD_NOT_LOCKED`); an unknown period `PERIOD_UNKNOWN`; a period that changed while the export was made `PERIOD_CHANGED` (ask again). The permission is needed whole-branch at the branch named, or at every branch the period's lines name. Every export, a repeat included, is audited `EXPORT` with its row count and is on the daily exception report as `BULK_EXPORT` (abuse cases 9 and 83).\n\nPermission: `api.accounting_export.create`.\n\nRequires step-up: a TOTP code entered within the last five minutes on this session."
+x-permission: api.accounting_export.create
+x-requires-step-up: true
+x-error-codes:
+  - VALIDATION_FAILED
+  - IDEMPOTENCY_KEY_REQUIRED
+  - IDEMPOTENCY_KEY_REUSED
+  - UNAUTHENTICATED
+  - FORBIDDEN
+  - CSRF_TOKEN_INVALID
+  - ORIGIN_NOT_ALLOWED
+  - STEP_UP_REQUIRED
+  - TOTP_ENROLMENT_REQUIRED
+  - ACCOUNTING_EXPORT_INVALID
+  - RATE_LIMITED
+parameters:
+  - $ref: "#/components/parameters/IdempotencyKey"
+  - $ref: "#/components/parameters/CsrfToken"
+security:
+  - staffSession: []
+  - apiKey: []
+requestBody:
+  required: true
+  content:
+    application/json:
+      schema:
+        $ref: "#/components/schemas/AccountingExportCreate"
+      example:
+        periodId: "019a7a94-ee2c-7781-8cb9-80e38851f9c1"
+        format: CSV_GENERIC_JOURNAL
+responses:
+  "201":
+    description: OK
+    headers:
+      X-Correlation-Id:
+        $ref: "#/components/headers/CorrelationId"
+    content:
+      application/json:
+        schema:
+          $ref: "#/components/schemas/AccountingExport"
+        example:
+          id: "019a7b1b-e6ff-7d02-923a-d8f1819e51cf"
+          branch: null
+          period:
+            id: "019a7a94-ee2c-7781-8cb9-80e38851f9c1"
+            fiscalYear: 2026
+            periodNo: 10
+          format: CSV_GENERIC_JOURNAL
+          entriesCount: 2841
+          file:
+            id: "019a7b1c-05ee-76e5-ac1d-7728fb4ff006"
+            originalName: journal-2026-10.csv
+            contentType: text/csv
+          contentHash: "sha256:7d1ea0c95b38e2f14d6a7c90b3e5f82d1a4c6e9b0f2d5a8c1e4b7d0f3a6c"
+          recordedAt: "2026-11-05T16:00:00Z"
+          actor:
+            id: "019a7a86-6e24-74e1-8a19-56e27d59cfc0"
+            displayName: "Efua Asante"
+  "400":
+    $ref: "#/components/responses/BadRequest"
+  "401":
+    $ref: "#/components/responses/Unauthenticated"
+  "403":
+    $ref: "#/components/responses/Forbidden"
+  "409":
+    $ref: "#/components/responses/Conflict"
+  "422":
+    $ref: "#/components/responses/BusinessRuleViolation"
+  "429":
+    $ref: "#/components/responses/RateLimited"
+  "500":
+    $ref: "#/components/responses/InternalError"

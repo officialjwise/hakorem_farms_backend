@@ -24,6 +24,7 @@ import { PERIOD_REOPEN, Periods } from './application/periods';
 import { LedgerPostings } from './application/postings';
 import { LedgerReconciliation, SubledgerSources } from './application/reconciliation';
 import { FinancialStatements } from './application/statements';
+import { JOURNAL_EXPORT_STORE, JournalExportSource, type JournalExportStore } from './application/journal-export';
 import { STATEMENT_STORE, type StatementStore } from './application/statement-store';
 import { YEAR_CLOSED, YearClose } from './application/year-close';
 import { FIXED_ASSET_STORE, type FixedAssetStore } from './application/fixed-asset-store';
@@ -35,6 +36,7 @@ import { POSTING_RULE_CHANGE, PostingRules } from './application/posting-rules';
 import { PgBankAccountStore } from './infrastructure/pg-bank-account-store';
 import { PgChartStore } from './infrastructure/pg-chart-store';
 import { PgFixedAssetStore } from './infrastructure/pg-fixed-asset-store';
+import { PgJournalExportStore } from './infrastructure/pg-journal-export-store';
 import { PgJournalStore } from './infrastructure/pg-journal-store';
 import { PgLedgerStore } from './infrastructure/pg-ledger-store';
 import { PgStatementStore } from './infrastructure/pg-statement-store';
@@ -202,8 +204,15 @@ import { StatementsController } from './interface/statements.controller';
         new FinancialStatements(ledgerStore, store, uow, authoriser, cursors, clock),
       inject: [LEDGER_STORE, STATEMENT_STORE, UnitOfWork, Authoriser, Cursors, CLOCK],
     },
+    // B12 continued 15 (ADR-0114): the accounting export's reads of FIN's published views, for API through FIN's door.
+    { provide: JOURNAL_EXPORT_STORE, useClass: PgJournalExportStore },
+    {
+      provide: JournalExportSource,
+      useFactory: (store: JournalExportStore, statements: StatementStore) => new JournalExportSource(store, statements),
+      inject: [JOURNAL_EXPORT_STORE, STATEMENT_STORE],
+    },
   ],
-  exports: [Ledger, LedgerPostings, SubledgerSources, LedgerReconciliation, FinancialStatements, Periods, BankAccounts, FixedAssets, Journals],
+  exports: [Ledger, LedgerPostings, SubledgerSources, LedgerReconciliation, FinancialStatements, Periods, BankAccounts, FixedAssets, Journals, JournalExportSource],
 })
 export class FinModule implements OnModuleInit, OnApplicationBootstrap {
   constructor(

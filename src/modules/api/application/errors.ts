@@ -1,5 +1,6 @@
 import { BusinessRuleError } from '../../../platform/errors/api-error';
 import { registerMessages, translate } from '../../../platform/i18n/messages';
+import type { AccountingExportProblem } from '../domain/accounting-export';
 
 /** API's user-facing messages (docs/API.md section 10.3). Registered when the module loads. */
 registerMessages({
@@ -71,5 +72,25 @@ export class WebhookSecretShownOnceError extends BusinessRuleError {
 
   constructor() {
     super('the endpoint was created by an earlier request and its secret is shown once');
+  }
+}
+
+registerMessages({
+  'api.accounting_export_invalid': 'This accounting export cannot be made.',
+  'api.accounting_export_rule': 'The export breaks this rule.',
+});
+
+/**
+ * 422 `ACCOUNTING_EXPORT_INVALID`: every reason in `details[].code` (FR-API-012, A-442): `PERIOD_UNKNOWN`,
+ * `PERIOD_NOT_LOCKED` (only a LOCKED or CLOSED period), `PERIOD_CHANGED` (reopened, relocked or closed while the export
+ * was read: ask again), and, never expected, `UNBALANCED`, `DEBITS_DIFFER_FROM_TRIAL_BALANCE` or
+ * `CREDITS_DIFFER_FROM_TRIAL_BALANCE` (the file did not tie to the trial balance, so nothing was stored).
+ */
+export class AccountingExportInvalidError extends BusinessRuleError {
+  readonly code = 'ACCOUNTING_EXPORT_INVALID';
+  readonly messageKey = 'api.accounting_export_invalid';
+
+  constructor(readonly problems: readonly AccountingExportProblem[]) {
+    super(`the accounting export is refused: ${problems.join(', ')}`, problems.map((code) => ({ field: '/periodId', code, message: translate('api.accounting_export_rule') })));
   }
 }

@@ -83,6 +83,9 @@ const TAKES_NO_IDENTIFIER = [
   // B12 continued 14: the event catalogue is a fixed list; deliveries are listed for the endpoints of integrations the
   // caller reaches (another's endpoint or delivery answers as a made-up one: api/webhooks).
   'listEventTypes',
+  // B12 continued 15: the accounting exports are listed when the caller holds the permission at every branch each one
+  // names (another's export is absent from the list: api/accounting-export).
+  'listAccountingExports',
 ];
 
 /**

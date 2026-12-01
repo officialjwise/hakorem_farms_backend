@@ -1,7 +1,7 @@
 openapi: "3.1.0"
 info:
   title: "HaKorem Farms Platform API"
-  version: "2.61.0"
+  version: "2.62.0"
   summary: "The only interface between the HaKorem Farms backend and its frontends."
   description: "Trading, stock, money and investor reporting for a livestock, meat and produce business in Ghana.\n\nThis contract was written by hand in backend session B1, before any endpoint exists, so the frontend can build against a mock server. From B2 the backend generates it from code and CI fails if the generated file differs from this one.\n\nConventions, which apply to every operation, are in `docs/API.md`. In brief:\n\n- Money is integer pesewas in fields named `...Pesewas`, never a float and never negative; each object that carries money also carries `currency`.\n\n- Weights are decimal strings in kilograms with three places (`...Kg`), quantities are decimal strings with three places, and every captured weight carries its `weightSource`.\n\n- Every state-changing request sends `Idempotency-Key`; cookie-authenticated ones also send `X-CSRF-Token`.\n\n- Lists use cursor pagination. Errors use one envelope that carries a `correlationId`.\n\n- Times are UTC in RFC 3339; business dates are calendar dates in Africa/Accra.\n\n- A business refusal is 422 with a stable code; an action that needs a second person returns 202 with `ApprovalPending`.\n\nChanges are versioned and recorded in `docs/CONTRACT_CHANGELOG.md`."
   contact:
@@ -79506,8 +79506,13 @@ paths:
       tags:
         - api
       summary: "List accounting exports"
-      description: "Permission: `api.accounting_export.read`."
+      description: "FR-API-012, ADR-0114 (2.62.0). The exports made of the ledger, newest first: each a LOCKED or CLOSED period's journals in one format, for every branch (`branch` null) or one, with its stored file, the file's SHA-256 and its row count (`entriesCount`, one row per journal line). Only an export whose every branch the caller holds the permission at, whole-branch, is listed. The file is fetched through the file store (`getFile`, `createFileSignedUrl`) by whoever made it or holds `platform.file.read.any`.\n\nPermission: `api.accounting_export.read`."
       x-permission: api.accounting_export.read
+      x-error-codes:
+        - VALIDATION_FAILED
+        - UNAUTHENTICATED
+        - FORBIDDEN
+        - RATE_LIMITED
       parameters:
         - name: cursor
           in: query
@@ -79648,9 +79653,21 @@ paths:
       tags:
         - api
       summary: "Export a period's journals for an external accounting package"
-      description: "Audited with its row count. The format is an adapter behind the accounting export port.\n\nPermission: `api.accounting_export.create`.\n\nRequires step-up: a TOTP code entered within the last five minutes on this session."
+      description: "FR-API-012, ADR-0114 (2.62.0). Exports a LOCKED or CLOSED period's journal lines, for every branch or the one `branchId` names, through the accounting export port in the neutral format `CSV_GENERIC_JOURNAL` (one row per journal line: entry number, posting date, entry kind, event, line, account code and name, branch code, debit and credit in cedis to the pesewa, currency; no customer, supplier, memo or description). The file's debit and credit totals equal the trial balance for the period and scope to the pesewa (a farm-wide file's debits also equal its credits), or nothing is stored and the answer is 422. Asking again for the same period, scope and format while the period is at the same version answers the same export (same `id`, file and `contentHash`); a period reopened and locked again exports anew. An OPEN or FUTURE period is 422 `ACCOUNTING_EXPORT_INVALID` (`PERIOD_NOT_LOCKED`); an unknown period `PERIOD_UNKNOWN`; a period that changed while the export was made `PERIOD_CHANGED` (ask again). The permission is needed whole-branch at the branch named, or at every branch the period's lines name. Every export, a repeat included, is audited `EXPORT` with its row count and is on the daily exception report as `BULK_EXPORT` (abuse cases 9 and 83).\n\nPermission: `api.accounting_export.create`.\n\nRequires step-up: a TOTP code entered within the last five minutes on this session."
       x-permission: api.accounting_export.create
       x-requires-step-up: true
+      x-error-codes:
+        - VALIDATION_FAILED
+        - IDEMPOTENCY_KEY_REQUIRED
+        - IDEMPOTENCY_KEY_REUSED
+        - UNAUTHENTICATED
+        - FORBIDDEN
+        - CSRF_TOKEN_INVALID
+        - ORIGIN_NOT_ALLOWED
+        - STEP_UP_REQUIRED
+        - TOTP_ENROLMENT_REQUIRED
+        - ACCOUNTING_EXPORT_INVALID
+        - RATE_LIMITED
       parameters:
         - $ref: "#/components/parameters/IdempotencyKey"
         - $ref: "#/components/parameters/CsrfToken"
@@ -111048,6 +111065,8 @@ components:
       isSystem: true
       requiresTotp: true
       permissions:
+        - api.accounting_export.create
+        - api.accounting_export.read
         - api.integration.manage
         - api.integration.read
         - api.webhook.manage
@@ -111637,6 +111656,8 @@ components:
       isSystem: true
       requiresTotp: true
       permissions:
+        - api.accounting_export.create
+        - api.accounting_export.read
         - bil.credit_note.create
         - bil.debit_note.create
         - bil.document.read
