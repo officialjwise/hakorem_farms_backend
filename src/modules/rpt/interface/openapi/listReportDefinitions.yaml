@@ -248,6 +248,96 @@ responses:
                   - XLSX
                 canExport: true
                 isBulk: false
+              - code: EGG_SALES_BY_SHOP
+                name: "Eggs sold by shop and channel"
+                category: FINANCIAL
+                parameters:
+                  type: object
+                  properties:
+                    from:
+                      type: string
+                      format: date
+                    to:
+                      type: string
+                      format: date
+                    branchId:
+                      type: string
+                      format: uuid
+                  required:
+                    - from
+                    - to
+                formats:
+                  - SCREEN
+                  - PDF
+                  - XLSX
+                canExport: true
+                isBulk: false
+              - code: EGG_CRATE_MARGIN
+                name: "Egg margin per crate after breakage"
+                category: FINANCIAL
+                parameters:
+                  type: object
+                  properties:
+                    from:
+                      type: string
+                      format: date
+                    to:
+                      type: string
+                      format: date
+                    branchId:
+                      type: string
+                      format: uuid
+                  required:
+                    - from
+                    - to
+                formats:
+                  - SCREEN
+                  - PDF
+                  - XLSX
+                canExport: true
+                isBulk: false
+              - code: EGG_BREAKAGE
+                name: "Egg breakage by stage and reason"
+                category: OPERATIONAL
+                parameters:
+                  type: object
+                  properties:
+                    from:
+                      type: string
+                      format: date
+                    to:
+                      type: string
+                      format: date
+                    branchId:
+                      type: string
+                      format: uuid
+                  required:
+                    - from
+                    - to
+                formats:
+                  - SCREEN
+                  - PDF
+                  - XLSX
+                canExport: true
+                isBulk: false
+              - code: EGG_STOCK_VALUATION
+                name: "Eggs on hand at cost"
+                category: OPERATIONAL
+                parameters:
+                  type: object
+                  properties:
+                    to:
+                      type: string
+                      format: date
+                    branchId:
+                      type: string
+                      format: uuid
+                formats:
+                  - SCREEN
+                  - PDF
+                  - XLSX
+                canExport: true
+                isBulk: false
               page:
                 nextCursor: null
                 limit: 25

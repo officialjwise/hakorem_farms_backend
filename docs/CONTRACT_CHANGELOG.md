@@ -5,6 +5,7 @@ Every change to `contract/openapi.yaml`, newest first. A breaking change needs a
 Version numbers follow semantic versioning: a major bump breaks an existing client, a minor bump adds operations or optional fields, a patch fixes descriptions or examples.
 
 **Read first (cold-read summary), rewritten for 2.0.0:** changes that alter an answer or a request a client already handles.
+- **2.58.0, minor, no existing shape of an implemented operation changed:** `runReport` and `listReportDefinitions` answer the four egg reports (`EGG_SALES_BY_SHOP`, `EGG_CRATE_MARGIN`, `EGG_BREAKAGE`, `EGG_STOCK_VALUATION`; CR-060), each with a named example.
 - **2.57.0, minor, no existing shape of an implemented operation changed:** `runReport` and `listReportDefinitions` answer `VAT_RETURN` and four exports (`PROFIT_AND_LOSS`, `BALANCE_SHEET`, `TRIAL_BALANCE`, `DAILY_EXCEPTIONS`, PDF and XLSX only); `getOwnerDashboard`'s `alerts` and `exceptionsToday` are now always answered and `pendingFigures` is empty (LOUD for a client that showed them as waiting); the dashboard's answer may be up to 30 seconds old (`asOf` says when).
 - **2.56.0, minor, no existing shape of an implemented operation changed:** the three planned report schedule operations move into code (`listReportSchedules`, `createReportSchedule`, `updateReportSchedule`) with their planned shapes; LOUD only for the planned behaviour: `parameters` takes `relativeDate` (`TODAY` or `YESTERDAY`) alone, the cron is daily, weekly or monthly only, a bulk report cannot be scheduled, and 422 `REPORT_SCHEDULE_INVALID` is new. The seeded roles' grants gain `rpt.schedule.read` and `rpt.schedule.manage`.
 - **2.55.0, minor, no existing shape of an implemented operation changed:** `runReport` and `listReportDefinitions` answer the six operational reports (`STOCK_ON_HAND`, `AGEING_STOCK`, `EXPIRING_LOTS`, `MORTALITY_RATE`, `FEED_CONVERSION`, `DELIVERY_PERFORMANCE`; the Owner and the Manager). LOUD only for the planned `MORTALITY_RATE` example (per 1,000 head-days, its rate column now `ratePerThousandHeadDays`, A-413) and `FEED_CONVERSION`'s ratio (three places, FR-LIV-016); `REPORT_PERIOD_INVALID` gains the detail code `BEFORE_TODAY`.
@@ -69,6 +70,19 @@ Version numbers follow semantic versioning: a major bump breaks an existing clie
 - **1.53.0, LOUD for the Farm hand:** `reportCareMortality` and `submitCareMortalityRecord` refuse a report without its `EVIDENCE` photograph from a reporter who cannot see its value (the Farm hand), whatever the value, with 422 `MORTALITY_PHOTO_REQUIRED`. `markSupplierPaymentPaid` and the payment reads answer `paymentNo` (`SPY-…`) where it was null. Every list's single `example` is now an `examples` map (`default` and `empty`).
 - **1.50.0, LOUD:** `createOrder` answers **202 `ApprovalPending`** (kind `PRICE_OVERRIDE`) where it answered 422 `PRICE_OVERRIDE_NEEDS_APPROVAL` for a price outside the band or below list beyond the seller's limit.
 - Earlier LOUD changes, each on an operation that was still planned when it changed, are in their entries below and in "Reading 1.5.0 to 1.37.0 cold".
+
+## 2.58.0 (2026-12-01, B12 continued 11, the egg reports)
+
+Minor (ADR-0110, A-424 to A-427; migrations 0400 to 0404). No field, parameter or status of an implemented operation removed, renamed or retyped; no operation added.
+
+- **`runReport` answers four egg report codes** (CR-060), on screen and as PDF and XLSX, each with a named example (`Prefer: example=<CODE>`), eggs counted in the base unit `EGG` with the crate's figure beside them, money in integer pesewas:
+  - `EGG_SALES_BY_SHOP` (`from`, `to`, `branchId`; `FINANCIAL`, `rpt.report.read`): per branch and channel, `cratesSold`, `looseEggsSold`, `eggsSold`, `netSalesPesewas`, `taxPesewas` of the egg lines of orders completed in the period (each line's own invoice or receipt line), with totals.
+  - `EGG_CRATE_MARGIN` (`from`, `to`, `branchId`; `FINANCIAL`, `cst.margin.read`: the Owner, the Manager, the Accountant): per branch and in total, `eggsSold`, `cratesSold`, `netSalesPesewas`, `costOfSalesPesewas`, `breakagePesewas`, `pricePerCratePesewas`, `costPerCratePesewas` (breakage spread over the good crates), `marginPerCratePesewas` without its sign with `marginIsNegative`, and `marginPercent` over the price per crate; per-crate figures null when no crate was sold.
+  - `EGG_BREAKAGE` (`from`, `to`, `branchId`; `OPERATIONAL`, `rpt.report.operational`): per branch, `stage` (`Received broken`, `Broken in store`, `Cracked at picking`, `Rejected at the door`) and reason, `eggs`, `crates` and `valueAtCostPesewas` (null for eggs a receipt rejected); totals `eggsWrittenOff`, `valueAtCostPesewas`, `eggsRejectedOnReceipt`.
+  - `EGG_STOCK_VALUATION` (`to` today only, `branchId`; `OPERATIONAL`, `rpt.report.operational`): per branch, location and product, `crates` (whole), `looseEggs`, `eggs`, `valueAtCostPesewas` at cost, never at price.
+- **`listReportDefinitions`** lists the four to whoever may run them; its example lists them.
+- Each may be scheduled with `createReportSchedule` as the others are.
+- 617 operations from code, 52 planned; Redocly clean, no warnings.
 
 ## 2.57.0 (2026-12-01, B12 continued 10, the VAT return, the statement and exception exports and the dashboard's move)
 

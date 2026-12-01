@@ -2,7 +2,7 @@ operationId: runReport
 tags:
   - rpt
 summary: "Run a report on screen or export it"
-description: "Every code `listReportDefinitions` lists is answered with the parameters it lists, in the columns of its named example (`Prefer: example=<CODE>` on the mock). From 2.54.0 (B12 continued 7) the API answers `SALES_SUMMARY`, `SALES_BY_CASHIER`, `PURCHASES` and `CUSTOMER_LIST`; from 2.55.0 (B12 continued 8) also the six operational reports: `STOCK_ON_HAND` (each location's stock valued at cost line by line as `getStockOnHand` values it, a lot named, a pen's animals grouped with their tags), `AGEING_STOCK` (each lot of goods on hand, aged from its production day or else its first receipt), `EXPIRING_LOTS` (each lot on hand at each location expiring inside the window, days left below zero once past), `MORTALITY_RATE` (per pen: head-days, deaths written off and their value, deaths per 1,000 head-days to three places), `FEED_CONVERSION` (per flock and per pen's animals of one species: feed, gain and feed per kilogram gained to three places, as `listGrowth` states them) and `DELIVERY_PERFORMANCE` (per driver: deliveries due in the period that ended or fell due, those delivered by the end of their slot or dispatch day, and the share on time). From 2.57.0 (B12 continued 10) also `VAT_RETURN` and four exports. `VAT_RETURN` (a period and a branch; `fin.report.read`, the Owner and the Accountant) is one row per levy in the order the return is filed (VAT, NHIL, GETFund): the output and input tax are the ledger's own, to the pesewa (output payable charged and credited back, input recoverable reclaimed and reversed, against the levy, from the postings' entries; a manual journal on those accounts, such as paying the tax over, is not tax charged), the taxable base the standard-rated base of the issued invoices, receipts and debit notes the levy taxed (credit notes apart), the rate the one charged in the period (null when none or several), and the net due without its sign beside `netDueDirection` (`PAYABLE`, `REFUNDABLE` or `NIL`); its totals count a line's base once however many levies taxed it and show zero-rated and exempt sales apart. The exports answer `PDF` and `XLSX` only (`SCREEN` is 400 at `/format`; their screens are the operations they mirror) with those operations' own parameters and figures, so a file always states what the screen does: `PROFIT_AND_LOSS` (`from`, `to`, `branchId`, any length, as `getProfitAndLoss`) and `BALANCE_SHEET` (`asOf`, `branchId`, as `getBalanceSheet`), columns `section`, `account`, `label`, `amountPesewas` (without its sign) and `isNegative` (`Yes` or `No`): each section's rows, then its total (`Total <section>`; a section with no rows of its own, gross or net profit, is its total alone), then the statement's checks, passed or failed; `TRIAL_BALANCE` (`from`, `to`, `branchId`, as `getTrialBalance`), columns `account`, `accountName`, `type`, `openingDebitPesewas`, `openingCreditPesewas`, `periodDebitPesewas`, `periodCreditPesewas`, `closingDebitPesewas`, `closingCreditPesewas`: every account `getTrialBalance` lists by default, the totals over all of them with `balanced`; these three need `fin.report.read`. `DAILY_EXCEPTIONS` (`date`, `branchId`, as `getDailyExceptionReport`; `rpt.exceptions.read`, the Owner, the Manager and the Accountant), columns `line` (`ITEM` or `COUNT`), `kind`, `severity`, `raisedAt`, `actor`, `subjectDocument`, `count`, `amountPesewas`, `summary`, `abuseCases`, `review`: the report's items in its order as that reader's report shows them (an investor item only to a reader of the investor books), then its count lines; totals `items`, `amountPesewas` and `counted`. Each may be scheduled as the others are. A code not listed is 404. A report is read on the reporting connection (`hk_report`: published views and the reporting schema only, a lower connection limit and a statement timeout), so it cannot slow the counter.\n\n- `SCREEN`: 201 with the rows and totals, the run recorded with its row count and audited. A run the statement timeout cancels is still 201, `status: FAILED`, `rowCount: null`. A replay with the same key answers the run as recorded without its rows (no report row is stored anywhere): run it again to see them.\n- `PDF` or `XLSX`: 202 `QUEUED`; the worker makes the file with the same rows and totals within the minute, then `getReportRun` answers it `READY` with a five-minute signed link. The rows are counted when the export is asked for: a bulk export (the customer list at any size, or any report of more than 100 rows) also needs `rpt.report.export.bulk` with a fresh step-up (403 `STEP_UP_REQUIRED` otherwise, nothing queued), and every export is audited with its row count and reaches the daily exception report as `BULK_EXPORT`. An export whose asker lost the permission before it was made, or that grew past 100 rows without having been cleared as bulk, is `FAILED`.\n\nWho runs what: a `FINANCIAL` report needs `rpt.report.read` (the Owner, the Manager, the Accountant); an `OPERATIONAL` one also `rpt.report.operational` (the Owner and the Manager); the customer list also `mdm.customer.read`. A report covers the branches where the caller holds these for the whole branch, or the one `branchId` names (403 when they do not hold it there). Parameters are read strictly: an unknown or malformed one is 400 at `/parameters/<name>`; a period that ends after today, starts after it ends or spans more than 92 days is 422 `REPORT_PERIOD_INVALID`. `STOCK_ON_HAND` and `AGEING_STOCK` read stock as it stands: their optional `to` is today (`BEFORE_TODAY` or `IN_THE_FUTURE` otherwise); `EXPIRING_LOTS` takes a window of expiry dates that may run into the future.\n\nPermission: `rpt.report.read`, plus `rpt.report.export` for PDF or XLSX, `rpt.report.export.bulk` with step-up for a bulk export, and each report's own permission."
+description: "Every code `listReportDefinitions` lists is answered with the parameters it lists, in the columns of its named example (`Prefer: example=<CODE>` on the mock). From 2.54.0 (B12 continued 7) the API answers `SALES_SUMMARY`, `SALES_BY_CASHIER`, `PURCHASES` and `CUSTOMER_LIST`; from 2.55.0 (B12 continued 8) also the six operational reports: `STOCK_ON_HAND` (each location's stock valued at cost line by line as `getStockOnHand` values it, a lot named, a pen's animals grouped with their tags), `AGEING_STOCK` (each lot of goods on hand, aged from its production day or else its first receipt), `EXPIRING_LOTS` (each lot on hand at each location expiring inside the window, days left below zero once past), `MORTALITY_RATE` (per pen: head-days, deaths written off and their value, deaths per 1,000 head-days to three places), `FEED_CONVERSION` (per flock and per pen's animals of one species: feed, gain and feed per kilogram gained to three places, as `listGrowth` states them) and `DELIVERY_PERFORMANCE` (per driver: deliveries due in the period that ended or fell due, those delivered by the end of their slot or dispatch day, and the share on time). From 2.57.0 (B12 continued 10) also `VAT_RETURN` and four exports. `VAT_RETURN` (a period and a branch; `fin.report.read`, the Owner and the Accountant) is one row per levy in the order the return is filed (VAT, NHIL, GETFund): the output and input tax are the ledger's own, to the pesewa (output payable charged and credited back, input recoverable reclaimed and reversed, against the levy, from the postings' entries; a manual journal on those accounts, such as paying the tax over, is not tax charged), the taxable base the standard-rated base of the issued invoices, receipts and debit notes the levy taxed (credit notes apart), the rate the one charged in the period (null when none or several), and the net due without its sign beside `netDueDirection` (`PAYABLE`, `REFUNDABLE` or `NIL`); its totals count a line's base once however many levies taxed it and show zero-rated and exempt sales apart. The exports answer `PDF` and `XLSX` only (`SCREEN` is 400 at `/format`; their screens are the operations they mirror) with those operations' own parameters and figures, so a file always states what the screen does: `PROFIT_AND_LOSS` (`from`, `to`, `branchId`, any length, as `getProfitAndLoss`) and `BALANCE_SHEET` (`asOf`, `branchId`, as `getBalanceSheet`), columns `section`, `account`, `label`, `amountPesewas` (without its sign) and `isNegative` (`Yes` or `No`): each section's rows, then its total (`Total <section>`; a section with no rows of its own, gross or net profit, is its total alone), then the statement's checks, passed or failed; `TRIAL_BALANCE` (`from`, `to`, `branchId`, as `getTrialBalance`), columns `account`, `accountName`, `type`, `openingDebitPesewas`, `openingCreditPesewas`, `periodDebitPesewas`, `periodCreditPesewas`, `closingDebitPesewas`, `closingCreditPesewas`: every account `getTrialBalance` lists by default, the totals over all of them with `balanced`; these three need `fin.report.read`. `DAILY_EXCEPTIONS` (`date`, `branchId`, as `getDailyExceptionReport`; `rpt.exceptions.read`, the Owner, the Manager and the Accountant), columns `line` (`ITEM` or `COUNT`), `kind`, `severity`, `raisedAt`, `actor`, `subjectDocument`, `count`, `amountPesewas`, `summary`, `abuseCases`, `review`: the report's items in its order as that reader's report shows them (an investor item only to a reader of the investor books), then its count lines; totals `items`, `amountPesewas` and `counted`. Each may be scheduled as the others are. From 2.58.0 (B12 continued 11, CR-060) also the four egg reports, eggs counted in the base unit `EGG` (a product whose base unit is `EGG`; its crate its live `CRATE` conversion), money in integer pesewas, stock at cost never at price: `EGG_SALES_BY_SHOP` (a period and a branch; `rpt.report.read`) per branch and channel, the crates sold by the crate, the loose eggs, the eggs in all and the net sales and tax of the egg lines of orders completed in the period, each line's own invoice or receipt line (a later return not taken off, as `SALES_SUMMARY`); `EGG_CRATE_MARGIN` (a period and a branch; `cst.margin.read`, the Owner, the Manager and the Accountant) per branch then in total, for products with a crate: eggs sold, crates sold (eggs as crates, three places), net sales, cost of sales at cost (the lines' sale issues, as CST's margin reads them), breakage at cost (every egg written off from stock at the branch in the period), price per crate and cost per crate after breakage (each half-up once; breakage spread over the good crates), the margin per crate without its sign (`marginIsNegative` beside) and its percent of the price per crate (always over the price, never over cost); `EGG_BREAKAGE` (a period and a branch; `rpt.report.operational`) per branch, stage (`Received broken`, `Broken in store`, `Cracked at picking`, `Rejected at the door`) and reason, the eggs, the crates they make and their value at cost (null for eggs a goods receipt rejected as cracked or broken: they never entered stock), totals `eggsWrittenOff`, `valueAtCostPesewas` and `eggsRejectedOnReceipt`; `EGG_STOCK_VALUATION` (`to` today only and a branch; `rpt.report.operational`) per branch, location and product, the whole crates, the loose eggs left, the eggs and their value at cost as `getStockOnHand` values them. A code not listed is 404. A report is read on the reporting connection (`hk_report`: published views and the reporting schema only, a lower connection limit and a statement timeout), so it cannot slow the counter.\n\n- `SCREEN`: 201 with the rows and totals, the run recorded with its row count and audited. A run the statement timeout cancels is still 201, `status: FAILED`, `rowCount: null`. A replay with the same key answers the run as recorded without its rows (no report row is stored anywhere): run it again to see them.\n- `PDF` or `XLSX`: 202 `QUEUED`; the worker makes the file with the same rows and totals within the minute, then `getReportRun` answers it `READY` with a five-minute signed link. The rows are counted when the export is asked for: a bulk export (the customer list at any size, or any report of more than 100 rows) also needs `rpt.report.export.bulk` with a fresh step-up (403 `STEP_UP_REQUIRED` otherwise, nothing queued), and every export is audited with its row count and reaches the daily exception report as `BULK_EXPORT`. An export whose asker lost the permission before it was made, or that grew past 100 rows without having been cleared as bulk, is `FAILED`.\n\nWho runs what: a `FINANCIAL` report needs `rpt.report.read` (the Owner, the Manager, the Accountant); an `OPERATIONAL` one also `rpt.report.operational` (the Owner and the Manager); the customer list also `mdm.customer.read`. A report covers the branches where the caller holds these for the whole branch, or the one `branchId` names (403 when they do not hold it there). Parameters are read strictly: an unknown or malformed one is 400 at `/parameters/<name>`; a period that ends after today, starts after it ends or spans more than 92 days is 422 `REPORT_PERIOD_INVALID`. `STOCK_ON_HAND` and `AGEING_STOCK` read stock as it stands: their optional `to` is today (`BEFORE_TODAY` or `IN_THE_FUTURE` otherwise); `EXPIRING_LOTS` takes a window of expiry dates that may run into the future.\n\nPermission: `rpt.report.read`, plus `rpt.report.export` for PDF or XLSX, `rpt.report.export.bulk` with step-up for a bulk export, and each report's own permission."
 x-permission: rpt.report.read
 parameters:
   - name: code
@@ -682,6 +682,292 @@ responses:
               createdBy:
                 id: "019a7a86-6e24-74e1-8a19-56e27d59cfc0"
                 displayName: "Efua Asante"
+          EGG_SALES_BY_SHOP:
+            summary: "Eggs sold by channel at Dodowa in October"
+            value:
+              id: "019a7abb-98ec-73d6-890e-463ba591bf0c"
+              reportCode: EGG_SALES_BY_SHOP
+              parameters:
+                from: "2026-10-01"
+                to: "2026-10-31"
+                branchId: "019a7a83-2aef-79e3-9f1b-a708a7ae1fe6"
+              format: SCREEN
+              status: READY
+              rowCount: 3
+              result:
+                columns:
+                  - key: branch
+                    label: Branch
+                    type: TEXT
+                  - key: channel
+                    label: Channel
+                    type: TEXT
+                  - key: cratesSold
+                    label: "Crates sold"
+                    type: QUANTITY
+                  - key: looseEggsSold
+                    label: "Loose eggs sold"
+                    type: INTEGER
+                  - key: eggsSold
+                    label: "Eggs sold"
+                    type: INTEGER
+                  - key: netSalesPesewas
+                    label: "Net sales"
+                    type: PESEWAS
+                  - key: taxPesewas
+                    label: Tax
+                    type: PESEWAS
+                rows:
+                  - branch: "Dodowa farm and shop"
+                    channel: ONLINE
+                    cratesSold: "18.000"
+                    looseEggsSold: 0
+                    eggsSold: 540
+                    netSalesPesewas: 108000
+                    taxPesewas: 0
+                  - branch: "Dodowa farm and shop"
+                    channel: POS
+                    cratesSold: "42.000"
+                    looseEggsSold: 186
+                    eggsSold: 1446
+                    netSalesPesewas: 292920
+                    taxPesewas: 0
+                  - branch: "Dodowa farm and shop"
+                    channel: WHOLESALE
+                    cratesSold: "60.000"
+                    looseEggsSold: 0
+                    eggsSold: 1800
+                    netSalesPesewas: 330000
+                    taxPesewas: 0
+                totals:
+                  cratesSold: "120.000"
+                  looseEggsSold: 186
+                  eggsSold: 3786
+                  netSalesPesewas: 730920
+                  taxPesewas: 0
+              file: null
+              dataAsOf: "2026-11-15T09:30:00Z"
+              createdAt: "2026-11-15T09:31:00Z"
+              createdBy:
+                id: "019a7a86-3046-711a-a652-1a7389f79351"
+                displayName: "Akosua Boateng"
+          EGG_CRATE_MARGIN:
+            summary: "Margin per crate of eggs after breakage at Dodowa in October"
+            value:
+              id: "019a7abb-98ec-73d6-890e-463ba591bf0d"
+              reportCode: EGG_CRATE_MARGIN
+              parameters:
+                from: "2026-10-01"
+                to: "2026-10-31"
+                branchId: "019a7a83-2aef-79e3-9f1b-a708a7ae1fe6"
+              format: SCREEN
+              status: READY
+              rowCount: 1
+              result:
+                columns:
+                  - key: branch
+                    label: Branch
+                    type: TEXT
+                  - key: eggsSold
+                    label: "Eggs sold"
+                    type: INTEGER
+                  - key: cratesSold
+                    label: "Crates sold"
+                    type: QUANTITY
+                  - key: netSalesPesewas
+                    label: "Net sales"
+                    type: PESEWAS
+                  - key: costOfSalesPesewas
+                    label: "Cost of sales"
+                    type: PESEWAS
+                  - key: breakagePesewas
+                    label: "Breakage at cost"
+                    type: PESEWAS
+                  - key: pricePerCratePesewas
+                    label: "Price per crate"
+                    type: PESEWAS
+                  - key: costPerCratePesewas
+                    label: "Cost per crate after breakage"
+                    type: PESEWAS
+                  - key: marginPerCratePesewas
+                    label: "Margin per crate"
+                    type: PESEWAS
+                  - key: marginIsNegative
+                    label: "Negative margin"
+                    type: TEXT
+                  - key: marginPercent
+                    label: "Margin % of price"
+                    type: PERCENT
+                rows:
+                  - branch: "Dodowa farm and shop"
+                    eggsSold: 3786
+                    cratesSold: "126.200"
+                    netSalesPesewas: 730920
+                    costOfSalesPesewas: 441700
+                    breakagePesewas: 9450
+                    pricePerCratePesewas: 5792
+                    costPerCratePesewas: 3575
+                    marginPerCratePesewas: 2217
+                    marginIsNegative: "No"
+                    marginPercent: "38.28"
+                totals:
+                  eggsSold: 3786
+                  cratesSold: "126.200"
+                  netSalesPesewas: 730920
+                  costOfSalesPesewas: 441700
+                  breakagePesewas: 9450
+                  pricePerCratePesewas: 5792
+                  costPerCratePesewas: 3575
+                  marginPerCratePesewas: 2217
+                  marginIsNegative: "No"
+                  marginPercent: "38.28"
+              file: null
+              dataAsOf: "2026-11-15T09:30:00Z"
+              createdAt: "2026-11-15T09:31:00Z"
+              createdBy:
+                id: "019a7a86-6e24-74e1-8a19-56e27d59cfc0"
+                displayName: "Efua Asante"
+          EGG_BREAKAGE:
+            summary: "Eggs broken by stage and reason at Dodowa in October"
+            value:
+              id: "019a7abb-98ec-73d6-890e-463ba591bf0e"
+              reportCode: EGG_BREAKAGE
+              parameters:
+                from: "2026-10-01"
+                to: "2026-10-31"
+                branchId: "019a7a83-2aef-79e3-9f1b-a708a7ae1fe6"
+              format: SCREEN
+              status: READY
+              rowCount: 4
+              result:
+                columns:
+                  - key: branch
+                    label: Branch
+                    type: TEXT
+                  - key: stage
+                    label: Stage
+                    type: TEXT
+                  - key: reasonCode
+                    label: Reason
+                    type: TEXT
+                  - key: reason
+                    label: Description
+                    type: TEXT
+                  - key: eggs
+                    label: Eggs
+                    type: INTEGER
+                  - key: crates
+                    label: Crates
+                    type: QUANTITY
+                  - key: valueAtCostPesewas
+                    label: "Value at cost"
+                    type: PESEWAS
+                rows:
+                  - branch: "Dodowa farm and shop"
+                    stage: "Received broken"
+                    reasonCode: CRACKED
+                    reason: "Cracked on arrival"
+                    eggs: 24
+                    crates: "0.800"
+                    valueAtCostPesewas: null
+                  - branch: "Dodowa farm and shop"
+                    stage: "Broken in store"
+                    reasonCode: BREAKAGE
+                    reason: "Broken or cracked in store"
+                    eggs: 52
+                    crates: "1.733"
+                    valueAtCostPesewas: 6067
+                  - branch: "Dodowa farm and shop"
+                    stage: "Cracked at picking"
+                    reasonCode: BREAKAGE
+                    reason: "Broken or cracked in store"
+                    eggs: 17
+                    crates: "0.567"
+                    valueAtCostPesewas: 1983
+                  - branch: "Dodowa farm and shop"
+                    stage: "Rejected at the door"
+                    reasonCode: SPOILED
+                    reason: "Spoiled before its expiry date"
+                    eggs: 12
+                    crates: "0.400"
+                    valueAtCostPesewas: 1400
+                totals:
+                  eggsWrittenOff: 81
+                  valueAtCostPesewas: 9450
+                  eggsRejectedOnReceipt: 24
+              file: null
+              dataAsOf: "2026-11-15T09:30:00Z"
+              createdAt: "2026-11-15T09:31:00Z"
+              createdBy:
+                id: "019a7a86-3046-711a-a652-1a7389f79351"
+                displayName: "Akosua Boateng"
+          EGG_STOCK_VALUATION:
+            summary: "Eggs on hand at cost at Dodowa"
+            value:
+              id: "019a7abb-98ec-73d6-890e-463ba591bf0f"
+              reportCode: EGG_STOCK_VALUATION
+              parameters:
+                to: "2026-11-15"
+                branchId: "019a7a83-2aef-79e3-9f1b-a708a7ae1fe6"
+              format: SCREEN
+              status: READY
+              rowCount: 3
+              result:
+                columns:
+                  - key: branch
+                    label: Branch
+                    type: TEXT
+                  - key: location
+                    label: Location
+                    type: TEXT
+                  - key: product
+                    label: Product
+                    type: TEXT
+                  - key: crates
+                    label: "Whole crates"
+                    type: INTEGER
+                  - key: looseEggs
+                    label: "Loose eggs"
+                    type: INTEGER
+                  - key: eggs
+                    label: Eggs
+                    type: INTEGER
+                  - key: valueAtCostPesewas
+                    label: "Value at cost"
+                    type: PESEWAS
+                rows:
+                  - branch: "Dodowa farm and shop"
+                    location: "Cold room"
+                    product: "Eggs, big, crate of 30"
+                    crates: 20
+                    looseEggs: 0
+                    eggs: 600
+                    valueAtCostPesewas: 70000
+                  - branch: "Dodowa farm and shop"
+                    location: "Shop floor"
+                    product: "Eggs, big, crate of 30"
+                    crates: 9
+                    looseEggs: 13
+                    eggs: 283
+                    valueAtCostPesewas: 33017
+                  - branch: "Dodowa farm and shop"
+                    location: "Shop floor"
+                    product: "Eggs, local, crate of 30"
+                    crates: 4
+                    looseEggs: 0
+                    eggs: 120
+                    valueAtCostPesewas: 10500
+                totals:
+                  crates: 33
+                  looseEggs: 13
+                  eggs: 1003
+                  valueAtCostPesewas: 113517
+              file: null
+              dataAsOf: "2026-11-15T09:30:00Z"
+              createdAt: "2026-11-15T09:31:00Z"
+              createdBy:
+                id: "019a7a86-3046-711a-a652-1a7389f79351"
+                displayName: "Akosua Boateng"
   "202":
     description: "Queued; poll GET /report-runs/{id}."
     content:
