@@ -500,6 +500,8 @@ Neither holds a business fact of record. Both build projections from events and 
 
 **Events:** `cst.OverheadAllocated`, `rpt.ReportExported`, `rpt.ProjectionDriftDetected`. As built in B12 continued 2 (ADR-0102): `cst.OverheadAllocated` (a run posted, with its maker, checker, period and amounts; its journals are inventory's ◆ `inv.OverheadAbsorbed`, Dr inventory Cr 5220) and `cst.ProjectionDriftDetected` (CST's own projection found different from the ledger; an event is named for the module that publishes it, so FR-CST-004's `rpt.ProjectionDriftDetected` is CST's here and RPT keeps its own name for its projections).
 
+As built in B12 continued 9 (ADR-0108): RPT publishes `rpt.ProjectionDriftDetected` (its own facts, `rpt.sale_fact` in pesewas or the daily stock position in quantity, found different from ORD's completed sales or the movement ledger; both figures, at most 20 differences listed, all counted; nothing corrected; the daily exception report's `PROJECTION_DRIFT`) and `rpt.ScheduledReportReady` (a scheduled report's file made for one recipient as their own run; NTF tells them in the console).
+
 ### 5.17 NTF, DOC, API: supporting modules
 
 **NTF aggregates:** **Template**, **Preference**, **Message** with attempts.
