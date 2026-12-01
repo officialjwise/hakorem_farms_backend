@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { ManualClock, toBusinessDate } from '@hakorem/kernel';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { EXCEPTION_KINDS } from '../../../src/modules/rpt/domain/exception-kinds';
+import { SEED_INTEGRATION } from '../../../src/seed/farm-api';
 import { SEED_LABOUR_RUN, SEED_PORTAL_INVESTORS, SEED_REPORT_RUN, SEED_REPORT_SCHEDULE } from '../../../src/seed/farm-rpt';
 import { runSeedUnits } from '../../../src/seed/run-seed';
 import { seedUnits } from '../../../src/seed/seed-units';
@@ -139,8 +140,16 @@ describe('the seeded farm for reporting (B12 continued 4)', () => {
     for (const role of Object.keys(held).filter((r) => !['OWNER', 'MANAGER', 'ACCOUNTANT'].includes(r))) expect(held[role], role).toEqual([]);
   });
 
+  it('holds an API client with no usable secret (B12 continued 13): one integration, its only key revoked', async () => {
+    const integration = (await admin().query("SELECT i.name, i.status, i.principal_id FROM api.integration i")).rows;
+    expect(integration).toEqual([expect.objectContaining({ name: SEED_INTEGRATION.name, status: 'ACTIVE' })]);
+    const keys = (await admin().query('SELECT revoked_at, revoke_reason FROM iam.api_credential WHERE principal_id = $1', [integration[0].principal_id])).rows;
+    expect(keys).toEqual([{ revoked_at: expect.any(Date), revoke_reason: 'Seeded with no usable secret' }]);
+    expect((keys[0]!.revoked_at as Date).getTime()).toBeLessThanOrEqual(clock.now().getTime());
+  });
+
   it('writes nothing on a second run, and the seeded ledger still balances', async () => {
-    const count = async () => (await admin().query<{ n: number }>("SELECT (SELECT count(*) FROM rpt.exception_item)::int + (SELECT count(*) FROM rpt.report_run)::int + (SELECT count(*) FROM rpt.report_schedule)::int + (SELECT count(*) FROM pur.purchase_order)::int + (SELECT count(*) FROM fin.journal_entry)::int AS n")).rows[0]!.n;
+    const count = async () => (await admin().query<{ n: number }>("SELECT (SELECT count(*) FROM rpt.exception_item)::int + (SELECT count(*) FROM rpt.report_run)::int + (SELECT count(*) FROM rpt.report_schedule)::int + (SELECT count(*) FROM pur.purchase_order)::int + (SELECT count(*) FROM fin.journal_entry)::int + (SELECT count(*) FROM api.integration)::int + (SELECT count(*) FROM iam.api_credential)::int AS n")).rows[0]!.n;
     const before = await count();
     await runSeedUnits(database.pool('app'), api.app, units());
     expect(await count()).toBe(before);

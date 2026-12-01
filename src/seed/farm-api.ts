@@ -44,7 +44,17 @@ export function farmSeedApi(): ServiceSeedUnit {
       const integration = await staff.as('owner', (owner) =>
         integrations.create(owner, { name: SEED_INTEGRATION.name, ownerContact: SEED_INTEGRATION.ownerContact, purpose: SEED_INTEGRATION.purpose, roleIds: [role.body.id] }, uuidOf(key('integration'))),
       );
-      const issued = await staff.as('owner', (owner) => integrations.createCredential(owner, { integrationId: integration.body.id, rateLimitPerMinute: 60 }, uuidOf(key('credential'))));
+      // Each step stands on its own when the seed runs again (setup twice): a key is issued only if the integration has
+      // none, because a replayed issue is refused (API_KEY_SHOWN_ONCE) rather than answered again.
+      if ((await pool.query('SELECT 1 FROM iam.api_credential WHERE principal_id = $1 LIMIT 1', [integration.body.principalId])).rows.length > 0) return { records: 2 };
+      let issued: Awaited<ReturnType<Integrations['createCredential']>>;
+      try {
+        issued = await staff.as('owner', (owner) => integrations.createCredential(owner, { integrationId: integration.body.id, rateLimitPerMinute: 60 }, uuidOf(key('credential'))));
+      } catch (error) {
+        // An earlier run issued it: its secret was never kept, so there is nothing to answer again and nothing to do.
+        if ((error as { code?: unknown }).code === 'API_KEY_SHOWN_ONCE') return { records: 2 };
+        throw error;
+      }
       // The secret is dropped here, unread, and the key revoked: nothing seeded can call the API.
       await staff.as('owner', (owner) => integrations.revokeCredential(owner, issued.body.credential.id, 'Seeded with no usable secret', uuidOf(key('revoke'))));
       return { records: 3 };
