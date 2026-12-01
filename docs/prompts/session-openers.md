@@ -133,7 +133,8 @@ Each opener follows the pattern B0 set in `docs/sessions/B00-architecture.md` ("
 | B12 continued 11 | `B12c11-rpt-eggs-api.md` | `b12c11-rpt-eggs-api` | B4 to B12 | runReport answers EGG_SALES_BY_SHOP, EGG_CRATE_MARGIN (margin over the selling price), EGG_BREAKAGE and EGG_STOCK_VALUATION in their contract examples' columns, on screen and as PDF and XLSX, each tied to its module of record; the public API's keys and signed webhooks pass their abuse tests (inserted by B12 continued 10, A-423; CR-067 added by the parent session, 2026-12-01; split by B12 continued 11, A-428: the egg reports built, CR-067 and the public API to B12 continued 12) |
 | B12 continued 12 | `B12c12-pay-api.md` | `b12c12-pay-api` | B4 to B12 | getPayment and getReconciliationBreak answer `pendingApproval` (CR-067) for every reader, null once decided or cancelled, `EXPIRED` past `expiresAt`, opening nothing without `iam.approval.read`; BL-108 (built in B12 continued 3) confirmed: its test holds and its break reaches the daily exception report; the public API's keys and signed webhooks pass their abuse tests (inserted by B12 continued 11, A-428; BL-108 corrected by the parent session, 2026-12-01; split by B12 continued 12, A-431: CR-067 and BL-108's confirmation built, the public API to B12 continued 13) |
 | B12 continued 13 | `B12c13-public-api.md` | `b12c13-public-api` | B4 to B12 | Integrations and their API keys (hashed, scoped, revocable, rotated, rate-limited per key failing closed, never in a log line) pass their abuse tests (cases 77 to 79), each reaching the daily exception report; the seeded API client has no usable secret (inserted by B12 continued 12, A-431; split by B12 continued 13 after its keys, A-436) |
-| B12 continued 14 | `B12c14-webhooks-export.md` | `b12c14-webhooks-export` | B4 to B12 | Signed outbound webhooks (replay-safe, written to the outbox in the business transaction, retried with exponential backoff and a dead letter, refused to private addresses at save and at send) and the accounting export pass their abuse tests (cases 80 onward), each reaching the daily exception report (inserted by B12 continued 13, A-436) |
+| B12 continued 14 | `B12c14-webhooks-export.md` | `b12c14-webhooks-export` | B4 to B12 | (split after the outbound webhooks, A-441: the accounting export is B12 continued 15's) Signed outbound webhooks (replay-safe, written to the outbox in the business transaction, retried with exponential backoff and a dead letter, refused to private addresses at save and at send) and the accounting export pass their abuse tests (cases 80 onward), each reaching the daily exception report (inserted by B12 continued 13, A-436) |
+| B12 continued 15 | `B12c15-accounting-export.md` | `b12c15-accounting-export` | B4 to B12 | The accounting export (FR-API-012): a period's journals exported through the accounting export port in a neutral format, read from FIN's published views only, whose debit and credit totals are equal and equal the trial balance for the period to the pesewa; idempotent by period and version (running it twice returns the same export); audited with its row count, a step-up permission, on the daily exception report as an export (inserted by B12 continued 14, A-441) |
 | B09r | `B09r-reconciliation-real-files.md` | `b09r-reconciliation-real-files` | B4 to B12 | Settlements read from Paystack's Settlements API and the bank parser written against the bank's real export; every matching rule names its source file; no real file committed; runs when both files exist, before B13 at the latest |
 | B13 | `B13-hardening-deploy.md` | `b13-hardening-deploy` | B13 — Hardening, smoke suite and deploy | Every non-functional target met and evidenced on the live server |
 
@@ -5255,7 +5256,7 @@ Stop at the gate and write docs/sessions/B12c13-public-api.md.
 
 ## B12 continued 14 — Outbound webhooks and the accounting export
 
-Branch `b12c14-webhooks-export`, from `main`. Report `docs/sessions/B12c14-webhooks-export.md`. Inserted by B12 continued 13 (A-436, ADR-0026 Amendments): B12 continued 13 built integrations and their API keys to a merged green gate (FR-API-007, ADR-0112, A-432 to A-435, abuse cases 77 to 79, contract 2.60.0, migrations 0405 to 0407, the seeded API client with no usable secret), and moved the rest of the public API here unchanged. Gate: signed outbound webhooks (replay-safe, retried through the outbox with exponential backoff and a dead letter, refused to private addresses at save and at send) pass their abuse tests, each new abuse case (threat model rows 80 onward) blocked or made visible and appearing on the daily exception report; the accounting export. If the phase cannot reach that gate it splits after a merged green gate between (b) outbound webhooks and (c) the accounting export.
+Branch `b12c14-webhooks-export`, from `main`. Report `docs/sessions/B12c14-webhooks-export.md`. Inserted by B12 continued 13 (A-436, ADR-0026 Amendments): B12 continued 13 built integrations and their API keys to a merged green gate (FR-API-007, ADR-0112, A-432 to A-435, abuse cases 77 to 79, contract 2.60.0, migrations 0405 to 0407, the seeded API client with no usable secret), and moved the rest of the public API here unchanged. Gate: signed outbound webhooks (replay-safe, retried through the outbox with exponential backoff and a dead letter, refused to private addresses at save and at send) pass their abuse tests, each new abuse case (threat model rows 80 onward) blocked or made visible and appearing on the daily exception report; the accounting export. If the phase cannot reach that gate it splits after a merged green gate between (b) outbound webhooks and (c) the accounting export. **Split by B12 continued 14 (A-441):** (b) was built to a merged green gate; (c) moved to B12 continued 15.
 
 ```text
 Read CLAUDE.md, docs/SHARED_BRIEF.md and the B4 to B12 section of docs/BUILD_PROMPT.md.
@@ -5283,6 +5284,35 @@ RPT and API are shared: additive only; ask the parent session first before chang
 Every new abuse path gets a threat model row from 80 and reaches the daily exception report, each with its two tests.
 No live third party: tests use a local receiver.
 Stop at the gate and write docs/sessions/B12c14-webhooks-export.md.
+```
+
+## B12 continued 15 — The accounting export
+
+Branch `b12c15-accounting-export`, from `main`. Report `docs/sessions/B12c15-accounting-export.md`. Inserted by B12 continued 14 (A-441, ADR-0026 Amendments): B12 continued 14 built signed outbound webhooks to a merged green gate (FR-API-008 to FR-API-010, ADR-0113, A-437 to A-440, abuse cases 80 to 82, contract 2.61.0, migrations 0408 to 0410, the seeded endpoint paused at a documentation address), and moved the accounting export here unchanged. Gate: `createAccountingExport` and `listAccountingExports` (FR-API-012) export a period's journals through the accounting export port in a neutral format (`CSV_GENERIC_JOURNAL`), reading FIN only through its published views; the file's debit and credit totals are equal and equal the trial balance for the period to the pesewa, proved by a test against a hand total; running it twice returns the same export; it is audited with its row count, needs its permission and a step-up, and appears on the daily exception report as an export; a wrong role and a stale step-up are refused; any new abuse path has its threat model row (83 onward) and reaches the report.
+
+```text
+Read CLAUDE.md, docs/SHARED_BRIEF.md and the B4 to B12 section of docs/BUILD_PROMPT.md.
+List docs/sessions/ and read only the most recent report (docs/sessions/B12c14-webhooks-export.md).
+Read ../frontend/docs/CONTRACT_REQUESTS.md as committed on the frontend's main (CLAUDE.md): implement what is
+reasonable, record in the report what you declined and why, never edit that file and never open frontend source.
+For this phase, read FR-API-011 and FR-API-012 in docs/SRS.md (nothing else from the SRS), docs/data-model/api.md (the
+`api.accounting_export` table), the published views of docs/data-model/fin.md, the API and FIN cards in
+docs/MODULE_BOUNDARIES.md, ADR-0003, ADR-0014, ADR-0026, ADR-0035, ADR-0112 and ADR-0113, and section 4 of
+docs/security/THREAT_MODEL.md (cases 9 and 80 to 82, and the rows 83 onward this phase may add). Grep the contract for
+`listAccountingExports`, `createAccountingExport` and the `AccountingExport` schemas. Use docs/prompts/module-build-prompt.md
+as the recipe. Load hakorem-module, hakorem-migration, hakorem-endpoint, hakorem-security-review, hakorem-ledger,
+hakorem-money, hakorem-tests and hakorem-seed.
+Do not read any other document unless this phase needs it.
+
+Confirm in three lines: the phase, its scope, and its gate.
+Then execute B12 continued 15 only, on branch b12c15-accounting-export (IAM, PAY, FIN and every module outside CAP, CST,
+RPT and API are shared: additive only; ask the parent session first before changing an existing function):
+1. API: the accounting export (FR-API-012): the export port with its neutral CSV adapter (no named package, BL-039),
+   reading journals for a period only through FIN's published views (a new view is additive), the file stored and
+   hashed (`api.accounting_export`, LEDGER), idempotent by period and version, audited with its row count, a step-up
+   permission; its totals tie to the trial balance for the period to the pesewa, tested with an exact hand total.
+Every new abuse path gets a threat model row from 83 and reaches the daily exception report, each with its two tests.
+Stop at the gate and write docs/sessions/B12c15-accounting-export.md.
 ```
 
 ## B09r — The reconciliation rules rewritten against the real files
