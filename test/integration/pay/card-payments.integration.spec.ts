@@ -178,6 +178,25 @@ describe('placeOrder by card opens Paystack’s hosted page after the order comm
     expect(fake.initialised.length).toBe(opened);
   });
 
+  it('answers a replayed key only to the browser whose guest cookie proves the checkout, and never on another checkout (CR-066)', async () => {
+    const opened = fake.initialised.length;
+    // No cookie, or another browser's: 404 as for a first request, nothing answered from the stored reply.
+    const bare = await place(null, checkoutId, card, key);
+    expect(bare.status).toBe(404);
+    expect(JSON.stringify(bare.body)).not.toContain(placed.body.orderId as string);
+    const { guest: other, checkoutId: theirs } = await atCheckout('1');
+    const stranger = await place(other, checkoutId, card, key);
+    expect(stranger.status).toBe(404);
+    expect(JSON.stringify(stranger.body)).not.toContain(placed.body.orderId as string);
+    // The key is bound to the checkout it was first sent for: on another checkout it is refused, never the first's order or page.
+    const elsewhere = await place(other, theirs, card, key);
+    expect([elsewhere.status, elsewhere.body.error.code]).toEqual([409, 'IDEMPOTENCY_KEY_REUSED']);
+    expect(JSON.stringify(elsewhere.body)).not.toContain(placed.body.orderId as string);
+    expect(JSON.stringify(elsewhere.body)).not.toContain(placed.body.payment.redirectUrl as string);
+    expect((await admin().query('SELECT 1 FROM ord.sales_order WHERE source_document_id = $1', [theirs])).rows).toEqual([]);
+    expect(fake.initialised.length).toBe(opened);
+  });
+
   it('refuses a card number, or any field the request does not name, before anything is placed (no card data reaches the server)', async () => {
     const { guest: other, checkoutId: open } = await atCheckout('1');
     const refused = await place(other, open, { paymentMethod: 'CARD', cardNumber: '0000000000000000', cvv: '000', expiry: '12/30' });
