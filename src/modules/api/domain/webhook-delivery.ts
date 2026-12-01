@@ -28,8 +28,8 @@ const JITTER_SHARE = 0.25;
  * `X-HaKorem-Signature`: `t=<unix seconds>,v1=<hex>`, where v1 is HMAC-SHA-256 keyed with the endpoint's secret over
  * `<t>.<raw body>`. Signing the time with the body lets a receiver refuse a replay outside its window.
  */
-export function signatureHeader(secret: string, unixSeconds: number, rawBody: string): string {
-  const mac = createHmac('sha256', secret).update(`${String(unixSeconds)}.${rawBody}`, 'utf8').digest('hex');
+export function signatureHeader(signingKey: string, unixSeconds: number, rawBody: string): string {
+  const mac = createHmac('sha256', signingKey).update(`${String(unixSeconds)}.${rawBody}`, 'utf8').digest('hex');
   return `t=${String(unixSeconds)},${SIGNATURE_VERSION}=${mac}`;
 }
 
@@ -37,12 +37,12 @@ export function signatureHeader(secret: string, unixSeconds: number, rawBody: st
  * What a receiver does (docs/API.md section 14), kept beside the signing so the two never disagree: the signature
  * recomputed over the raw body and compared in constant time, and its time within the window of the receiver's clock.
  */
-export function verifySignature(secret: string, header: string, rawBody: string, nowUnixSeconds: number): 'VALID' | 'BAD_SIGNATURE' | 'STALE' | 'MALFORMED' {
+export function verifySignature(signingKey: string, header: string, rawBody: string, nowUnixSeconds: number): 'VALID' | 'BAD_SIGNATURE' | 'STALE' | 'MALFORMED' {
   const match = /^t=([0-9]{1,12}),v1=([0-9a-f]{64})$/.exec(header);
   if (match === null) return 'MALFORMED';
   const t = Number(match[1]);
-  const expected = Buffer.from(signatureHeader(secret, t, rawBody).split('=').at(-1)!, 'hex');
-  if (!timingSafeEqual(expected, Buffer.from(match[2]!, 'hex'))) return 'BAD_SIGNATURE';
+  const recomputed = createHmac('sha256', signingKey).update(`${String(t)}.${rawBody}`, 'utf8').digest();
+  if (!timingSafeEqual(recomputed, Buffer.from(match[2]!, 'hex'))) return 'BAD_SIGNATURE';
   return Math.abs(nowUnixSeconds - t) > RECEIVER_WINDOW_SECONDS ? 'STALE' : 'VALID';
 }
 

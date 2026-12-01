@@ -27,7 +27,8 @@ export const EVENT_TYPES_READ = 'api.integration.read';
 export const secretPlace = (id: string) => `api.webhook_endpoint.secret_enc:${id}`;
 export const secretBinding = (id: string) => `api.webhook_endpoint.secret:${id}`;
 const SECRET_BYTES = 32;
-const SECRET_PREFIX = 'whsec_';
+/** The form of an issued signing secret: this prefix, then 32 random bytes in base64url. */
+const ISSUED_FORM = 'whsec_';
 
 export interface EventTypeView {
   readonly type: string;
@@ -186,7 +187,7 @@ export class Webhooks {
       const eventTypes = await this.allowedEvents(tx, integration, scope.branchIds, body.eventTypes, null);
       const id = this.nextId();
       const now = this.clock.now();
-      const secret = `${SECRET_PREFIX}${randomBytes(SECRET_BYTES).toString('base64url')}`;
+      const secret = `${ISSUED_FORM}${randomBytes(SECRET_BYTES).toString('base64url')}`;
       const record: EndpointRecord = { id, integrationId: integration.id, url, eventTypes, status: 'ACTIVE', lastDeliveryAt: null, failingSince: null, version: 1 };
       await this.store.insertEndpoint(tx, record, sealWithOwnKey(this.keyRing, secret, secretPlace(id), secretBinding(id)), actor!.principalId, now);
       await this.audit.record(tx, {
