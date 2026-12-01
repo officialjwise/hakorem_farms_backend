@@ -1,0 +1,182 @@
+operationId: listReportRuns
+tags:
+  - rpt
+summary: "List report runs and exports"
+description: "The caller's own runs and exports, newest first, with the queued exports among them; `reportCode` narrows to one report and `from` to runs asked for at or after that time. Nobody lists anyone else's runs: `createdBy` naming another person answers an empty page. A file's signed link is issued by `getReportRun` only, so each issue is logged once.\n\nPermission: `rpt.report.read`. Ownership: own runs."
+x-permission: rpt.report.read
+parameters:
+  - name: reportCode
+    in: query
+    required: false
+    schema:
+      type: string
+  - name: createdBy
+    in: query
+    required: false
+    schema:
+      type: string
+      format: uuid
+  - name: from
+    in: query
+    required: false
+    schema:
+      type: string
+      format: date-time
+  - name: cursor
+    in: query
+    required: false
+    schema:
+      type: string
+  - name: limit
+    in: query
+    required: false
+    schema:
+      $ref: "#/components/schemas/PageLimit"
+security:
+  - staffSession: []
+  - apiKey: []
+responses:
+  "200":
+    description: OK
+    headers:
+      X-Correlation-Id:
+        $ref: "#/components/headers/CorrelationId"
+    content:
+      application/json:
+        schema:
+          $ref: "#/components/schemas/ReportRunPage"
+        examples:
+          default:
+            value:
+              data:
+                - id: "019a7abb-98ec-73d6-890e-463ba591bf19"
+                  reportCode: MORTALITY_RATE
+                  parameters:
+                    from: "2026-10-01"
+                    to: "2026-10-31"
+                  format: SCREEN
+                  status: READY
+                  rowCount: 5
+                  result:
+                    columns:
+                      - key: pen
+                        label: Pen
+                        type: TEXT
+                      - key: headKept
+                        label: Head-days
+                        type: INTEGER
+                      - key: deaths
+                        label: Deaths
+                        type: INTEGER
+                      - key: ratePercent
+                        label: "Mortality %"
+                        type: PERCENT
+                      - key: lossPesewas
+                        label: "Loss at cost"
+                        type: PESEWAS
+                    rows:
+                      - pen: "Broiler house 1"
+                        headKept: 13980
+                        deaths: 6
+                        ratePercent: "1.29"
+                        lossPesewas: 81000
+                      - pen: "Goat pen 2"
+                        headKept: 810
+                        deaths: 1
+                        ratePercent: "3.57"
+                        lossPesewas: 58900
+                    totals:
+                      deaths: 7
+                      lossPesewas: 139900
+                  file: null
+                  dataAsOf: "2026-11-13T09:30:00Z"
+                  createdAt: "2026-11-13T09:31:00Z"
+                  createdBy:
+                    id: "019a7a86-3046-711a-a652-1a7389f79351"
+                    displayName: "Akua Mensah"
+                - id: "019a7abb-b7db-7dba-92f2-e4731f425d51"
+                  reportCode: CUSTOMER_LIST
+                  parameters:
+                    from: "2026-10-01"
+                    to: "2026-10-31"
+                  format: XLSX
+                  status: READY
+                  rowCount: 412
+                  result: null
+                  file:
+                    url: "https://files.hakoremfarms.com/private/019a7b14-2b3f-7424-995c-4b13155ec3f0?X-Amz-Expires=300&X-Amz-Signature=3f9a"
+                    expiresAt: "2026-11-13T10:05:00Z"
+                  dataAsOf: "2026-11-13T09:30:00Z"
+                  createdAt: "2026-11-13T09:32:00Z"
+                  createdBy:
+                    id: "019a7a86-6e24-74e1-8a19-56e27d59cfc0"
+                    displayName: "Efua Asante"
+                - id: "019a7abb-d6ca-779d-acd5-82aa98f3fb88"
+                  reportCode: STOCK_ON_HAND
+                  parameters:
+                    from: "2026-10-01"
+                    to: "2026-10-31"
+                  format: PDF
+                  status: READY
+                  rowCount: 38
+                  result: null
+                  file:
+                    url: "https://files.hakoremfarms.com/private/019a7b14-4a2e-7e07-a33f-e94a8f0f6228?X-Amz-Expires=300&X-Amz-Signature=3f9a"
+                    expiresAt: "2026-11-13T10:05:00Z"
+                  dataAsOf: "2026-11-13T09:30:00Z"
+                  createdAt: "2026-11-13T09:33:00Z"
+                  createdBy:
+                    id: "019a7a86-4f35-7afd-b035-b8ab03a83188"
+                    displayName: "Kwabena Owusu"
+                - id: "019a7abb-f5b9-7181-b6b9-20e212a499bf"
+                  reportCode: FEED_CONVERSION
+                  parameters:
+                    from: "2026-10-01"
+                    to: "2026-10-31"
+                  format: SCREEN
+                  status: READY
+                  rowCount: 5
+                  result: null
+                  file: null
+                  dataAsOf: "2026-11-13T09:30:00Z"
+                  createdAt: "2026-11-13T09:34:00Z"
+                  createdBy:
+                    id: "019a7a86-3046-711a-a652-1a7389f79351"
+                    displayName: "Akua Mensah"
+                - id: "019a7abc-14a8-7b64-809c-bf198c5537f7"
+                  reportCode: SALES_BY_CASHIER
+                  parameters:
+                    from: "2026-10-01"
+                    to: "2026-10-31"
+                  format: XLSX
+                  status: QUEUED
+                  rowCount: null
+                  result: null
+                  file: null
+                  dataAsOf: "2026-11-13T09:30:00Z"
+                  createdAt: "2026-11-13T09:35:00Z"
+                  createdBy:
+                    id: "019a7a86-6e24-74e1-8a19-56e27d59cfc0"
+                    displayName: "Efua Asante"
+              page:
+                nextCursor: eyJpZCI6IjAxOWE3YyJ9
+                limit: 25
+                hasMore: true
+          empty:
+            summary: "Nothing matches: no rows and no next page"
+            value:
+              data: []
+              page:
+                nextCursor: null
+                limit: 25
+                hasMore: false
+  "400":
+    $ref: "#/components/responses/BadRequest"
+  "401":
+    $ref: "#/components/responses/Unauthenticated"
+  "403":
+    $ref: "#/components/responses/Forbidden"
+  "429":
+    $ref: "#/components/responses/RateLimited"
+  "500":
+    $ref: "#/components/responses/InternalError"

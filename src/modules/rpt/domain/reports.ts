@@ -1,0 +1,226 @@
+import { allocate, Money } from '@hakorem/kernel';
+
+/**
+ * The reports runReport answers (FR-RPT-002 to FR-RPT-005, CR-018, ADR-0106): their codes, the columns each answers in
+ * (the contract's named example of each, column for column), the parameters each takes, and the pure rules that turn
+ * the published figures into rows and totals. Money is integer pesewas throughout; a split is `allocate`'s.
+ */
+export const REPORT_CODES = ['SALES_SUMMARY', 'SALES_BY_CASHIER', 'PURCHASES', 'CUSTOMER_LIST'] as const;
+export type ReportCode = (typeof REPORT_CODES)[number];
+export type ReportFormat = 'SCREEN' | 'PDF' | 'XLSX';
+export type ColumnType = 'TEXT' | 'PESEWAS' | 'KG' | 'QUANTITY' | 'PERCENT' | 'DATE' | 'DATETIME' | 'INTEGER';
+export type Cell = string | number | null;
+
+export interface ReportColumn {
+  readonly key: string;
+  readonly label: string;
+  readonly type: ColumnType;
+}
+
+/** The contract's `TabularResult`: rows keyed by column key, money as integer pesewas, and the totals over every row. */
+export interface Tabular {
+  readonly columns: readonly ReportColumn[];
+  readonly rows: ReadonlyArray<Readonly<Record<string, Cell>>>;
+  readonly totals: Readonly<Record<string, Cell>> | null;
+}
+
+export function isReportCode(code: string): code is ReportCode {
+  return (REPORT_CODES as readonly string[]).includes(code);
+}
+
+/**
+ * An export of more than this many rows is a bulk export (SRS SA-02 and FR-RPT-005, the more cautious of the two
+ * readings, A-406): it needs `rpt.report.export.bulk` with a fresh step-up and lands on the daily exception report.
+ */
+export const BULK_EXPORT_ROWS = 100;
+
+/** A report marked bulk (the customer list) is a bulk export at any size; any other above BULK_EXPORT_ROWS (A-405). */
+export function isBulkExport(definitionIsBulk: boolean, rowCount: number): boolean {
+  return definitionIsBulk || rowCount > BULK_EXPORT_ROWS;
+}
+
+export const COLUMNS: Readonly<Record<ReportCode, readonly ReportColumn[]>> = {
+  SALES_SUMMARY: [
+    { key: 'date', label: 'Date', type: 'DATE' },
+    { key: 'channel', label: 'Channel', type: 'TEXT' },
+    { key: 'paymentMethod', label: 'Paid by', type: 'TEXT' },
+    { key: 'orders', label: 'Orders', type: 'INTEGER' },
+    { key: 'grossPesewas', label: 'Gross', type: 'PESEWAS' },
+  ],
+  SALES_BY_CASHIER: [
+    { key: 'cashier', label: 'Cashier', type: 'TEXT' },
+    { key: 'sales', label: 'Sales', type: 'INTEGER' },
+    { key: 'voids', label: 'Voids', type: 'INTEGER' },
+    { key: 'grossPesewas', label: 'Gross', type: 'PESEWAS' },
+  ],
+  PURCHASES: [
+    { key: 'date', label: 'Date', type: 'DATE' },
+    { key: 'kind', label: 'Document', type: 'TEXT' },
+    { key: 'reference', label: 'Reference', type: 'TEXT' },
+    { key: 'supplier', label: 'Supplier', type: 'TEXT' },
+    { key: 'valuePesewas', label: 'Value at cost', type: 'PESEWAS' },
+  ],
+  CUSTOMER_LIST: [
+    { key: 'publicId', label: 'Customer', type: 'TEXT' },
+    { key: 'name', label: 'Name', type: 'TEXT' },
+    { key: 'phone', label: 'Phone', type: 'TEXT' },
+    { key: 'tier', label: 'Tier', type: 'TEXT' },
+  ],
+};
+
+const money = (pesewas: bigint): number => Money.ofPesewas(pesewas).toJsonInteger();
+const byText = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
+
+// SALES_SUMMARY.
+
+/** A completed order: its Africa/Accra business date, channel and gross total. */
+export interface CompletedOrder {
+  readonly orderId: string;
+  readonly date: string;
+  readonly channel: string;
+  readonly grossPesewas: bigint;
+}
+
+/** A cleared payment taken for an order, with the name of its method (the method's own name, `MTN Mobile Money`). */
+export interface OrderPayment {
+  readonly orderId: string;
+  readonly method: string;
+  readonly amountPesewas: bigint;
+}
+
+/** What is left of an order's total that no cleared payment covers: sold on account, or not yet paid. */
+export const ON_ACCOUNT = 'On account';
+
+/**
+ * Sales by day, channel and payment method (CR-018, FR-RPT-003, A-408). Each completed order's gross total is split
+ * across the methods that paid for it: when its cleared payments cover the total, by `allocate` in proportion to what
+ * each method paid (so change and an overpayment never inflate sales); otherwise each method at what it paid, and the
+ * rest ON_ACCOUNT. So the rows always sum to the orders' gross totals exactly, as the dashboard's sales do. An order
+ * counts once in each row it appears in; the total counts each order once.
+ */
+export function salesSummary(orders: readonly CompletedOrder[], payments: readonly OrderPayment[]): Tabular {
+  const paidBy = new Map<string, Map<string, bigint>>();
+  for (const payment of payments) {
+    const methods = paidBy.get(payment.orderId) ?? new Map<string, bigint>();
+    methods.set(payment.method, (methods.get(payment.method) ?? 0n) + payment.amountPesewas);
+    paidBy.set(payment.orderId, methods);
+  }
+  const cells = new Map<string, { date: string; channel: string; method: string; orders: Set<string>; gross: bigint }>();
+  const add = (order: CompletedOrder, method: string, gross: bigint): void => {
+    const key = `${order.date}\u0000${order.channel}\u0000${method}`;
+    const cell = cells.get(key) ?? { date: order.date, channel: order.channel, method, orders: new Set<string>(), gross: 0n };
+    cell.orders.add(order.orderId);
+    cell.gross += gross;
+    cells.set(key, cell);
+  };
+  for (const order of orders) {
+    const methods = [...(paidBy.get(order.orderId) ?? new Map<string, bigint>()).entries()].sort(([a], [b]) => byText(a, b));
+    const paid = methods.reduce((sum, [, amount]) => sum + amount, 0n);
+    if (methods.length > 0 && paid >= order.grossPesewas) {
+      const parts = allocate(
+        Money.ofPesewas(order.grossPesewas),
+        methods.map(([, amount], index) => ({ key: BigInt(index), weight: amount })),
+      );
+      if (!parts.ok) throw new Error(`sales summary: order ${order.orderId} cannot be split: ${parts.error.code}`);
+      methods.forEach(([method], index) => add(order, method, parts.value[index]!.pesewas));
+    } else {
+      for (const [method, amount] of methods) add(order, method, amount);
+      add(order, ON_ACCOUNT, order.grossPesewas - paid);
+    }
+  }
+  const rows = [...cells.values()]
+    .sort((a, b) => byText(a.date, b.date) || byText(a.channel, b.channel) || byText(a.method, b.method))
+    .map((cell) => ({ date: cell.date, channel: cell.channel, paymentMethod: cell.method, orders: cell.orders.size, grossPesewas: money(cell.gross) }));
+  return {
+    columns: COLUMNS.SALES_SUMMARY,
+    rows,
+    totals: { orders: new Set(orders.map((o) => o.orderId)).size, grossPesewas: money(orders.reduce((sum, o) => sum + o.grossPesewas, 0n)) },
+  };
+}
+
+// SALES_BY_CASHIER.
+
+/** A completed counter sale and the cashier who made it. */
+export interface CashierSale {
+  readonly cashierId: string | null;
+  readonly grossPesewas: bigint;
+}
+
+/** Shown for a counter sale that names no cashier. */
+export const NO_CASHIER = 'Not recorded';
+
+/**
+ * Counter sales by cashier (FR-RPT-003, A-408): each cashier's completed counter sales, how many sales they voided (the
+ * daily exception report's own SALE_VOID items, as its void rate counts them), and their gross; one row per cashier
+ * named by either, in name order.
+ */
+export function salesByCashier(sales: readonly CashierSale[], voidsBy: readonly string[], names: ReadonlyMap<string, string>): Tabular {
+  const people = new Map<string, { sales: bigint; voids: bigint; gross: bigint }>();
+  const of = (id: string) => people.get(id) ?? { sales: 0n, voids: 0n, gross: 0n };
+  const NONE = '';
+  for (const sale of sales) {
+    const id = sale.cashierId ?? NONE;
+    const p = of(id);
+    people.set(id, { ...p, sales: p.sales + 1n, gross: p.gross + sale.grossPesewas });
+  }
+  for (const id of voidsBy) {
+    const p = of(id);
+    people.set(id, { ...p, voids: p.voids + 1n });
+  }
+  const named = (id: string) => (id === NONE ? NO_CASHIER : (names.get(id) ?? id));
+  const rows = [...people.entries()]
+    .sort(([a], [b]) => byText(named(a), named(b)) || byText(a, b))
+    .map(([id, p]) => ({ cashier: named(id), sales: Number(p.sales), voids: Number(p.voids), grossPesewas: money(p.gross) }));
+  return {
+    columns: COLUMNS.SALES_BY_CASHIER,
+    rows,
+    totals: { sales: sales.length, voids: voidsBy.length, grossPesewas: money(sales.reduce((sum, s) => sum + s.grossPesewas, 0n)) },
+  };
+}
+
+// PURCHASES.
+
+export type PurchaseKind = 'GOODS_RECEIPT' | 'SUPPLIER_INVOICE' | 'SUPPLIER_CREDIT_NOTE';
+const KIND_ORDER: Readonly<Record<PurchaseKind, bigint>> = { GOODS_RECEIPT: 0n, SUPPLIER_INVOICE: 1n, SUPPLIER_CREDIT_NOTE: 2n };
+
+/** A posted purchase receipt at cost, or an approved supplier invoice or credit note at its net (cost) amount. */
+export interface PurchaseDocument {
+  readonly date: string;
+  readonly kind: PurchaseKind;
+  readonly reference: string;
+  readonly supplier: string;
+  readonly valuePesewas: bigint;
+}
+
+/**
+ * Goods received and supplier invoices (CR-018, A-408): one row per document by date, receipts first, then by
+ * reference. The totals keep the three apart, since a credit note is never a negative amount.
+ */
+export function purchases(documents: readonly PurchaseDocument[]): Tabular {
+  const sum = (kind: PurchaseKind) => money(documents.filter((d) => d.kind === kind).reduce((total, d) => total + d.valuePesewas, 0n));
+  const rows = [...documents]
+    .sort((a, b) => byText(a.date, b.date) || Number(KIND_ORDER[a.kind] - KIND_ORDER[b.kind]) || byText(a.reference, b.reference))
+    .map((d) => ({ date: d.date, kind: d.kind, reference: d.reference, supplier: d.supplier, valuePesewas: money(d.valuePesewas) }));
+  return {
+    columns: COLUMNS.PURCHASES,
+    rows,
+    totals: { receivedPesewas: sum('GOODS_RECEIPT'), invoicedPesewas: sum('SUPPLIER_INVOICE'), creditedPesewas: sum('SUPPLIER_CREDIT_NOTE') },
+  };
+}
+
+// CUSTOMER_LIST.
+
+export interface CustomerListEntry {
+  readonly publicId: string;
+  readonly name: string;
+  readonly phone: string | null;
+  readonly tier: string;
+}
+
+/** The live customers, by name then public id; no totals (the contract's example). */
+export function customerList(customers: readonly CustomerListEntry[]): Tabular {
+  const rows = [...customers]
+    .sort((a, b) => byText(a.name, b.name) || byText(a.publicId, b.publicId))
+    .map((c) => ({ publicId: c.publicId, name: c.name, phone: c.phone, tier: c.tier }));
+  return { columns: COLUMNS.CUSTOMER_LIST, rows, totals: null };
+}

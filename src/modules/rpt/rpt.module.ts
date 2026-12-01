@@ -8,7 +8,8 @@ import { DomainEvents } from '../../platform/events/domain-events';
 import { OutboxHistory } from '../../platform/events/outbox-history';
 import { Cursors } from '../../platform/http/cursor';
 import { Idempotency } from '../../platform/idempotency/idempotency';
-import { CLOCK } from '../../platform/platform.module';
+import { CLOCK, LOGGER, REPORT_UNIT_OF_WORK } from '../../platform/platform.module';
+import { FileStore } from '../../platform/storage/file-store';
 import { Settings } from '../../platform/settings/settings';
 import { Authoriser, IamModule, PRINCIPAL_NAMES, type PrincipalNames } from '../iam';
 import { MasterDataRefs, MdmModule } from '../mdm';
@@ -21,23 +22,56 @@ import { EXCEPTION_STORE, type ExceptionStore } from './application/exception-st
 import { ExceptionSweep } from './application/exception-sweep';
 import { PgDashboardStore } from './infrastructure/pg-dashboard-store';
 import { PgExceptionStore } from './infrastructure/pg-exception-store';
+import { PgReportSource, PgReportStore } from './infrastructure/pg-report-store';
+import { ReportExports } from './application/report-exports';
+import { REPORT_SOURCE, REPORT_STORE, type ReportSource, type ReportStore } from './application/report-store';
+import { Reports } from './application/reports';
+import { ReportsController } from './interface/reports.controller';
 import { DashboardController } from './interface/dashboard.controller';
 import { ExceptionsController } from './interface/exceptions.controller';
+import type { Logger } from 'pino';
 
 /**
  * RPT (layer 11): reporting and dashboards. B05x builds the owner dashboard and the tiles whose data exists, each
  * read from other modules' published views only (ADR-0011, ADR-0023). B12 continued 3 builds the reporting schema's
  * first read model, the daily exception report (ADR-0103): the projector over the outbox (`ExceptionProjector`), the
  * sweep of the records that raise items without an event (`ExceptionSweep`) and the report, its items and their
- * reviews (`ExceptionReports`). Report definitions, runs, schedules, exports and the dashboard's move are B12
- * continued 4's.
+ * reviews (`ExceptionReports`). B12 continued 7 builds the reports (`Reports`: definitions, runs on screen read on
+ * the reporting connection, exports queued for the worker's `ReportExports`, ADR-0106); schedules, the remaining
+ * report codes and the dashboard's move are B12 continued 8's.
  */
 @Module({
   imports: [IamModule, MdmModule, PurModule],
-  controllers: [DashboardController, ExceptionsController],
+  controllers: [DashboardController, ExceptionsController, ReportsController],
   providers: [
     { provide: DASHBOARD_STORE, useClass: PgDashboardStore },
     { provide: EXCEPTION_STORE, useClass: PgExceptionStore },
+    { provide: REPORT_STORE, useClass: PgReportStore },
+    { provide: REPORT_SOURCE, useClass: PgReportSource },
+    {
+      provide: Reports,
+      useFactory: (
+        uow: UnitOfWork,
+        reporting: UnitOfWork,
+        store: ReportStore,
+        source: ReportSource,
+        authoriser: Authoriser,
+        names: PrincipalNames,
+        refs: MasterDataRefs,
+        files: FileStore,
+        idempotency: Idempotency,
+        audit: AuditTrail,
+        cursors: Cursors,
+        clock: Clock,
+      ) => new Reports(uow, reporting, store, source, authoriser, names, refs, files, idempotency, audit, cursors, clock),
+      inject: [UnitOfWork, REPORT_UNIT_OF_WORK, REPORT_STORE, REPORT_SOURCE, Authoriser, PRINCIPAL_NAMES, MasterDataRefs, FileStore, Idempotency, AuditTrail, Cursors, CLOCK],
+    },
+    {
+      provide: ReportExports,
+      useFactory: (uow: UnitOfWork, reporting: UnitOfWork, store: ReportStore, reports: Reports, authoriser: Authoriser, files: FileStore, audit: AuditTrail, clock: Clock, logger: Logger) =>
+        new ReportExports(uow, reporting, store, reports, authoriser, files, audit, clock, logger),
+      inject: [UnitOfWork, REPORT_UNIT_OF_WORK, REPORT_STORE, Reports, Authoriser, FileStore, AuditTrail, CLOCK, LOGGER],
+    },
     { provide: AuditFindings, useFactory: () => new AuditFindings() },
     { provide: OutboxHistory, useFactory: () => new OutboxHistory() },
     {
@@ -72,7 +106,7 @@ import { ExceptionsController } from './interface/exceptions.controller';
       inject: [UnitOfWork, EXCEPTION_STORE, Authoriser, PRINCIPAL_NAMES, DocumentRegistry, Idempotency, AuditTrail, Cursors, CLOCK],
     },
   ],
-  exports: [Dashboards, ExceptionProjector, ExceptionSweep, ExceptionReports],
+  exports: [Dashboards, ExceptionProjector, ExceptionSweep, ExceptionReports, Reports, ReportExports],
 })
 export class RptModule implements OnModuleInit {
   constructor(

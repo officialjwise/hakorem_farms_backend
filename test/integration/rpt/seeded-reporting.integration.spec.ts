@@ -88,15 +88,15 @@ describe('the seeded farm for reporting (B12 continued 4)', () => {
     expect(run!.postedBy!.id).not.toBe(run!.createdBy.id);
   });
 
-  it("grants the reports as CR-062 asks: the Owner, the Manager and the Accountant read and export, a bulk export the Owner's alone", async () => {
+  it("grants the reports as CR-062 asks: the Owner, the Manager and the Accountant read and export, a bulk export the Owner's alone, the operational reports the Owner's and the Manager's (A-405)", async () => {
     const { rows } = await admin().query<{ role: string; codes: string[] }>(
       `SELECT r.code AS role, array_agg(rp.permission_code ORDER BY rp.permission_code) FILTER (WHERE rp.permission_code IS NOT NULL) AS codes
          FROM iam.role r LEFT JOIN iam.role_permission rp ON rp.role_id = r.id AND (rp.permission_code LIKE 'rpt.report.%' OR rp.permission_code = 'fin.report.read')
         WHERE r.deleted_at IS NULL GROUP BY r.code ORDER BY r.code`,
     );
     const held = Object.fromEntries(rows.map((r) => [r.role, r.codes ?? []]));
-    expect(held['OWNER']).toEqual(['fin.report.read', 'rpt.report.export', 'rpt.report.export.bulk', 'rpt.report.read']);
-    expect(held['MANAGER']).toEqual(['rpt.report.export', 'rpt.report.read']);
+    expect(held['OWNER']).toEqual(['fin.report.read', 'rpt.report.export', 'rpt.report.export.bulk', 'rpt.report.operational', 'rpt.report.read']);
+    expect(held['MANAGER']).toEqual(['rpt.report.export', 'rpt.report.operational', 'rpt.report.read']);
     expect(held['ACCOUNTANT']).toEqual(['fin.report.read', 'rpt.report.export', 'rpt.report.read']);
     for (const role of Object.keys(held).filter((r) => !['OWNER', 'MANAGER', 'ACCOUNTANT'].includes(r))) expect(held[role], role).toEqual([]);
     const bulk = await admin().query<{ requires_step_up: boolean }>("SELECT requires_step_up FROM iam.permission WHERE code = 'rpt.report.export.bulk'");

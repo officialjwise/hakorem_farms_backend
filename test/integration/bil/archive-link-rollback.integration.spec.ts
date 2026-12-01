@@ -48,6 +48,12 @@ describe('0155 rolls back and applies again over archived documents', () => {
       rolledBack.push(step.name);
     }
     expect(rolledBack).toEqual([
+      '0385_mdm_publish_customer_list',
+      '0384_inv_publish_goods_receipt_refs',
+      '0383_pur_publish_supplier_invoices',
+      '0382_pay_publish_order_payments',
+      '0381_rpt_report_runs',
+      '0380_iam_rpt_report_operational',
       '0379_iam_grant_manager_bad_debt_approve',
       '0378_rpt_unlinked_till_receipts',
       '0377_pos_live_sale_receipt_link',

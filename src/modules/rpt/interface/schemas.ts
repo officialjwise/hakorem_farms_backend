@@ -40,3 +40,29 @@ export const ExceptionIdParam = z.uuid();
 
 /** `ExceptionReviewCreate` (CR-059 point 1): the note, as `ReasonRequest.reason`. */
 export const ExceptionReviewCreate = z.strictObject({ note: z.string().trim().min(1).max(500) });
+
+/** `listReportDefinitions` and `listReportRuns`: a page. */
+export const ReportPageQuery = z.strictObject({
+  cursor: z.string().min(1).max(512).optional(),
+  limit: z.coerce.number().int().min(1).max(100).default(25),
+});
+
+/** A report's code as the path names it: the handler authorises first, then answers 404 for one it does not know. */
+export const ReportCodeParam = z.string().min(1).max(64);
+
+/** `ReportRunRequest`: the parameters (read strictly per report by the handler) and the format. */
+export const ReportRunCreate = z.strictObject({
+  parameters: z.record(z.string(), z.unknown()),
+  format: z.enum(['SCREEN', 'PDF', 'XLSX']),
+});
+
+export const ReportRunIdParam = z.uuid();
+
+/** `listReportRuns`: a report, a person (only ever the caller), a time from, and a page. */
+export const ReportRunsQuery = z.strictObject({
+  reportCode: ReportCodeParam.optional(),
+  createdBy: z.uuid().optional(),
+  from: z.iso.datetime({ offset: true }).optional(),
+  cursor: z.string().min(1).max(512).optional(),
+  limit: z.coerce.number().int().min(1).max(100).default(25),
+});
