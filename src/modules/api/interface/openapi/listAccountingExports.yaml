@@ -1,0 +1,146 @@
+operationId: listAccountingExports
+tags:
+  - api
+summary: "List accounting exports"
+description: "FR-API-012, ADR-0114 (2.62.0). The exports made of the ledger, newest first: each a LOCKED or CLOSED period's journals in one format, for every branch (`branch` null) or one, with its stored file, the file's SHA-256 and its row count (`entriesCount`, one row per journal line). Only an export whose every branch the caller holds the permission at, whole-branch, is listed. The file is fetched through the file store (`getFile`, `createFileSignedUrl`) by whoever made it or holds `platform.file.read.any`.\n\nPermission: `api.accounting_export.read`."
+x-permission: api.accounting_export.read
+x-error-codes:
+  - VALIDATION_FAILED
+  - UNAUTHENTICATED
+  - FORBIDDEN
+  - RATE_LIMITED
+parameters:
+  - name: cursor
+    in: query
+    required: false
+    schema:
+      type: string
+  - name: limit
+    in: query
+    required: false
+    schema:
+      $ref: "#/components/schemas/PageLimit"
+security:
+  - staffSession: []
+  - apiKey: []
+responses:
+  "200":
+    description: OK
+    headers:
+      X-Correlation-Id:
+        $ref: "#/components/headers/CorrelationId"
+    content:
+      application/json:
+        schema:
+          $ref: "#/components/schemas/AccountingExportPage"
+        examples:
+          default:
+            value:
+              data:
+                - id: "019a7b1b-e6ff-7d02-923a-d8f1819e51cf"
+                  branch: null
+                  period:
+                    id: "019a7a94-ee2c-7781-8cb9-80e38851f9c1"
+                    fiscalYear: 2026
+                    periodNo: 10
+                  format: CSV_GENERIC_JOURNAL
+                  entriesCount: 2841
+                  file:
+                    id: "019a7b1c-05ee-76e5-ac1d-7728fb4ff006"
+                    originalName: journal-2026-10.csv
+                    contentType: text/csv
+                  contentHash: "sha256:7d1ea0c95b38e2f14d6a7c90b3e5f82d1a4c6e9b0f2d5a8c1e4b7d0f3a6c"
+                  recordedAt: "2026-11-05T16:00:00Z"
+                  actor:
+                    id: "019a7a86-6e24-74e1-8a19-56e27d59cfc0"
+                    displayName: "Efua Asante"
+                - id: "019a7b1c-24dd-70c8-b601-156075008e3e"
+                  branch: null
+                  period:
+                    id: "019a7ad1-77e7-71aa-96e2-2374afb69c52"
+                    fiscalYear: 2026
+                    periodNo: 9
+                  format: CSV_GENERIC_JOURNAL
+                  entriesCount: 2610
+                  file:
+                    id: "019a7b1c-43cc-7aac-8fe4-b397eeb12c75"
+                    originalName: journal-2026-09.csv
+                    contentType: text/csv
+                  contentHash: "sha256:7d1ea0c95b38e2f14d6a7c90b3e5f82d1a4c6e9b0f2d5a8c1e4b7d0f3a6c"
+                  recordedAt: "2026-10-05T16:00:00Z"
+                  actor:
+                    id: "019a7a86-6e24-74e1-8a19-56e27d59cfc0"
+                    displayName: "Efua Asante"
+                - id: "019a7b1c-62bb-748f-99c8-51cf6862caad"
+                  branch: null
+                  period:
+                    id: "019a7ad1-96d6-7b8d-a0c5-c1ac29673a8a"
+                    fiscalYear: 2026
+                    periodNo: 8
+                  format: CSV_GENERIC_JOURNAL
+                  entriesCount: 2399
+                  file:
+                    id: "019a7b1c-81aa-7e73-a3ab-f006e21368e4"
+                    originalName: journal-2026-08.csv
+                    contentType: text/csv
+                  contentHash: "sha256:7d1ea0c95b38e2f14d6a7c90b3e5f82d1a4c6e9b0f2d5a8c1e4b7d0f3a6c"
+                  recordedAt: "2026-09-05T16:00:00Z"
+                  actor:
+                    id: "019a7a86-6e24-74e1-8a19-56e27d59cfc0"
+                    displayName: "Efua Asante"
+                - id: "019a7b1c-a099-7856-bd8f-8e3e5bc4071c"
+                  branch: null
+                  period:
+                    id: "019a7ad1-b5c5-7571-baa9-5fe3a318d8c1"
+                    fiscalYear: 2026
+                    periodNo: 7
+                  format: CSV_GENERIC_JOURNAL
+                  entriesCount: 2702
+                  file:
+                    id: "019a7b1c-bf88-723a-8772-2c75d575a553"
+                    originalName: journal-2026-07.csv
+                    contentType: text/csv
+                  contentHash: "sha256:7d1ea0c95b38e2f14d6a7c90b3e5f82d1a4c6e9b0f2d5a8c1e4b7d0f3a6c"
+                  recordedAt: "2026-08-05T16:00:00Z"
+                  actor:
+                    id: "019a7a86-6e24-74e1-8a19-56e27d59cfc0"
+                    displayName: "Efua Asante"
+                - id: "019a7b1c-de77-7c1d-9156-caad4f26438b"
+                  branch: null
+                  period:
+                    id: "019a7ad1-d4b4-7f54-848c-fe1b1cc976f9"
+                    fiscalYear: 2026
+                    periodNo: 6
+                  format: CSV_GENERIC_JOURNAL
+                  entriesCount: 2455
+                  file:
+                    id: "019a7b1c-fd66-7601-ab39-68e4c8d7e1c2"
+                    originalName: journal-2026-06.csv
+                    contentType: text/csv
+                  contentHash: "sha256:7d1ea0c95b38e2f14d6a7c90b3e5f82d1a4c6e9b0f2d5a8c1e4b7d0f3a6c"
+                  recordedAt: "2026-07-05T16:00:00Z"
+                  actor:
+                    id: "019a7a86-6e24-74e1-8a19-56e27d59cfc0"
+                    displayName: "Efua Asante"
+              page:
+                nextCursor: eyJpZCI6IjAxOWE3YyJ9
+                limit: 25
+                hasMore: true
+          empty:
+            summary: "Nothing matches: no rows and no next page"
+            value:
+              data: []
+              page:
+                nextCursor: null
+                limit: 25
+                hasMore: false
+  "400":
+    $ref: "#/components/responses/BadRequest"
+  "401":
+    $ref: "#/components/responses/Unauthenticated"
+  "403":
+    $ref: "#/components/responses/Forbidden"
+  "429":
+    $ref: "#/components/responses/RateLimited"
+  "500":
+    $ref: "#/components/responses/InternalError"

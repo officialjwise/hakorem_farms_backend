@@ -10,6 +10,8 @@ export { Ledger, type PostedEntry, type PostingRequest } from './application/led
 export { LedgerPostings, STOCK_POSTING_EVENTS } from './application/postings';
 export { LedgerReconciliation, SubledgerSources, type ReconciliationReport } from './application/reconciliation';
 export { FinancialStatements } from './application/statements';
+// B12 continued 15 (ADR-0114): the accounting export reads a period's lines from FIN's published views through this door.
+export { JournalExportSource, type ExportLine, type ExportPeriod, type TrialBalanceTotals } from './application/journal-export';
 export { ChartOfAccounts } from './application/chart';
 export { Periods } from './application/periods';
 export { Journals, type CustomerReceivableLine, type CustomerReceivables } from './application/journals';

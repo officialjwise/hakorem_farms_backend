@@ -467,6 +467,16 @@ describe('the sweep: records that raise items without an event', () => {
     expect(auditFinding({ ...row, module: 'mdm', action: 'EXPORT', entityType: 'ImportJob', entityId: DOC, after: { entity: 'CUSTOMERS', rowCount: 412, bulk: true, format: 'XLSX' } })).toMatchObject({ kind: 'BULK_EXPORT', severity: 'REVIEW', abuseCases: [9], summary: 'customers exported: 412 rows', subject: { id: DOC, docType: 'IMPORT_JOB' }, details: { rowCount: 412 } });
     expect(auditFinding({ ...row, module: 'rpt', action: 'EXPORT', entityType: 'ReportRun', entityId: DOC, after: {} })).toMatchObject({ severity: 'INFO', summary: 'reportrun exported', subject: { docType: 'REPORT_RUN' } });
     expect(auditFinding({ ...row, action: 'EXPORT' })!.subject).toBeNull();
+    // B12 continued 15 (ADR-0114, A-444): a period's ledger exported is always bulk, and abuse case 83 as well as 9.
+    expect(auditFinding({ ...row, module: 'api', action: 'EXPORT', entityType: 'AccountingExport', entityId: DOC, after: { entity: 'ACCOUNTING_EXPORT', rowCount: 6, bulk: true, format: 'CSV_GENERIC_JOURNAL' } })).toMatchObject({
+      kind: 'BULK_EXPORT',
+      sourceKind: 'BULK',
+      severity: 'REVIEW',
+      abuseCases: [9, 83],
+      summary: 'accounting export exported: 6 rows',
+      subject: { id: DOC, docType: 'ACCOUNTING_EXPORT' },
+      details: { module: 'api', entity: 'ACCOUNTING_EXPORT', rowCount: 6, bulk: true, format: 'CSV_GENERIC_JOURNAL' },
+    });
     expect(auditFinding({ ...row, action: 'CREATE' })).toBeNull();
   });
 

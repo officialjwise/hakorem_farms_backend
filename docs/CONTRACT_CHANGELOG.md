@@ -5,6 +5,7 @@ Every change to `contract/openapi.yaml`, newest first. A breaking change needs a
 Version numbers follow semantic versioning: a major bump breaks an existing client, a minor bump adds operations or optional fields, a patch fixes descriptions or examples.
 
 **Read first (cold-read summary), rewritten for 2.0.0:** changes that alter an answer or a request a client already handles.
+- **2.62.0, minor, no existing shape of an implemented operation changed:** the planned `listAccountingExports` and `createAccountingExport` move into code with their planned shapes (FR-API-012, ADR-0114); new permissions `api.accounting_export.read` and `api.accounting_export.create` (step-up) for the Owner and the Accountant; new 422 `ACCOUNTING_EXPORT_INVALID`. Only a LOCKED or CLOSED period exports.
 - **2.61.0, minor, LOUD only for `Integration.webhookEndpointCount` (now the integration's endpoints; it was always 0):** no field, parameter or status of an implemented operation removed, renamed or retyped. Seven planned webhook operations are served.
 - **2.59.0, minor, LOUD for `Payment.pendingApproval` and `ReconciliationBreak.pendingApproval` (a new field on two existing answers, always sent, null when nothing waits):** no field, parameter or status removed, renamed or retyped; no operation added (CR-067).
 - **2.58.0, minor, no existing shape of an implemented operation changed:** `runReport` and `listReportDefinitions` answer the four egg reports (`EGG_SALES_BY_SHOP`, `EGG_CRATE_MARGIN`, `EGG_BREAKAGE`, `EGG_STOCK_VALUATION`; CR-060), each with a named example.
@@ -72,6 +73,15 @@ Version numbers follow semantic versioning: a major bump breaks an existing clie
 - **1.53.0, LOUD for the Farm hand:** `reportCareMortality` and `submitCareMortalityRecord` refuse a report without its `EVIDENCE` photograph from a reporter who cannot see its value (the Farm hand), whatever the value, with 422 `MORTALITY_PHOTO_REQUIRED`. `markSupplierPaymentPaid` and the payment reads answer `paymentNo` (`SPY-…`) where it was null. Every list's single `example` is now an `examples` map (`default` and `empty`).
 - **1.50.0, LOUD:** `createOrder` answers **202 `ApprovalPending`** (kind `PRICE_OVERRIDE`) where it answered 422 `PRICE_OVERRIDE_NEEDS_APPROVAL` for a price outside the band or below list beyond the seller's limit.
 - Earlier LOUD changes, each on an operation that was still planned when it changed, are in their entries below and in "Reading 1.5.0 to 1.37.0 cold".
+
+## 2.62.0 (2026-12-01, B12 continued 15, the accounting export)
+
+Minor (ADR-0114, A-442 to A-444; migrations 0411 to 0414). No field, parameter or status of an implemented operation removed, renamed or retyped. Two planned operations are now served with their planned shapes; their descriptions and `x-error-codes` are filled in.
+
+- **Served:** `listAccountingExports` (`api.accounting_export.read`) and `createAccountingExport` (`api.accounting_export.create`, `x-requires-step-up: true` as planned) (FR-API-012). `AccountingExport`, `AccountingExportCreate` and `AccountingExportPage` are unchanged; `format` takes `CSV_GENERIC_JOURNAL` only, `branchId` stays optional (every branch when left out).
+- **New permissions** `api.accounting_export.read` and `api.accounting_export.create`, held by the Owner and the Accountant (the seeded role matrix lists them). Neither can be given to an integration's key (ADR-0112).
+- **New error code (422):** `ACCOUNTING_EXPORT_INVALID` (`PERIOD_UNKNOWN`, `PERIOD_NOT_LOCKED`, `PERIOD_CHANGED`, `UNBALANCED`, `DEBITS_DIFFER_FROM_TRIAL_BALANCE`, `CREDITS_DIFFER_FROM_TRIAL_BALANCE`).
+- **Behaviour a screen needs:** only a LOCKED or CLOSED period exports (lock the month first); asking again for the same period, scope and format answers the same export with the same file and `contentHash` until the period is reopened and locked again; `entriesCount` is the file's rows, one per journal line; the file's layout is in `docs/API.md` (Integrations).
 
 ## 2.61.0 (2026-12-01, B12 continued 14, outbound webhooks)
 

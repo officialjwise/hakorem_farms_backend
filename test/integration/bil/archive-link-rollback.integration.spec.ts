@@ -48,6 +48,10 @@ describe('0155 rolls back and applies again over archived documents', () => {
       rolledBack.push(step.name);
     }
     expect(rolledBack).toEqual([
+      '0414_api_accounting_export',
+      '0413_iam_grant_accounting_export_permissions',
+      '0412_iam_accounting_export_permissions',
+      '0411_fin_publish_journal_export',
       '0410_api_webhooks',
       '0409_iam_grant_webhook_permissions',
       '0408_iam_webhook_permissions',

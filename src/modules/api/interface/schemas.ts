@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { ACCOUNTING_EXPORT_FORMATS } from '../domain/accounting-export';
 
 /** API's request schemas, as contract/openapi.yaml publishes them; parsed at the boundary (SC-01). */
 const Id = z.uuid();
@@ -66,4 +67,11 @@ export const WebhookDeliveryPageQuery = z.strictObject({
   status: z.enum(['PENDING', 'DELIVERED', 'FAILED', 'DEAD']).optional(),
   cursor: z.string().min(1).max(512).optional(),
   limit: z.coerce.number().int().min(1).max(100).default(25),
+});
+
+/** `AccountingExportCreate` (FR-API-012): a period, the format an adapter writes, and one branch or (left out) every branch. */
+export const AccountingExportCreate = z.strictObject({
+  periodId: Id,
+  format: z.enum(ACCOUNTING_EXPORT_FORMATS),
+  branchId: Id.optional(),
 });

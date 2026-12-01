@@ -65,16 +65,24 @@ One delivery of one event to one endpoint. `DEAD` rows are the dead letter queue
 
 ### `api.accounting_export` · LEDGER
 
-An export of journals to an external accounting package, through the accounting export port.
+An export of journals to an external accounting package, through the accounting export port. Built in B12 continued 15 (migration 0414, ADR-0114, A-442 to A-444): one locked or closed period's journal lines, read through FIN's door from FIN's published views, written by the adapter the request names, stored and hashed. Insert-only.
 
 | Column | Type | Constraints | Why |
 | --- | --- | --- | --- |
 | `id` | `uuid` | PK | |
-| `branch_id` | `uuid` | NULL, FK `mdm.branch` | |
-| `period_ref` | `uuid` | NOT NULL | The accounting period |
-| `format` | `text` | NOT NULL | The adapter used |
-| `entries_count` | `integer` | NOT NULL | Audited row count |
+| `branch_id` | `uuid` | NULL, FK `mdm.branch` | The one branch exported; null for every branch |
+| `branch_ids` | `uuid[]` | NOT NULL, no null element; `ARRAY[branch_id]` when `branch_id` is set | The branches the file's lines name: a reader lists the export only if they hold every one (A-443) |
+| `period_ref` | `uuid` | NOT NULL, FK `fin.accounting_period` | The accounting period |
+| `period_version` | `integer` | NOT NULL, CHECK `>= 1` | The period's version when exported: a LOCKED or CLOSED period's lines are fixed at it |
+| `format` | `text` | NOT NULL, CHECK in (`CSV_GENERIC_JOURNAL`) | The adapter used |
+| `entries_count` | `integer` | NOT NULL, CHECK `>= 0` | Audited row count: one row per journal line |
+| `debit_total_pesewas` | `pesewas` | NOT NULL | The file's debits, which equalled the trial balance's for the period and scope |
+| `credit_total_pesewas` | `pesewas` | NOT NULL | The file's credits, likewise |
 | `file_id` | `uuid` | NOT NULL, FK `platform.stored_file` | |
-| `content_hash` | `bytea` | NOT NULL | |
+| `content_hash` | `bytea` | NOT NULL, CHECK 32 bytes | SHA-256 of the file |
 
-Standard columns: `LEDGER`.
+Standard columns: `LEDGER` (`recorded_at` from the application's clock, `actor_id`).
+
+- UNIQUE NULLS NOT DISTINCT (`period_ref`, `branch_id`, `format`, `period_version`) (`uq_accounting_export_version`): the same request made twice answers the same export.
+- CHECK `ck_accounting_export_balanced`: a farm-wide export's debits equal its credits (one branch's need not: a line's branch is a dimension). CHECK `ck_accounting_export_empty`: nil totals exactly when there are no rows.
+- Granted SELECT, INSERT to `hk_app` only; `platform.reject_change()` refuses UPDATE, DELETE and TRUNCATE.
