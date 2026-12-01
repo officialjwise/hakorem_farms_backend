@@ -109,6 +109,10 @@ describe('sales by day, channel and payment method', () => {
     expect(salesSummary([], [])).toEqual({ columns: COLUMNS.SALES_SUMMARY, rows: [], totals: { orders: 0, grossPesewas: 0 } });
   });
 
+  it('refuses to split an order over a payment that is not a size (a negative amount), rather than invent sales', () => {
+    expect(() => salesSummary([order('a', 5_000n)], [{ orderId: 'a', method: 'Cash', amountPesewas: 10_000n }, { orderId: 'a', method: 'Refund', amountPesewas: -1n }])).toThrow(/cannot be split/);
+  });
+
   it('keeps a free order with no payment on account at nil', () => {
     expect(salesSummary([order('a', 0n)], []).rows).toEqual([{ date: '2026-11-13', channel: 'POS', paymentMethod: ON_ACCOUNT, orders: 1, grossPesewas: 0 }]);
   });
@@ -130,6 +134,8 @@ describe('counter sales by cashier', () => {
       ['a', 'v'],
       names,
     );
+    const twins = salesByCashier([{ cashierId: 'b2', grossPesewas: 2n }, { cashierId: 'b1', grossPesewas: 1n }], [], new Map([['b1', 'Ama Mensah'], ['b2', 'Ama Mensah']]));
+    expect(twins.rows.map((r) => r['grossPesewas'])).toEqual([1, 2]);
     expect(result.rows).toEqual([
       { cashier: 'Adwoa Darko', sales: 2, voids: 1, grossPesewas: 912_500 },
       { cashier: 'Kwame Boadu', sales: 1, voids: 0, grossPesewas: 371_900 },
@@ -183,6 +189,7 @@ describe('a report as a file', () => {
     expect(cellText({ key: 'n', label: 'N', type: 'INTEGER' }, 4)).toBe('4');
     expect(cellText({ key: 'p', label: 'P', type: 'TEXT' }, null)).toBe('');
     expect(cellText({ key: 'p', label: 'P', type: 'TEXT' }, undefined)).toBe('');
+    expect(cellText({ key: 'v', label: 'V', type: 'PESEWAS' }, 'n/a')).toBe('n/a');
     expect(columnHeader({ key: 'v', label: 'Value at cost', type: 'PESEWAS' })).toBe('Value at cost (GHS)');
   });
 
@@ -200,6 +207,7 @@ describe('a report as a file', () => {
     const sales = salesSummary([order('a', 5n)], [{ orderId: 'a', method: 'Cash', amountPesewas: 5n }]);
     expect(sheetRows(sales).at(-1)).toEqual(['Total', '', '', '1', '0.05']);
     expect(sheetRows({ columns: COLUMNS.SALES_BY_CASHIER, rows: [], totals: { note: null } }).at(-1)).toEqual(['Note', '']);
+    expect(sheetRows({ columns: COLUMNS.SALES_BY_CASHIER, rows: [], totals: { heldPesewas: null } }).at(-1)).toEqual(['Held (GHS)', '']);
   });
 
   it('lays the PDF out as title, subtitle, header and rows, the totals in bold after a rule', () => {
