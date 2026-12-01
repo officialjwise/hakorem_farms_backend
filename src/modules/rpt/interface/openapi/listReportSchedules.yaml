@@ -1,0 +1,102 @@
+operationId: listReportSchedules
+tags:
+  - rpt
+summary: "List scheduled reports"
+description: "FR-RPT-006 (2.56.0). The schedules at the branches the caller reads them at for the whole branch, and those at no branch, in the order they were made. `lastRunAt` is the latest occurrence run, or null. Recipients are named; nothing of a report's rows is kept here.\n\nPermission: `rpt.schedule.read`."
+x-permission: rpt.schedule.read
+x-error-codes:
+  - VALIDATION_FAILED
+  - UNAUTHENTICATED
+  - FORBIDDEN
+  - RATE_LIMITED
+parameters:
+  - name: cursor
+    in: query
+    required: false
+    schema:
+      type: string
+  - name: limit
+    in: query
+    required: false
+    schema:
+      $ref: "#/components/schemas/PageLimit"
+security:
+  - staffSession: []
+  - apiKey: []
+responses:
+  "200":
+    description: OK
+    headers:
+      X-Correlation-Id:
+        $ref: "#/components/headers/CorrelationId"
+    content:
+      application/json:
+        schema:
+          $ref: "#/components/schemas/ReportSchedulePage"
+        examples:
+          default:
+            value:
+              data:
+                - id: "019a7b14-691d-77eb-bd23-878208c0005f"
+                  reportCode: SALES_SUMMARY
+                  branchId: "019a7a83-2aef-79e3-9f1b-a708a7ae1fe6"
+                  parameters:
+                    relativeDate: YESTERDAY
+                  cron: "30 6 * * *"
+                  format: PDF
+                  recipients:
+                    - id: "019a7a86-3046-711a-a652-1a7389f79351"
+                      displayName: "Akua Mensah"
+                    - id: "019a7a86-5a1c-7c0e-9b7d-3c2e8f6a1d42"
+                      displayName: "Yaw Boateng"
+                  isActive: true
+                  lastRunAt: "2026-11-13T06:30:00Z"
+                  version: 1
+                - id: "019a7b14-880c-71ce-8706-25b982719e97"
+                  reportCode: STOCK_ON_HAND
+                  branchId: "019a7a83-2aef-79e3-9f1b-a708a7ae1fe6"
+                  parameters:
+                    relativeDate: TODAY
+                  cron: "0 18 * * 6"
+                  format: XLSX
+                  recipients:
+                    - id: "019a7a86-3046-711a-a652-1a7389f79351"
+                      displayName: "Akua Mensah"
+                  isActive: true
+                  lastRunAt: "2026-11-07T18:00:00Z"
+                  version: 1
+                - id: "019a7b14-a6fb-7bb1-90ea-c3f0fc223cce"
+                  reportCode: PURCHASES
+                  branchId: "019a7a83-2aef-79e3-9f1b-a708a7ae1fe6"
+                  parameters:
+                    relativeDate: YESTERDAY
+                  cron: "0 7 1 * *"
+                  format: PDF
+                  recipients:
+                    - id: "019a7a86-3046-711a-a652-1a7389f79351"
+                      displayName: "Akua Mensah"
+                  isActive: true
+                  lastRunAt: "2026-11-01T07:00:00Z"
+                  version: 2
+              page:
+                nextCursor: null
+                limit: 25
+                hasMore: false
+          empty:
+            summary: "Nothing matches: no rows and no next page"
+            value:
+              data: []
+              page:
+                nextCursor: null
+                limit: 25
+                hasMore: false
+  "400":
+    $ref: "#/components/responses/BadRequest"
+  "401":
+    $ref: "#/components/responses/Unauthenticated"
+  "403":
+    $ref: "#/components/responses/Forbidden"
+  "429":
+    $ref: "#/components/responses/RateLimited"
+  "500":
+    $ref: "#/components/responses/InternalError"

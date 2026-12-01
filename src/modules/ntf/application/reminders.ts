@@ -4,7 +4,7 @@ import type { StockUnits } from '../../inv';
 import type { MortalityRecords } from '../../liv';
 import type { MasterDataRefs } from '../../mdm';
 import type { Dunning } from '../../whl';
-import { mortalityReturnedOf, reminderMessageOf } from '../domain/messages';
+import { mortalityReturnedOf, reminderMessageOf, scheduledReportOf } from '../domain/messages';
 import type { Channel } from '../domain/templates';
 import type { MessageQueue } from './message-queue';
 
@@ -91,7 +91,7 @@ export class StaffNotifications {
 
   readonly consumer: AsyncConsumer = {
     name: 'ntf.staff-notifications',
-    eventTypes: ['liv.MortalityReturned'],
+    eventTypes: ['liv.MortalityReturned', 'rpt.ScheduledReportReady'],
     isolation: 'serializable',
     handle: async (tx, event) => {
       await this.queueIn(tx, event);
@@ -99,6 +99,7 @@ export class StaffNotifications {
   };
 
   async queueIn(tx: Transaction, event: EventEnvelope): Promise<boolean> {
+    if (event.type === 'rpt.ScheduledReportReady') return this.reportReadyIn(tx, event);
     const recordId = (event.payload as Readonly<Record<string, unknown>>)['mortalityRecordId'];
     if (typeof recordId !== 'string') return false;
     const record = await this.mortality.returnFactsIn(tx, recordId);
@@ -112,6 +113,24 @@ export class StaffNotifications {
       data: message.data,
       recordId: record.id,
       linkPath: `/livestock/mortality/${record.id}`,
+    });
+  }
+
+  /**
+   * A scheduled report's file made for one recipient (FR-RPT-006, A-420): told in the console, with a link to the run,
+   * where the recipient's own `getReportRun` gives the file. RPT made the run as that recipient's own export, so the
+   * recipient is the run's asker; nobody else is told.
+   */
+  private async reportReadyIn(tx: Transaction, event: EventEnvelope): Promise<boolean> {
+    const message = scheduledReportOf(event.payload as Readonly<Record<string, unknown>>);
+    if (message === null) return false;
+    return this.queue.queueIn(tx, {
+      event,
+      code: 'SCHEDULED_REPORT_READY',
+      recipient: { kind: 'PRINCIPAL', principalId: message.recipientId, branchId: message.branchId },
+      data: message.data,
+      recordId: message.runId,
+      linkPath: `/reports/runs/${message.runId}`,
     });
   }
 }

@@ -182,6 +182,21 @@ export function mortalityReturnedOf(reason: unknown, tagNo: string): { readonly 
   return { code: 'MORTALITY_RETURNED', data: { tagNo, reason: typeof reason === 'string' && Object.hasOwn(RETURN_REASONS, reason) ? RETURN_REASONS[reason]! : 'the photograph could not be used' } };
 }
 
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * `rpt.ScheduledReportReady`'s message (FR-RPT-006, A-420): the run and its recipient by id, and the report's name, what
+ * it covers and its format as the template's fields; null when the event names no run or no recipient.
+ */
+export function scheduledReportOf(p: Readonly<Record<string, unknown>>): { readonly runId: string; readonly recipientId: string; readonly branchId: string | null; readonly data: Readonly<Record<string, string>> } | null {
+  const runId = p['runId'];
+  const recipientId = p['recipientId'];
+  if (typeof runId !== 'string' || !UUID.test(runId) || typeof recipientId !== 'string' || !UUID.test(recipientId)) return null;
+  const text = (key: string, fallback: string) => (typeof p[key] === 'string' && (p[key] as string).length > 0 ? (p[key] as string) : fallback);
+  const branchId = typeof p['branchId'] === 'string' && UUID.test(p['branchId']) ? p['branchId'] : null;
+  return { runId, recipientId, branchId, data: { reportName: text('reportName', 'report'), covers: text('covers', 'today'), format: text('format', 'PDF') } };
+}
+
 /** The events whose customer message NTF sends (the B11 continued 10 gate). */
 export const CUSTOMER_MESSAGE_EVENTS = ['ord.OrderDispatched', 'ord.OrderCollected', 'del.DeliveryOnTheWay', 'del.DeliveryRescheduled', 'del.DeliveryCancelled', 'del.DeliveryCompleted'] as const;
 

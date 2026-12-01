@@ -203,6 +203,9 @@ export const VALID_BODY: Readonly<Record<string, object>> = {
   createOverheadAllocation: { periodStart: '2026-10-01', periodEnd: '2026-10-31', costElement: 'LABOUR', basis: 'HEAD_DAYS', scopeLocationId: randomUUID(), totalPesewas: 96_000 },
   reviewException: { note: 'Checked with the cashier: a wrong goat was rung up.' },
   runReport: { parameters: { from: '2026-11-01', to: '2026-11-02' }, format: 'SCREEN' },
+  // B12 continued 9: a daily schedule and a pause.
+  createReportSchedule: { reportCode: 'SALES_SUMMARY', parameters: { relativeDate: 'YESTERDAY' }, cron: '30 6 * * *', format: 'PDF', recipientIds: [randomUUID()] },
+  updateReportSchedule: { version: 1, isActive: false },
   // B10 continued 4: one link of a quote version revoked with its reason.
   revokeQuoteLink: { reason: 'Sent to the wrong WhatsApp number' },
   draftSupplierClaimCreditNote: { originalInvoiceId: randomUUID(), supplierInvoiceNo: 'APF-CN-0701', invoiceDate: '2026-11-17' },

@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { ManualClock, toBusinessDate } from '@hakorem/kernel';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { EXCEPTION_KINDS } from '../../../src/modules/rpt/domain/exception-kinds';
-import { SEED_LABOUR_RUN, SEED_PORTAL_INVESTORS, SEED_REPORT_RUN } from '../../../src/seed/farm-rpt';
+import { SEED_LABOUR_RUN, SEED_PORTAL_INVESTORS, SEED_REPORT_RUN, SEED_REPORT_SCHEDULE } from '../../../src/seed/farm-rpt';
 import { runSeedUnits } from '../../../src/seed/run-seed';
 import { seedUnits } from '../../../src/seed/seed-units';
 import { documentWorker } from '../../support/documents';
@@ -114,8 +114,33 @@ describe('the seeded farm for reporting (B12 continued 4)', () => {
     expect((await admin().query("SELECT count(*)::int AS n FROM iam.principal p JOIN iam.role_grant g ON g.principal_id = p.id JOIN iam.role r ON r.id = g.role_id WHERE r.code = 'ACCOUNTANT' AND p.display_name = $1", [rows[0]!.actor])).rows[0].n).toBeGreaterThan(0);
   });
 
+  it('seeds one report schedule: the Accountant’s weekly sales summary of the day before, to the Accountant and the Owner, nothing sent yet (B12 continued 9)', async () => {
+    const { rows } = await admin().query<{ report_code: string; cron: string; format: string; parameters: Record<string, unknown>; recipients: string[]; maker: string; occurrences: number }>(
+      `SELECT s.report_code, s.cron, s.format, s.parameters, ARRAY(SELECT r.code FROM iam.role_grant g JOIN iam.role r ON r.id = g.role_id WHERE g.principal_id = ANY (s.recipient_principal_ids) ORDER BY r.code) AS recipients,
+              (SELECT r.code FROM iam.role_grant g JOIN iam.role r ON r.id = g.role_id WHERE g.principal_id = s.created_by LIMIT 1) AS maker,
+              (SELECT count(*)::int FROM rpt.report_schedule_occurrence o WHERE o.schedule_id = s.id) AS occurrences
+         FROM rpt.report_schedule s`,
+    );
+    expect(rows).toEqual([
+      { report_code: SEED_REPORT_SCHEDULE.code, cron: SEED_REPORT_SCHEDULE.cron, format: SEED_REPORT_SCHEDULE.format, parameters: { relativeDate: 'YESTERDAY' }, recipients: ['ACCOUNTANT', 'OWNER'], maker: 'ACCOUNTANT', occurrences: 0 },
+    ]);
+  });
+
+  it('grants the schedules as FR-RPT-006 names their actors: the Owner and the Accountant schedule, the Manager reads them (A-419)', async () => {
+    const { rows } = await admin().query<{ role: string; codes: string[] }>(
+      `SELECT r.code AS role, array_agg(rp.permission_code ORDER BY rp.permission_code) FILTER (WHERE rp.permission_code IS NOT NULL) AS codes
+         FROM iam.role r LEFT JOIN iam.role_permission rp ON rp.role_id = r.id AND rp.permission_code LIKE 'rpt.schedule.%'
+        WHERE r.deleted_at IS NULL GROUP BY r.code ORDER BY r.code`,
+    );
+    const held = Object.fromEntries(rows.map((r) => [r.role, r.codes ?? []]));
+    expect(held['OWNER']).toEqual(['rpt.schedule.manage', 'rpt.schedule.read']);
+    expect(held['ACCOUNTANT']).toEqual(['rpt.schedule.manage', 'rpt.schedule.read']);
+    expect(held['MANAGER']).toEqual(['rpt.schedule.read']);
+    for (const role of Object.keys(held).filter((r) => !['OWNER', 'MANAGER', 'ACCOUNTANT'].includes(r))) expect(held[role], role).toEqual([]);
+  });
+
   it('writes nothing on a second run, and the seeded ledger still balances', async () => {
-    const count = async () => (await admin().query<{ n: number }>("SELECT (SELECT count(*) FROM rpt.exception_item)::int + (SELECT count(*) FROM rpt.report_run)::int + (SELECT count(*) FROM pur.purchase_order)::int + (SELECT count(*) FROM fin.journal_entry)::int AS n")).rows[0]!.n;
+    const count = async () => (await admin().query<{ n: number }>("SELECT (SELECT count(*) FROM rpt.exception_item)::int + (SELECT count(*) FROM rpt.report_run)::int + (SELECT count(*) FROM rpt.report_schedule)::int + (SELECT count(*) FROM pur.purchase_order)::int + (SELECT count(*) FROM fin.journal_entry)::int AS n")).rows[0]!.n;
     const before = await count();
     await runSeedUnits(database.pool('app'), api.app, units());
     expect(await count()).toBe(before);

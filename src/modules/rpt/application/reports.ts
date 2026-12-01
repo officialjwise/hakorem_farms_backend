@@ -3,7 +3,7 @@ import type { AuditTrail } from '../../../platform/audit/audit-trail';
 import type { Actor } from '../../../platform/context/request-context';
 import type { Transaction, UnitOfWork } from '../../../platform/database/unit-of-work';
 import { renderPdf } from '../../../platform/documents/pdf-writer';
-import { ForbiddenError, NotFoundError, ValidationFailedError } from '../../../platform/errors/api-error';
+import { ApiError, ForbiddenError, NotFoundError, ValidationFailedError } from '../../../platform/errors/api-error';
 import type { Cursors } from '../../../platform/http/cursor';
 import type { Idempotency, StoredResponse } from '../../../platform/idempotency/idempotency';
 import { FORMAT_CONTENT_TYPE, FORMAT_EXTENSION, writeSheet } from '../../../platform/spreadsheet/spreadsheet';
@@ -79,7 +79,7 @@ type Figures =
   | { readonly code: 'DELIVERY_PERFORMANCE'; readonly deliveries: DeliveryRow[]; readonly now: Date };
 
 /** Who may run a report, and over which branches. */
-interface RunScope {
+export interface RunScope {
   readonly definition: DefinitionRecord;
   readonly parameters: ReportParameters;
   readonly branchIds: readonly string[];
@@ -314,6 +314,25 @@ export class Reports {
   async mayRun(tx: Transaction, actor: Actor, definition: DefinitionRecord): Promise<boolean> {
     if (!(await this.authoriser.holds(tx, actor, definition.permissionCode))) return false;
     return definition.code !== 'CUSTOMER_LIST' || this.authoriser.holds(tx, actor, CUSTOMER_READ);
+  }
+
+  /**
+   * The scope an export of the report would have for the actor: the definition, the parameters as read and the whole
+   * branches they read it at; 403 when they may not run or export it there, 400 or 422 for its parameters (a schedule's
+   * maker, FR-RPT-006).
+   */
+  exportScopeIn(tx: Transaction, actor: Actor, code: string, raw: Readonly<Record<string, unknown>>, format: 'PDF' | 'XLSX'): Promise<RunScope> {
+    return this.scopeIn(tx, actor, code, raw, format);
+  }
+
+  /** As `exportScopeIn`, null instead of any refusal: a schedule's recipient who may not have the report now is skipped. */
+  async recipientScopeIn(tx: Transaction, actor: Actor, code: string, raw: Readonly<Record<string, unknown>>, format: 'PDF' | 'XLSX'): Promise<RunScope | null> {
+    try {
+      return await this.scopeIn(tx, actor, code, raw, format);
+    } catch (error) {
+      if (error instanceof ApiError) return null;
+      throw error;
+    }
   }
 
   // Private.

@@ -74,6 +74,9 @@ const TAKES_NO_IDENTIFIER = [
   // B12 continued 7: the report definitions are a catalogue; a run reads only the branches the caller holds in full and
   // the runs are the caller's own (another's run answers as a made-up one: rpt/report-runs).
   'listReportDefinitions',
+  // B12 continued 9: the schedules are listed at the branches the caller reads them at in full; a schedule at another
+  // branch, or none, answers 404 to a change (rpt/report-schedule).
+  'listReportSchedules',
 ];
 
 /**

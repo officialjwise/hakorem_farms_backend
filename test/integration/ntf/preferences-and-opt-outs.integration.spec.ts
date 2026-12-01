@@ -308,6 +308,7 @@ describe('triggers (FR-NTF-002, listNotificationTriggers, updateNotificationTrig
       'ord.OrderDispatched>ORDER_DISPATCHED>CONTACT_ON_EVENT>SMS',
       'ord.OrderPlaced>ORDER_TRACKING>CONTACT_ON_EVENT>SMS',
       'pur.SupplierRemittanceReady>REMITTANCE_ADVICE>SUPPLIER>SMS+EMAIL',
+      'rpt.ScheduledReportReady>SCHEDULED_REPORT_READY>PRINCIPAL_ON_EVENT>IN_APP',
       'shp.CartAbandoned>CART_REMINDER>CUSTOMER>SMS',
       'whl.DunningNoticeDue>PAYMENT_REMINDER_1>CUSTOMER>SMS+WHATSAPP+EMAIL',
       'whl.DunningNoticeDue>PAYMENT_REMINDER_2>CUSTOMER>SMS+WHATSAPP+EMAIL',

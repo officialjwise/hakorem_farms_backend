@@ -1,0 +1,76 @@
+operationId: createReportSchedule
+tags:
+  - rpt
+summary: "Schedule a report"
+description: "FR-RPT-006, ADR-0108, A-419, A-420 (2.56.0). A report, its branch (optional), `parameters.relativeDate` (`TODAY` or `YESTERDAY`: the day each occurrence covers, as the report reads its dates), a cron in Africa/Accra (minute, hour, then a day of the month 1 to 28 or `*`, `*`, and a day of the week 0 to 6 or `*`; daily, weekly or monthly, never both days), the file's format and 1 to 20 recipients. The maker must be able to run and export the report there themselves (403 otherwise; a period the report cannot cover is 422 `REPORT_PERIOD_INVALID`, a stock report for yesterday included). Each occurrence runs once, even when the scheduler fires twice, from the first one after the schedule is made: the worker makes one file per recipient who may run and export the report when it runs, as that recipient's own export over the branches they read, and tells them in the console with a link to the run (`getReportRun` gives the file). A recipient who has lost the permission is skipped and the schedule goes on. 422 `REPORT_SCHEDULE_INVALID` names every broken rule at once: `REPORT_UNKNOWN`, `BULK_REPORT` (a bulk export needs a step-up, which a schedule cannot give), `CRON_UNSUPPORTED`, `RECIPIENT_COUNT`, `RECIPIENT_REPEATED`, `RECIPIENT_UNKNOWN`, `RECIPIENT_NOT_PERMITTED`. Keyed and audited.\n\nPermission: `rpt.schedule.manage`."
+x-permission: rpt.schedule.manage
+x-error-codes:
+  - VALIDATION_FAILED
+  - IDEMPOTENCY_KEY_REQUIRED
+  - IDEMPOTENCY_KEY_REUSED
+  - UNAUTHENTICATED
+  - FORBIDDEN
+  - CSRF_TOKEN_INVALID
+  - ORIGIN_NOT_ALLOWED
+  - REPORT_PERIOD_INVALID
+  - REPORT_SCHEDULE_INVALID
+  - RATE_LIMITED
+parameters:
+  - $ref: "#/components/parameters/IdempotencyKey"
+  - $ref: "#/components/parameters/CsrfToken"
+security:
+  - staffSession: []
+  - apiKey: []
+requestBody:
+  required: true
+  content:
+    application/json:
+      schema:
+        $ref: "#/components/schemas/ReportScheduleCreate"
+      example:
+        reportCode: SALES_SUMMARY
+        branchId: "019a7a83-2aef-79e3-9f1b-a708a7ae1fe6"
+        parameters:
+          relativeDate: YESTERDAY
+        cron: "30 6 * * *"
+        format: PDF
+        recipientIds:
+          - "019a7a86-3046-711a-a652-1a7389f79351"
+responses:
+  "201":
+    description: OK
+    headers:
+      X-Correlation-Id:
+        $ref: "#/components/headers/CorrelationId"
+    content:
+      application/json:
+        schema:
+          $ref: "#/components/schemas/ReportSchedule"
+        example:
+          id: "019a7b14-691d-77eb-bd23-878208c0005f"
+          reportCode: SALES_SUMMARY
+          branchId: "019a7a83-2aef-79e3-9f1b-a708a7ae1fe6"
+          parameters:
+            relativeDate: YESTERDAY
+          cron: "30 6 * * *"
+          format: PDF
+          recipients:
+            - id: "019a7a86-3046-711a-a652-1a7389f79351"
+              displayName: "Akua Mensah"
+          isActive: true
+          lastRunAt: null
+          version: 1
+  "400":
+    $ref: "#/components/responses/BadRequest"
+  "401":
+    $ref: "#/components/responses/Unauthenticated"
+  "403":
+    $ref: "#/components/responses/Forbidden"
+  "409":
+    $ref: "#/components/responses/Conflict"
+  "422":
+    $ref: "#/components/responses/BusinessRuleViolation"
+  "429":
+    $ref: "#/components/responses/RateLimited"
+  "500":
+    $ref: "#/components/responses/InternalError"

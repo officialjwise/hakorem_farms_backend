@@ -66,3 +66,26 @@ export const ReportRunsQuery = z.strictObject({
   cursor: z.string().min(1).max(512).optional(),
   limit: z.coerce.number().int().min(1).max(100).default(25),
 });
+
+const ScheduleFormat = z.enum(['PDF', 'XLSX']);
+const RecipientIds = z.array(z.uuid()).min(1).max(20);
+
+/** `ReportScheduleCreate` (FR-RPT-006): the parameters are read strictly by the handler (a relative date only). */
+export const ReportScheduleCreate = z.strictObject({
+  reportCode: ReportCodeParam,
+  branchId: z.uuid().optional(),
+  parameters: z.record(z.string(), z.unknown()),
+  cron: z.string().min(9).max(40),
+  format: ScheduleFormat,
+  recipientIds: RecipientIds,
+});
+
+/** `ReportScheduleUpdate`: the version read, and the cron, the recipients or whether it runs. */
+export const ReportScheduleUpdate = z.strictObject({
+  version: z.number().int().min(1),
+  cron: z.string().min(9).max(40).optional(),
+  recipientIds: RecipientIds.optional(),
+  isActive: z.boolean().optional(),
+});
+
+export const ReportScheduleIdParam = z.uuid();

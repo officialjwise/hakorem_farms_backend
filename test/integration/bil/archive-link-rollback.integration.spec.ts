@@ -48,6 +48,12 @@ describe('0155 rolls back and applies again over archived documents', () => {
       rolledBack.push(step.name);
     }
     expect(rolledBack).toEqual([
+      '0395_ntf_scheduled_report_message',
+      '0394_rpt_report_schedules',
+      '0393_iam_grant_rpt_schedule_permissions',
+      '0392_iam_rpt_schedule_permissions',
+      '0391_rpt_reporting_facts',
+      '0390_inv_publish_movement_recorded_at',
       '0389_rpt_operational_reports',
       '0388_liv_publish_growth_facts',
       '0387_del_publish_deliveries',

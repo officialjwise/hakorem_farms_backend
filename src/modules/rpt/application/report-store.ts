@@ -32,6 +32,8 @@ export interface RunRecord {
   readonly dataAsOf: Date;
   readonly requestedAt: Date;
   readonly actorId: string;
+  /** The schedule whose occurrence asked for this export (FR-RPT-006), or null. */
+  readonly scheduleId?: string | null;
 }
 
 /** An export asked for and not yet made (`rpt.report_export_request`). */
@@ -49,6 +51,8 @@ export interface ExportRequestRecord {
   readonly dataAsOf: Date;
   readonly requestedAt: Date;
   readonly requestedBy: string;
+  /** The schedule whose occurrence asked for it on the recipient's behalf (FR-RPT-006), or null. */
+  readonly scheduleId?: string | null;
 }
 
 /** A line of the asker's run list: a finished run or a queued export, newest first by id. */

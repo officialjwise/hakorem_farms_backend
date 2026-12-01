@@ -6,7 +6,7 @@ import { Capital } from '../modules/cap';
 import { OverheadAllocations } from '../modules/cst';
 import { MdmImports } from '../modules/mdm';
 import { PurchaseOrders } from '../modules/pur';
-import { ExceptionProjector, ExceptionSweep, Reports } from '../modules/rpt';
+import { ExceptionProjector, ExceptionSweep, Reports, ReportSchedules } from '../modules/rpt';
 import type { EventEnvelope } from '../platform/events/domain-events';
 import { CLOCK, PG_POOL } from '../platform/platform.module';
 import { exceptionSources } from './exception-day-sources';
@@ -62,6 +62,34 @@ export function farmSeedRptRuns(): ServiceSeedUnit {
       const to = toBusinessDate(clock.now());
       const from = toBusinessDate(new Date(clock.now().getTime() - (SEED_REPORT_RUN.days - 1) * DAY_MS));
       await staff.as('accountant', (accountant) => app.get(Reports).run(accountant, SEED_REPORT_RUN.code, { parameters: { from, to }, format: 'SCREEN' }, key('report-run', SEED_REPORT_RUN.code)));
+      return { records: 1 };
+    },
+  };
+}
+
+/**
+ * The seeded report schedule (B12 continued 9, FR-RPT-006): the Accountant's sales summary of the day before, every
+ * Monday at 06:30 in Africa/Accra, as a PDF to the Accountant and the Owner, made through `createReportSchedule` as the
+ * Accountant would make it. Its first occurrence is the first Monday after the seed runs; the seed sends nothing.
+ */
+export const SEED_REPORT_SCHEDULE = { code: 'SALES_SUMMARY', cron: '30 6 * * 1', relativeDate: 'YESTERDAY', format: 'PDF' } as const;
+
+export function farmSeedRptSchedules(): ServiceSeedUnit {
+  return {
+    kind: 'SERVICE',
+    name: 'rpt-report-schedules',
+    async run(app: INestApplicationContext) {
+      const pool = app.get<pg.Pool>(PG_POOL);
+      if ((await pool.query('SELECT 1 FROM rpt.report_schedule LIMIT 1')).rows.length > 0) return { records: 0 };
+      const staff = await SeedStaff.load(app);
+      const recipientIds = [staff.actor('accountant').principalId, staff.actor('owner').principalId];
+      await staff.as('accountant', (accountant) =>
+        app.get(ReportSchedules).create(
+          accountant,
+          { reportCode: SEED_REPORT_SCHEDULE.code, parameters: { relativeDate: SEED_REPORT_SCHEDULE.relativeDate }, cron: SEED_REPORT_SCHEDULE.cron, format: SEED_REPORT_SCHEDULE.format, recipientIds },
+          key('report-schedule', SEED_REPORT_SCHEDULE.code),
+        ),
+      );
       return { records: 1 };
     },
   };

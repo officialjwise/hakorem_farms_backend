@@ -82,6 +82,11 @@ export const TEMPLATE_CODES = {
     category: 'OPERATIONAL',
     fields: { tagNo: 'G-0171', reason: 'the photograph did not pass the virus scan' },
   },
+  // B12 continued 9 (FR-RPT-006, A-420): a scheduled report's file made for its recipient, in the console.
+  SCHEDULED_REPORT_READY: {
+    category: 'OPERATIONAL',
+    fields: { reportName: 'Sales by day, channel and payment method', covers: '2026-11-13', format: 'PDF' },
+  },
   // B11 continued 12: the messages that carry a link, each made by the record's own module when the message is sent
   // (`link`, ADR-0074); the stored text keeps `{{link}}` unfilled. The cart reminder names nothing that was in the cart.
   ORDER_TRACKING: {
