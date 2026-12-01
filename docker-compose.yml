@@ -95,6 +95,7 @@ services:
       LOG_LEVEL: ${LOG_LEVEL:-info}
       TRUST_PROXY_HOPS: 0
       DATABASE_URL_APP: postgres://hk_app:${HK_APP_PASSWORD}@postgres:5432/hakorem
+      DATABASE_URL_REPORT: postgres://hk_report:${HK_REPORT_PASSWORD}@postgres:5432/hakorem
       REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379/0
       REDIS_KEY_PREFIX: ${REDIS_KEY_PREFIX:-hk:}
       OTEL_SERVICE_NAME: hakorem-api
@@ -143,6 +144,7 @@ services:
       OTEL_SERVICE_NAME: hakorem-worker
       DATABASE_URL_WORKER: postgres://hk_worker:${HK_WORKER_PASSWORD}@postgres:5432/hakorem
       DATABASE_URL_SEALER: postgres://hk_sealer:${HK_SEALER_PASSWORD}@postgres:5432/hakorem
+      DATABASE_URL_REPORT: postgres://hk_report:${HK_REPORT_PASSWORD}@postgres:5432/hakorem
       DB_POOL_MAX: 10
       S3_BUCKET_ANCHORS: ${S3_BUCKET_ANCHORS}
       S3_ANCHOR_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID}

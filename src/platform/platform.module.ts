@@ -5,7 +5,7 @@ import type pg from 'pg';
 import type { Logger } from 'pino';
 import { AuditAnchorRequests } from './audit/audit-anchor-requests';
 import { AuditTrail } from './audit/audit-trail';
-import { APP_CONFIG, databaseUrlOf, publicMediaBaseUrl, type AppConfig } from './config/app-config';
+import { APP_CONFIG, databaseUrlOf, publicMediaBaseUrl, reportDatabaseUrlOf, type AppConfig } from './config/app-config';
 import { keyRingFromEnvironment, type KeyRing } from './crypto/key-ring';
 import { SubjectKeys } from './crypto/subject-keys';
 import { createPool } from './database/database-pool';
@@ -32,6 +32,10 @@ export const PG_POOL = Symbol('PG_POOL');
 export const REDIS = Symbol('REDIS');
 export const CLOCK = Symbol('CLOCK');
 export const KEY_RING = Symbol('KEY_RING');
+/** The reporting role's pool (`hk_report`, ADR-0023, ADR-0024): published views and `rpt` only, a lower limit, a timeout. */
+export const REPORT_POOL = Symbol('REPORT_POOL');
+/** A unit of work on the reporting pool: what a report reads, never what it writes. */
+export const REPORT_UNIT_OF_WORK = Symbol('REPORT_UNIT_OF_WORK');
 /** Milliseconds an object storage call may take; uploads and scans are made outside any business transaction. */
 const FILE_STORAGE_TIMEOUT_MS = 30_000;
 
@@ -56,13 +60,14 @@ class ConnectionCloser implements OnApplicationShutdown {
     @Inject(PG_POOL) private readonly pool: pg.Pool,
     @Inject(REDIS) private readonly redis: Redis,
     @Inject(OBJECT_STORAGE) private readonly storage: ObjectStorage | null,
+    @Inject(REPORT_POOL) private readonly reportPool: pg.Pool,
   ) {}
 
   async onApplicationShutdown(): Promise<void> {
     if (this.storage instanceof S3ObjectStorage) {
       this.storage.close();
     }
-    await Promise.allSettled([this.pool.end(), this.redis.quit()]);
+    await Promise.allSettled([this.pool.end(), this.reportPool.end(), this.redis.quit()]);
   }
 }
 
@@ -92,6 +97,17 @@ export class PlatformModule {
               statementTimeoutMs: config.DB_STATEMENT_TIMEOUT_MS,
             }, logger),
         },
+        {
+          provide: REPORT_POOL,
+          useFactory: () =>
+            createPool({
+              connectionString: reportDatabaseUrlOf(config),
+              applicationName: `hakorem-${config.APP_ROLE}-report`,
+              max: config.DB_REPORT_POOL_MAX,
+              statementTimeoutMs: config.DB_REPORT_STATEMENT_TIMEOUT_MS,
+            }, logger),
+        },
+        { provide: REPORT_UNIT_OF_WORK, useFactory: (pool: pg.Pool) => new UnitOfWork(pool, logger, undefined, clock), inject: [REPORT_POOL] },
         { provide: REDIS, useFactory: () => createRedis(config.REDIS_URL, `hakorem-${config.APP_ROLE}`, config.REDIS_KEY_PREFIX) },
         { provide: UnitOfWork, useFactory: (pool: pg.Pool) => new UnitOfWork(pool, logger, undefined, clock), inject: [PG_POOL] },
         { provide: KEY_RING, useFactory: () => keyRingFromEnvironment(config.env, config.KEK_ACTIVE_VERSION) },
@@ -155,6 +171,8 @@ export class PlatformModule {
         LOGGER,
         CLOCK,
         PG_POOL,
+        REPORT_POOL,
+        REPORT_UNIT_OF_WORK,
         REDIS,
         KEY_RING,
         UnitOfWork,

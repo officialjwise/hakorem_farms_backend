@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { cardReturnUrl, ConfigError, loadConfig, publicMediaBaseUrl, receiptLinkTemplate } from './app-config';
+import { cardReturnUrl, ConfigError, loadConfig, publicMediaBaseUrl, receiptLinkTemplate, reportDatabaseUrlOf } from './app-config';
 
 const VALID = {
   NODE_ENV: 'development',
   APP_ENV: 'development',
   DATABASE_URL_APP: 'postgres://hk_app:s3cret-value@127.0.0.1:55432/hakorem',
+  DATABASE_URL_REPORT: 'postgres://hk_report:third-s3cret@127.0.0.1:55432/hakorem',
   REDIS_URL: 'redis://:another-s3cret@127.0.0.1:56379/0',
   LOOKUP_HMAC_KEY: Buffer.alloc(32, 7).toString('base64'),
   JWT_ACTIVE_KEY_ID: 'dev-1',
@@ -40,17 +41,31 @@ describe('typed configuration', () => {
     expect(config.version).toBe('0.1.0+local');
   });
 
+  it('gives the reporting connection its own string, its pool two connections and a 30-second timeout unless set', () => {
+    const config = loadConfig(VALID, '0.1.0');
+    expect(reportDatabaseUrlOf(config)).toBe(VALID.DATABASE_URL_REPORT);
+    expect([config.DB_REPORT_POOL_MAX, config.DB_REPORT_STATEMENT_TIMEOUT_MS]).toEqual([2, 30_000]);
+    expect(() => reportDatabaseUrlOf({ ...config, DATABASE_URL_REPORT: undefined })).toThrow(ConfigError);
+    expect(problemsFor({ ...VALID, DB_REPORT_POOL_MAX: '6' })).toEqual([expect.stringMatching(/^DB_REPORT_POOL_MAX/)]);
+  });
+
   it('names a missing key rather than failing with a stack trace', () => {
     const { REDIS_URL: _omitted, ...rest } = VALID;
     expect(problemsFor(rest)).toEqual(['REDIS_URL is missing']);
   });
 
   it('names the keys each process role needs', () => {
-    const { DATABASE_URL_APP: _app, JWT_SIGNING_KEYS: _keys, ...api } = VALID;
-    expect(problemsFor(api)).toEqual(['DATABASE_URL_APP is required by the API', 'JWT_SIGNING_KEYS is required by the API']);
-    expect(problemsFor({ ...VALID, APP_ROLE: 'worker' })).toEqual([
+    const { DATABASE_URL_APP: _app, DATABASE_URL_REPORT: _report, JWT_SIGNING_KEYS: _keys, ...api } = VALID;
+    expect(problemsFor(api)).toEqual([
+      'DATABASE_URL_APP is required by the API',
+      'DATABASE_URL_REPORT is required by the API (the reports read as hk_report)',
+      'JWT_SIGNING_KEYS is required by the API',
+    ]);
+    const { DATABASE_URL_REPORT: _none, ...noReport } = VALID;
+    expect(problemsFor({ ...noReport, APP_ROLE: 'worker' })).toEqual([
       'DATABASE_URL_WORKER is required by the worker',
       'DATABASE_URL_SEALER is required by the worker',
+      'DATABASE_URL_REPORT is required by the worker (report exports read as hk_report)',
       'S3_ENDPOINT is required by the worker (audit anchors)',
       'S3_ANCHOR_ACCESS_KEY_ID is required by the worker (audit anchors)',
       'S3_ANCHOR_SECRET_ACCESS_KEY is required by the worker (audit anchors)',

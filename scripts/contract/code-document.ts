@@ -25,6 +25,7 @@ const PREVIEW_ENVIRONMENT = {
   NODE_ENV: 'development',
   APP_ENV: 'development',
   DATABASE_URL_APP: 'postgres://contract-preview@127.0.0.1:1/contract_preview',
+  DATABASE_URL_REPORT: 'postgres://contract-preview@127.0.0.1:1/contract_preview',
   REDIS_URL: 'redis://127.0.0.1:1/0',
   LOOKUP_HMAC_KEY: Buffer.alloc(32).toString('base64'),
   JWT_ACTIVE_KEY_ID: 'preview',

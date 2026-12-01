@@ -32,6 +32,7 @@ beforeAll(async () => {
       APP_ROLE: 'worker',
       DATABASE_URL_WORKER: database.url('worker'),
       DATABASE_URL_SEALER: database.url('sealer'),
+      DATABASE_URL_REPORT: database.url('report'),
       REDIS_URL: inject('redisUrl'),
       REDIS_KEY_PREFIX: prefix,
       S3_ENDPOINT: store.endpoint,

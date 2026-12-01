@@ -68,6 +68,7 @@ export async function startTestApp(database: TestDatabase, options: TestAppOptio
       NODE_ENV: 'test',
       APP_ENV: 'test',
       DATABASE_URL_APP: database.url('app'),
+      DATABASE_URL_REPORT: database.url('report'),
       REDIS_URL: inject('redisUrl'),
       LOG_LEVEL: 'info',
       HEALTH_CACHE_SECONDS: '0',

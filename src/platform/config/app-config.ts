@@ -53,6 +53,12 @@ const environmentSchema = z
     DATABASE_URL_APP: postgresUrl.optional(),
     DATABASE_URL_WORKER: postgresUrl.optional(),
     DATABASE_URL_SEALER: postgresUrl.optional(),
+    /** The reporting role's connection (`hk_report`, ADR-0023): published views and `rpt` only. */
+    DATABASE_URL_REPORT: postgresUrl.optional(),
+    /** At most this many reporting connections per process; hk_report itself may hold 5 in all (ADR-0024). */
+    DB_REPORT_POOL_MAX: z.coerce.number().int().min(1).max(5).default(2),
+    /** A report statement is cancelled after this long, so a heavy report cannot hold the counter's tables (FR-RPT-004). */
+    DB_REPORT_STATEMENT_TIMEOUT_MS: z.coerce.number().int().min(100).default(30_000),
     DB_POOL_MAX: z.coerce.number().int().min(1).max(100).default(20),
     DB_STATEMENT_TIMEOUT_MS: z.coerce.number().int().min(100).default(15_000),
     REDIS_URL: redisUrl,
@@ -192,12 +198,14 @@ const environmentSchema = z
     }
     if (env.APP_ROLE === 'api') {
       require('DATABASE_URL_APP', 'is required by the API');
+      require('DATABASE_URL_REPORT', 'is required by the API (the reports read as hk_report)');
       require('JWT_ACTIVE_KEY_ID', 'is required by the API');
       require('JWT_SIGNING_KEYS', 'is required by the API');
       require('CORS_ALLOWED_ORIGINS', 'is required by the API');
     } else {
       require('DATABASE_URL_WORKER', 'is required by the worker');
       require('DATABASE_URL_SEALER', 'is required by the worker');
+      require('DATABASE_URL_REPORT', 'is required by the worker (report exports read as hk_report)');
       for (const key of ['S3_ENDPOINT', 'S3_ANCHOR_ACCESS_KEY_ID', 'S3_ANCHOR_SECRET_ACCESS_KEY', 'S3_BUCKET_ANCHORS', 'AUDIT_ANCHOR_SIGNING_KEY', 'AUDIT_ANCHOR_KEY_ID'] as const) {
         require(key, 'is required by the worker (audit anchors)');
       }
@@ -261,6 +269,14 @@ export function databaseUrlOf(config: AppConfig): string {
     throw new ConfigError([`${config.APP_ROLE === 'worker' ? 'DATABASE_URL_WORKER' : 'DATABASE_URL_APP'} is missing`]);
   }
   return url;
+}
+
+/** The reporting role's connection string (ADR-0023): the reports never read on the process's own role. */
+export function reportDatabaseUrlOf(config: AppConfig): string {
+  if (config.DATABASE_URL_REPORT === undefined) {
+    throw new ConfigError(['DATABASE_URL_REPORT is missing']);
+  }
+  return config.DATABASE_URL_REPORT;
 }
 
 /**
