@@ -385,9 +385,10 @@ Each card gives: what the module owns, its public interface (the services export
 
 - **Owns:** schema `api`. Integrations, webhook endpoints, webhook deliveries, accounting exports.
 - **Public interface:** none used by other modules. `Integrations` is exported for the wiring, the seed and the tests.
-- **Built in B12 continued 13 (ADR-0112):** integrations and their keys (`api.integration`; the keys are IAM's). Webhooks and the accounting export are B12 continued 14's.
+- **Built in B12 continued 13 (ADR-0112):** integrations and their keys (`api.integration`; the keys are IAM's).
+- **Built in B12 continued 14 (ADR-0113):** outbound webhooks (`api.webhook_endpoint`, `api.webhook_delivery`): the outbox consumer `api.webhooks` (subscribes asynchronously to the event catalogue: `ord.OrderPlaced`, `ord.OrderCompleted`, `ord.OrderDispatched`, `pay.PaymentCleared`, `mdm.ProductChanged`), the `WebhookSender` the worker runs as `webhook-send`, and two adapter ports of its own (`AddressResolver`, `WebhookTransport`). It reads IAM's grants of an integration's principal through `Authoriser.scopes`; it publishes `api.WebhookDeliveryDead`. The accounting export is B12 continued 15's.
 - **Imports:** platform, IAM, FIN (accounting export).
-- **Subscribes (A):** every event an endpoint has registered for.
+- **Subscribes (A):** every event an endpoint has registered for (the catalogue's five, ADR-0113).
 
 ## 4. Who owns what when two modules could
 
