@@ -6,10 +6,11 @@ import { APP_CONFIG, type AppConfig } from '../../../platform/config/app-config'
 import { bindActor, type Realm } from '../../../platform/context/request-context';
 import { ForbiddenError, OriginNotAllowedError, RateLimitedError, ServiceUnavailableError, UnauthenticatedError, ValidationFailedError } from '../../../platform/errors/api-error';
 import { translate } from '../../../platform/i18n/messages';
-import { OPERATION_METADATA, type OperationSpec } from '../../../platform/http/operation';
+import { acceptsApiKey, OPERATION_METADATA, type OperationSpec } from '../../../platform/http/operation';
 import { RATE_LIMIT_RULES, RateLimiter, type RateLimitGroup } from '../../../platform/http/rate-limiter';
 import { originAllowed } from '../../../platform/http/security-headers';
 import { Settings } from '../../../platform/settings/settings';
+import { ApiCredentials, KEY_AUDIT_WINDOW_SECONDS } from '../application/api-credentials';
 import { AuthenticationService, type AuthenticatedRequest } from '../application/authentication.service';
 import { CsrfTokenInvalidError, PasswordChangeRequiredError } from '../application/errors';
 import { accessCookieName, readCookies } from './cookies';
@@ -20,6 +21,9 @@ export interface GuardedRequest extends Request {
 }
 
 const SAFE_METHODS: ReadonlySet<string> = new Set(['GET', 'HEAD', 'OPTIONS']);
+const BEARER = /^Bearer\s+/i;
+/** A key's rate limit is per minute (FR-API-007, SA-15). */
+const KEY_WINDOW_SECONDS = 60;
 
 /** The `realm` query parameter, when a browser holds sessions in more than one realm. */
 export function requestedRealm(req: Request, allowed: readonly Realm[]): Realm | undefined {
@@ -51,6 +55,7 @@ export class AuthenticationGuard implements CanActivate {
     @Inject(RateLimiter) private readonly limiter: RateLimiter,
     @Inject(Settings) private readonly settings: Settings,
     @Inject(APP_CONFIG) private readonly config: AppConfig,
+    @Inject(ApiCredentials) private readonly keys: ApiCredentials,
   ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
@@ -70,10 +75,11 @@ export class AuthenticationGuard implements CanActivate {
       if (spec.publicActor !== undefined) bindActor(spec.publicActor);
       return true;
     }
-    if (/^Bearer\s/i.test(req.header('Authorization') ?? '')) {
-      // API keys are a principal like any other (ADR-0016); their administration and authentication arrive with the
-      // integrations work, so a key is not accepted yet (A-084).
-      throw new UnauthenticatedError('API keys are not accepted yet');
+    const authorization = req.header('Authorization') ?? '';
+    if (BEARER.test(authorization)) {
+      // An integration's key is a principal like any other (ADR-0016, ADR-0112): read before any cookie, never with one.
+      await this.authenticateKey(spec, authorization.replace(BEARER, '').trim());
+      return true;
     }
     const cookies = readCookies(req);
     const realms = spec.realms.filter((realm) => cookies.has(accessCookieName(realm)));
@@ -111,6 +117,41 @@ export class AuthenticationGuard implements CanActivate {
       await this.limit('console', authenticated.actor.principalId);
     }
     return true;
+  }
+
+  /**
+   * An integration's key (FR-API-007, ADR-0112): authenticated by IAM (401 alike for every refusal), limited per key
+   * per minute failing closed (429; 503 when the limiter is down), taken only where `acceptsApiKey` allows (403), then
+   * bound as the request's actor so the handler authorises it by its grants. Each refusal of a known key is audited at
+   * most once a minute per key and reason; the key itself is never logged or audited.
+   */
+  private async authenticateKey(spec: OperationSpec, presented: string): Promise<void> {
+    const result = await this.keys.authenticate(presented);
+    if (result.kind === 'REFUSED') {
+      if (result.credentialId !== null && result.principalId !== null && result.keyPrefix !== null) {
+        await this.auditOnce('API_KEY_REFUSED', { credentialId: result.credentialId, principalId: result.principalId, keyPrefix: result.keyPrefix, reason: result.reason, operationId: spec.operationId });
+      }
+      throw new UnauthenticatedError(`API key ${result.keyPrefix ?? 'of no known form'} refused: ${result.reason}`);
+    }
+    const refusal = { credentialId: result.credentialId, principalId: result.actor.principalId, keyPrefix: presented.split('.')[0]!, operationId: spec.operationId };
+    const decision = await this.limiter.consume('api_key', result.credentialId, result.rateLimitPerMinute, KEY_WINDOW_SECONDS, true);
+    if (!decision.allowed) {
+      if (decision.reason === 'UNAVAILABLE') {
+        throw new ServiceUnavailableError('API key rate limiter unavailable; failing closed');
+      }
+      await this.auditOnce('API_KEY_RATE_LIMITED', { ...refusal, reason: 'LIMIT' });
+      throw new RateLimitedError(decision.retryAfterSeconds, 'API key limit reached');
+    }
+    if (!acceptsApiKey(spec)) {
+      await this.auditOnce('API_KEY_NOT_ACCEPTED', { ...refusal, reason: 'NOT_ACCEPTED' });
+      throw new ForbiddenError(`${spec.operationId} takes no API key`);
+    }
+    bindActor(result.actor);
+  }
+
+  private async auditOnce(action: 'API_KEY_REFUSED' | 'API_KEY_RATE_LIMITED' | 'API_KEY_NOT_ACCEPTED', refusal: { readonly credentialId: string; readonly principalId: string; readonly keyPrefix: string; readonly reason: string; readonly operationId: string }): Promise<void> {
+    const first = await this.limiter.consume('api_key_audit', `${refusal.credentialId}:${action}:${refusal.reason}`, 1, KEY_AUDIT_WINDOW_SECONDS, false);
+    if (first.allowed) await this.keys.recordKeyRefusal(action, refusal);
   }
 
   private async limit(group: RateLimitGroup, subject: string): Promise<void> {

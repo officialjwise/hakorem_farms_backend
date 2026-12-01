@@ -8,7 +8,7 @@ import pino from 'pino';
 import { parse } from 'yaml';
 import { AppModule } from '../../src/app.module';
 import { loadConfig } from '../../src/platform/config/app-config';
-import { OPERATION_METADATA, POLICY_PERMISSION, type OperationSpec } from '../../src/platform/http/operation';
+import { acceptsApiKey, OPERATION_METADATA, POLICY_PERMISSION, type OperationSpec } from '../../src/platform/http/operation';
 import type { Json } from './yaml-emitter';
 
 type JsonObject = { [key: string]: Json };
@@ -139,6 +139,9 @@ function mismatches(route: Route, spec: OperationSpec, fragment: JsonObject, fil
     if (!schemes.includes(REALM_SCHEME[realm])) {
       problems.push(`${where}: the route accepts ${realm} sessions but security does not list ${REALM_SCHEME[realm]}`);
     }
+  }
+  if (schemes.includes('apiKey') !== acceptsApiKey(spec)) {
+    problems.push(`${where}: security ${acceptsApiKey(spec) ? 'should' : 'should not'} list apiKey (ADR-0112)`);
   }
   if (route.method === 'get' && fragment['requestBody'] !== undefined) {
     problems.push(`${where}: a GET operation declares a request body`);

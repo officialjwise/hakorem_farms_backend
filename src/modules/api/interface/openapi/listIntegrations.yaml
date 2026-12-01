@@ -1,0 +1,126 @@
+operationId: listIntegrations
+tags:
+  - api
+summary: "List integrations"
+description: "FR-API-007, ADR-0112 (2.60.0). The integrations whose every branch the caller reads integrations at, by id, each with its roles, the whole branches they are granted at (`branchIds`), its live keys (`credentialCount`) and, until B12 continued 14 builds webhooks, `webhookEndpointCount` 0.\n\nPermission: `api.integration.read`."
+x-permission: api.integration.read
+x-error-codes:
+  - VALIDATION_FAILED
+  - UNAUTHENTICATED
+  - FORBIDDEN
+  - RATE_LIMITED
+parameters:
+  - name: cursor
+    in: query
+    required: false
+    schema:
+      type: string
+  - name: limit
+    in: query
+    required: false
+    schema:
+      $ref: "#/components/schemas/PageLimit"
+security:
+  - staffSession: []
+  - apiKey: []
+responses:
+  "200":
+    description: OK
+    headers:
+      X-Correlation-Id:
+        $ref: "#/components/headers/CorrelationId"
+    content:
+      application/json:
+        schema:
+          $ref: "#/components/schemas/IntegrationPage"
+        examples:
+          default:
+            value:
+              data:
+                - id: "019a7a9a-9c0d-7844-bd7c-8d12dfd005f0"
+                  name: "Accounting export"
+                  principalId: "019a7b19-1f86-7992-aeca-a1f592b71ad3"
+                  ownerContact: "Efua Asante, accountant"
+                  purpose: "Monthly journal export to the external accounting package"
+                  status: ACTIVE
+                  roles:
+                    - INTEGRATION_ACCOUNTING
+                  branchIds:
+                    - "019a7a90-0b1c-7d2e-8f30-4a5b6c7d8e9f"
+                  credentialCount: 1
+                  webhookEndpointCount: 0
+                  version: 1
+                - id: "019a7a95-2c0a-7b48-a080-bd527bb33630"
+                  name: "Hotel ordering portal"
+                  principalId: "019a7b19-3e75-7375-b8ae-402d0c68b90a"
+                  ownerContact: "Royal Palm Hotel IT, it@royalpalm.example"
+                  purpose: "Hotel places standing orders through its procurement system"
+                  status: ACTIVE
+                  roles:
+                    - INTEGRATION_ORDERING
+                  branchIds:
+                    - "019a7a90-0b1c-7d2e-8f30-4a5b6c7d8e9f"
+                  credentialCount: 1
+                  webhookEndpointCount: 1
+                  version: 1
+                - id: "019a7a9a-f8da-75ee-ab26-67b94ce3e097"
+                  name: "Uptime monitor"
+                  principalId: "019a7b19-5d64-7d59-8291-de6486195742"
+                  ownerContact: "Backend on-call"
+                  purpose: "Reads /health every minute"
+                  status: ACTIVE
+                  roles:
+                    - INTEGRATION_HEALTH
+                  branchIds:
+                    - "019a7a90-0b1c-7d2e-8f30-4a5b6c7d8e9f"
+                  credentialCount: 1
+                  webhookEndpointCount: 0
+                  version: 1
+                - id: "019a7b19-7c53-773c-9c74-7c9bffcaf579"
+                  name: "Supplier price feed"
+                  principalId: "019a7b19-9b42-7120-a658-1ad3797b93b1"
+                  ownerContact: "Ashanti Feeds IT"
+                  purpose: "Pushes weekly feed prices"
+                  status: ACTIVE
+                  roles:
+                    - INTEGRATION_SUPPLIER
+                  branchIds:
+                    - "019a7a90-0b1c-7d2e-8f30-4a5b6c7d8e9f"
+                  credentialCount: 1
+                  webhookEndpointCount: 0
+                  version: 1
+                - id: "019a7b19-ba31-7b03-b03b-b90af32c31e8"
+                  name: "Website chat"
+                  principalId: "019a7b19-d920-74e7-8a1f-57426cddd020"
+                  ownerContact: "Marketing agency"
+                  purpose: "Reads the public catalogue"
+                  status: SUSPENDED
+                  roles:
+                    - INTEGRATION_CATALOGUE
+                  branchIds:
+                    - "019a7a90-0b1c-7d2e-8f30-4a5b6c7d8e9f"
+                  credentialCount: 1
+                  webhookEndpointCount: 0
+                  version: 1
+              page:
+                nextCursor: null
+                limit: 25
+                hasMore: false
+          empty:
+            summary: "Nothing matches: no rows and no next page"
+            value:
+              data: []
+              page:
+                nextCursor: null
+                limit: 25
+                hasMore: false
+  "400":
+    $ref: "#/components/responses/BadRequest"
+  "401":
+    $ref: "#/components/responses/Unauthenticated"
+  "403":
+    $ref: "#/components/responses/Forbidden"
+  "429":
+    $ref: "#/components/responses/RateLimited"
+  "500":
+    $ref: "#/components/responses/InternalError"

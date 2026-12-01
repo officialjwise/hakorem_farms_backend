@@ -1,0 +1,76 @@
+operationId: createIntegration
+tags:
+  - api
+summary: "Register an integration"
+description: "FR-API-007, ADR-0112, A-432 (2.60.0). A third party allowed to call the API with its own keys: its own identity (`principalId`), and a reach that is exactly `roleIds` granted at the whole branches `branchIds` (each one where the caller manages integrations, 403 otherwise; when left out, every branch where the caller does). 422 `INTEGRATION_SCOPE_TOO_WIDE` names every broken rule at once (`details[].code`): `TOTP_ROLE`, `STEP_UP` (a permission needing a fresh second factor), `ADMINISTRATION` (IAM, AUD or API), `INVESTOR` (CAP), `COUNTER` (POS), `NOT_HELD_BY_MAKER` (a permission the caller does not hold whole-branch at a branch named), `ROLE_UNKNOWN`, `NO_ROLE`, `NO_BRANCH`; the refusal is audited and on the daily exception report (abuse case 78). 422 `INTEGRATION_NAME_TAKEN` when a live integration has the name. Keyed and audited.\n\nPermission: `api.integration.manage`.\n\nRequires step-up: a TOTP code entered within the last five minutes on this session."
+x-permission: api.integration.manage
+x-requires-step-up: true
+x-error-codes:
+  - VALIDATION_FAILED
+  - IDEMPOTENCY_KEY_REQUIRED
+  - IDEMPOTENCY_KEY_REUSED
+  - UNAUTHENTICATED
+  - FORBIDDEN
+  - CSRF_TOKEN_INVALID
+  - ORIGIN_NOT_ALLOWED
+  - STEP_UP_REQUIRED
+  - TOTP_ENROLMENT_REQUIRED
+  - INTEGRATION_SCOPE_TOO_WIDE
+  - INTEGRATION_NAME_TAKEN
+  - RATE_LIMITED
+parameters:
+  - $ref: "#/components/parameters/IdempotencyKey"
+  - $ref: "#/components/parameters/CsrfToken"
+security:
+  - staffSession: []
+  - apiKey: []
+requestBody:
+  required: true
+  content:
+    application/json:
+      schema:
+        $ref: "#/components/schemas/IntegrationCreate"
+      example:
+        name: "Hotel ordering portal"
+        ownerContact: "Royal Palm Hotel IT, it@royalpalm.example"
+        purpose: "Hotel places standing orders through its procurement system"
+        roleIds:
+          - "019a7b19-f80f-7eca-9402-f579e68e6e57"
+responses:
+  "201":
+    description: OK
+    headers:
+      X-Correlation-Id:
+        $ref: "#/components/headers/CorrelationId"
+    content:
+      application/json:
+        schema:
+          $ref: "#/components/schemas/Integration"
+        example:
+          id: "019a7a9a-9c0d-7844-bd7c-8d12dfd005f0"
+          name: "Accounting export"
+          principalId: "019a7b19-1f86-7992-aeca-a1f592b71ad3"
+          ownerContact: "Efua Asante, accountant"
+          purpose: "Monthly journal export to the external accounting package"
+          status: ACTIVE
+          roles:
+            - INTEGRATION_ACCOUNTING
+          branchIds:
+            - "019a7a90-0b1c-7d2e-8f30-4a5b6c7d8e9f"
+          credentialCount: 1
+          webhookEndpointCount: 0
+          version: 1
+  "400":
+    $ref: "#/components/responses/BadRequest"
+  "401":
+    $ref: "#/components/responses/Unauthenticated"
+  "403":
+    $ref: "#/components/responses/Forbidden"
+  "409":
+    $ref: "#/components/responses/Conflict"
+  "422":
+    $ref: "#/components/responses/BusinessRuleViolation"
+  "429":
+    $ref: "#/components/responses/RateLimited"
+  "500":
+    $ref: "#/components/responses/InternalError"

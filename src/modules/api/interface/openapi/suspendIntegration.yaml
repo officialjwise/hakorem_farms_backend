@@ -1,0 +1,80 @@
+operationId: suspendIntegration
+tags:
+  - api
+summary: "Suspend an integration and its keys"
+description: "FR-API-007, ADR-0112 (2.60.0). Stops the integration at once: its identity is disabled, so every key and grant it has stops working until it is resumed. Needs a fresh step-up, as every change to an integration or a key does (A-433). 422 `INVALID_STATE_TRANSITION` when already suspended. Keyed and audited with the reason.\n\nPermission: `api.integration.manage`.\n\nRequires step-up: a TOTP code entered within the last five minutes on this session."
+x-permission: api.integration.manage
+x-requires-step-up: true
+x-error-codes:
+  - VALIDATION_FAILED
+  - IDEMPOTENCY_KEY_REQUIRED
+  - IDEMPOTENCY_KEY_REUSED
+  - UNAUTHENTICATED
+  - FORBIDDEN
+  - CSRF_TOKEN_INVALID
+  - ORIGIN_NOT_ALLOWED
+  - STEP_UP_REQUIRED
+  - TOTP_ENROLMENT_REQUIRED
+  - NOT_FOUND
+  - INVALID_STATE_TRANSITION
+  - RATE_LIMITED
+parameters:
+  - name: id
+    in: path
+    required: true
+    schema:
+      type: string
+      format: uuid
+  - $ref: "#/components/parameters/IdempotencyKey"
+  - $ref: "#/components/parameters/CsrfToken"
+security:
+  - staffSession: []
+  - apiKey: []
+requestBody:
+  required: true
+  content:
+    application/json:
+      schema:
+        $ref: "#/components/schemas/ReasonRequest"
+      example:
+        reason: "Unexpected request volume from the chat widget"
+responses:
+  "200":
+    description: OK
+    headers:
+      X-Correlation-Id:
+        $ref: "#/components/headers/CorrelationId"
+    content:
+      application/json:
+        schema:
+          $ref: "#/components/schemas/Integration"
+        example:
+          id: "019a7a9a-9c0d-7844-bd7c-8d12dfd005f0"
+          name: "Accounting export"
+          principalId: "019a7b19-1f86-7992-aeca-a1f592b71ad3"
+          ownerContact: "Efua Asante, accountant"
+          purpose: "Monthly journal export to the external accounting package"
+          status: ACTIVE
+          roles:
+            - INTEGRATION_ACCOUNTING
+          branchIds:
+            - "019a7a90-0b1c-7d2e-8f30-4a5b6c7d8e9f"
+          credentialCount: 1
+          webhookEndpointCount: 0
+          version: 1
+  "400":
+    $ref: "#/components/responses/BadRequest"
+  "401":
+    $ref: "#/components/responses/Unauthenticated"
+  "403":
+    $ref: "#/components/responses/Forbidden"
+  "404":
+    $ref: "#/components/responses/NotFound"
+  "409":
+    $ref: "#/components/responses/Conflict"
+  "422":
+    $ref: "#/components/responses/BusinessRuleViolation"
+  "429":
+    $ref: "#/components/responses/RateLimited"
+  "500":
+    $ref: "#/components/responses/InternalError"

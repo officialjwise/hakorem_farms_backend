@@ -44,7 +44,7 @@ export class FilesController {
   constructor(@Inject(Files) private readonly files: Files) {}
 
   @Post()
-  @Operation({ operationId: 'uploadFile', access: 'SESSION', realms: ['STAFF', 'CUSTOMER', 'INVESTOR'], permission: 'platform.file.upload', idempotent: true, csrf: true, rateLimit: 'console' })
+  @Operation({ operationId: 'uploadFile', refusesApiKey: true, access: 'SESSION', realms: ['STAFF', 'CUSTOMER', 'INVESTOR'], permission: 'platform.file.upload', idempotent: true, csrf: true, rateLimit: 'console' })
   @UseInterceptors(DeclaredLengthCap, FileInterceptor('file', { limits: { fileSize: LARGEST_CAP_BYTES, files: 1, fields: 1, parts: 2 } }))
   async uploadFile(
     @CurrentActor() actor: Actor | undefined,
@@ -62,13 +62,13 @@ export class FilesController {
   }
 
   @Get(':id')
-  @Operation({ operationId: 'getFile', access: 'SESSION', realms: ['STAFF', 'CUSTOMER', 'INVESTOR'], permission: 'platform.file.read', idempotent: false, csrf: false, rateLimit: 'console' })
+  @Operation({ operationId: 'getFile', refusesApiKey: true, access: 'SESSION', realms: ['STAFF', 'CUSTOMER', 'INVESTOR'], permission: 'platform.file.read', idempotent: false, csrf: false, rateLimit: 'console' })
   getFile(@CurrentActor() actor: Actor | undefined, @Param('id', zodPipe(IdParam)) id: string): Promise<StoredFileView> {
     return this.files.getFile(actor, id);
   }
 
   @Post(':id/signed-url')
-  @Operation({ operationId: 'createFileSignedUrl', access: 'SESSION', realms: ['STAFF', 'CUSTOMER', 'INVESTOR'], permission: 'platform.file.read', idempotent: false, csrf: true, rateLimit: 'console' })
+  @Operation({ operationId: 'createFileSignedUrl', refusesApiKey: true, access: 'SESSION', realms: ['STAFF', 'CUSTOMER', 'INVESTOR'], permission: 'platform.file.read', idempotent: false, csrf: true, rateLimit: 'console' })
   async createFileSignedUrl(@CurrentActor() actor: Actor | undefined, @Param('id', zodPipe(IdParam)) id: string, @Res({ passthrough: true }) res: Response): Promise<SignedUrlView> {
     const link = await this.files.createFileSignedUrl(actor, id);
     res.status(200);

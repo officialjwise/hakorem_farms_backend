@@ -127,6 +127,8 @@ export default defineConfig({
         ...fullCoverage('src/modules/iam/domain/role-admin.ts'), // B04e continued: role changes beyond the actor, own roles, TOTP roles
         ...fullCoverage('src/modules/iam/domain/approval.ts'), // B04e continued: deciding, withdrawing, the shown status
         ...fullCoverage('src/modules/iam/domain/self-service.ts'), // B04e continued: phone codes, attempts, reset tokens
+        ...fullCoverage('src/modules/iam/domain/integration-scope.ts'), // B12 continued 13: an integration key's scope and life
+        ...fullCoverage('src/modules/api/domain/**/*.ts'), // B12 continued 13: integrations
         ...fullCoverage('src/modules/doc/domain/file-use.ts'), // B04e continued 2: upload allow-lists, SA-11 caps, what is served
         ...fullCoverage('src/platform/storage/content-sniffer.ts'), // B04e continued 2: the type from the bytes (SC-12)
         ...fullCoverage('src/modules/shp/domain/**/*.ts'), // B07 continued 2: storefront line estimates, fees, totals, reservation spread, levels

@@ -48,6 +48,9 @@ describe('0155 rolls back and applies again over archived documents', () => {
       rolledBack.push(step.name);
     }
     expect(rolledBack).toEqual([
+      '0407_api_integrations',
+      '0406_iam_grant_api_permissions',
+      '0405_iam_api_credentials',
       '0404_rpt_egg_reports',
       '0403_inv_publish_goods_receipt_rejections',
       '0402_del_publish_delivery_write_off',

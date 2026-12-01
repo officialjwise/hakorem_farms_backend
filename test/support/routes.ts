@@ -206,6 +206,12 @@ export const VALID_BODY: Readonly<Record<string, object>> = {
   // B12 continued 9: a daily schedule and a pause.
   createReportSchedule: { reportCode: 'SALES_SUMMARY', parameters: { relativeDate: 'YESTERDAY' }, cron: '30 6 * * *', format: 'PDF', recipientIds: [randomUUID()] },
   updateReportSchedule: { version: 1, isActive: false },
+  createIntegration: { name: 'Walk integration', ownerContact: 'Walk desk', purpose: 'Walks the routes', roleIds: [randomUUID()] },
+  updateIntegration: { version: 1, purpose: 'Walks the routes' },
+  suspendIntegration: { reason: 'Walk' },
+  resumeIntegration: { reason: 'Walk' },
+  createApiCredential: { integrationId: randomUUID(), rateLimitPerMinute: 60 },
+  revokeApiCredential: { reason: 'Walk' },
   // B10 continued 4: one link of a quote version revoked with its reason.
   revokeQuoteLink: { reason: 'Sent to the wrong WhatsApp number' },
   draftSupplierClaimCreditNote: { originalInvoiceId: randomUUID(), supplierInvoiceNo: 'APF-CN-0701', invoiceDate: '2026-11-17' },

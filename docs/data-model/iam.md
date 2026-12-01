@@ -137,14 +137,16 @@ Keys for integrations.
 | --- | --- | --- | --- |
 | `id` | `uuid` | PK | |
 | `principal_id` | `uuid` | NOT NULL, FK `iam.principal` | The integration's identity |
-| `key_prefix` | `text` | NOT NULL, UNIQUE | Shown in listings to identify a key |
-| `key_hash` | `bytea` | NOT NULL | The key is shown once and stored hashed |
-| `expires_at` | `timestamptz` | NULL | |
-| `last_used_at` | `timestamptz` | NULL | |
-| `rate_limit_per_minute` | `integer` | NOT NULL, CHECK `> 0` | Per-key rate limit |
-| `revoked_at` | `timestamptz` | NULL | Rotation |
+| `key_prefix` | `text` | NOT NULL, UNIQUE, CHECK `hk_live_` and eight letters or digits | Shown in listings to identify a key; finds it at authentication |
+| `key_hash` | `bytea` | NOT NULL, CHECK 32 bytes | The SHA-256 of the whole key: the key is shown once and stored only hashed |
+| `expires_at` | `timestamptz` | NULL, CHECK after `created_at` | The application always sets one, a year at most (A-433) |
+| `last_used_at` | `timestamptz` | NULL | Moved at most once a minute |
+| `rate_limit_per_minute` | `integer` | NOT NULL, CHECK 1 to 600 | Per-key rate limit |
+| `revoked_at` | `timestamptz` | NULL | When the key ends: now on revocation, 24 hours ahead on rotation; only ever comes sooner |
+| `revoked_by`, `revoke_reason` | `uuid` FK `iam.principal`, `text` | NULL, all set with `revoked_at` | Who ended it and why |
+| `replaced_by_id` | `uuid` | NULL, FK `iam.api_credential`, UNIQUE, set once with `revoked_at` | The key a rotation issued |
 
-Standard columns: `MASTER`.
+Standard columns: `MASTER`. Built in B12 continued 13 (migration 0405, ADR-0112): a key belongs to an `API_KEY` principal, is issued live and unused, and nothing of it changes but its use, its end, its expiry (only sooner) and its rotation link (`iam.api_credential_guard`).
 
 ### `iam.permission` · LOOKUP
 

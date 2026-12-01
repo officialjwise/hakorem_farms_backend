@@ -30,6 +30,10 @@ regexes = [
   # this platform's own key and webhook-secret formats; no running system has ever issued one.
   '''hk_live_R8xT\.9f8c2b7e41d6a3c05b9e7f1a2d4c6e8b''',
   '''whsec_4c1f9e27b0a85d63e2f17c9a0b4d68e1''',
+  # B12 continued 13 (commit 17b980b on branch b12c13-public-api): an invented key prefix in a unit test of the
+  # exception report's summaries, eight characters with no secret after it; never issued, and replaced in the next
+  # commit by a low-entropy one. A prefix alone opens nothing (ADR-0112).
+  '''hk_live_AbCd1234''',
   # contract examples: UUIDv7 identifiers of example records
   '''019a7a86-ac02-78a8-ade0-935170bb0c2f''',
   '''019a7a86-caf1-728b-b7c3-3188ea6caa66''',

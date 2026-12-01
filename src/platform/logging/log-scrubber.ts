@@ -9,6 +9,9 @@ const SENSITIVE_KEY = /pass(word)?|secret|token|pin[-_]?(salt|hash)$|authori[sz]
 /** Ghana numbers in E.164 (+233 and nine digits) or national form (0 and nine digits), with optional spaces or dashes. */
 const PHONE_NUMBER = /(?:\+233|\b0)(?:[\s-]?\d){9}\b/g;
 
+/** An integration's API key (ADR-0112): its prefix is kept, so a log line still says which key; the secret never is. */
+const INTEGRATION_KEY_FORM = /\b(hk_live_[A-Za-z0-9]{8})\.[A-Za-z0-9_-]+/g;
+
 export const REDACTED = '[redacted]';
 
 /** Whether a field of this name holds a secret that is never logged, audited or published (ADR-0022). */
@@ -22,7 +25,7 @@ function maskPhone(match: string): string {
 }
 
 export function scrubString(value: string): string {
-  return value.replace(PHONE_NUMBER, maskPhone);
+  return value.replace(INTEGRATION_KEY_FORM, `$1.${REDACTED}`).replace(PHONE_NUMBER, maskPhone);
 }
 
 export function scrub(value: unknown, depth = 0): unknown {

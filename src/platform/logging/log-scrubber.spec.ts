@@ -77,4 +77,9 @@ describe('log scrubbing (SC-08, ENGINEERING_STANDARDS section 4)', () => {
     expect(line).toMatchObject({ phone: '***456', token: REDACTED, orderId: 'O-1', msg: 'receipt sent to ***567', level: 'info' });
     expect(lines[0]).not.toMatch(/244123456|201234567|abc\.def/);
   });
+
+  it('keeps an API key’s prefix and redacts its secret inside any string (ADR-0112)', () => {
+    const secret = 'Zq3_-'.repeat(8) + 'abc';
+    expect(scrubString(`refused hk_live_AbCd1234.${secret} at noon`)).toBe(`refused hk_live_AbCd1234.${REDACTED} at noon`);
+  });
 });

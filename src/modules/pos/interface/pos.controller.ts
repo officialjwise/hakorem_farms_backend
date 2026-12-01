@@ -45,13 +45,13 @@ export class PosController {
   /** One's own till PIN, sent as the verifier the till derived (CR-032, ADR-0080); the server never takes a PIN. */
   @Put('pos/till-pin')
   @HttpCode(200)
-  @Operation({ operationId: 'setTillPin', ...WRITE, permission: 'pos.pin.set' })
+  @Operation({ operationId: 'setTillPin', refusesApiKey: true, ...WRITE, permission: 'pos.pin.set' })
   setTillPin(@CurrentActor() actor: Actor | undefined, @Body(zodPipe(TillPinSet)) body: z.infer<typeof TillPinSet>, @IdempotencyKeyHeader() key: string, @Res({ passthrough: true }) res: Response): Promise<TillPinStatusView> {
     return reply(res, this.pins.set(actor, body, key));
   }
 
   @Get('registers/:id/pin-verifiers')
-  @Operation({ operationId: 'listTillPinVerifiers', ...READ, permission: 'pos.sale.create' })
+  @Operation({ operationId: 'listTillPinVerifiers', refusesApiKey: true, ...READ, permission: 'pos.sale.create' })
   listTillPinVerifiers(@CurrentActor() actor: Actor | undefined, @Param('id', zodPipe(IdParam)) id: string, @Headers('x-device-credential') deviceCredential: string | undefined): Promise<TillPinVerifierListView> {
     return this.pins.verifiers(actor, id, deviceCredential);
   }
@@ -59,7 +59,7 @@ export class PosController {
   /** Per-record exactly-once by each try's and sign-out's client id, so the report takes no `Idempotency-Key`. */
   @Post('registers/:id/pin-events')
   @HttpCode(200)
-  @Operation({ operationId: 'reportTillPinEvents', access: 'SESSION', realms: ['STAFF'], idempotent: false, csrf: true, rateLimit: 'console', permission: 'pos.sale.create' })
+  @Operation({ operationId: 'reportTillPinEvents', refusesApiKey: true, access: 'SESSION', realms: ['STAFF'], idempotent: false, csrf: true, rateLimit: 'console', permission: 'pos.sale.create' })
   reportTillPinEvents(
     @CurrentActor() actor: Actor | undefined,
     @Param('id', zodPipe(IdParam)) id: string,
@@ -70,7 +70,7 @@ export class PosController {
   }
 
   @Get('shifts/:id/witnesses')
-  @Operation({ operationId: 'listShiftWitnesses', ...READ, permission: 'pos.cash.move' })
+  @Operation({ operationId: 'listShiftWitnesses', refusesApiKey: true, ...READ, permission: 'pos.cash.move' })
   listShiftWitnesses(@CurrentActor() actor: Actor | undefined, @Param('id', zodPipe(IdParam)) id: string): Promise<ShiftWitnessListView> {
     return this.shifts.listWitnesses(actor, id);
   }
@@ -78,13 +78,13 @@ export class PosController {
   /** Per-sale exactly-once by the sale's client id, so the batch takes no `Idempotency-Key` (OFFLINE_SYNC 4.1). */
   @Post('pos/sync')
   @HttpCode(200)
-  @Operation({ operationId: 'syncOfflineSales', access: 'SESSION', realms: ['STAFF'], idempotent: false, csrf: true, rateLimit: 'console', permission: 'pos.sale.create' })
+  @Operation({ operationId: 'syncOfflineSales', refusesApiKey: true, access: 'SESSION', realms: ['STAFF'], idempotent: false, csrf: true, rateLimit: 'console', permission: 'pos.sale.create' })
   syncOfflineSales(@CurrentActor() actor: Actor | undefined, @Body(zodPipe(OfflineSyncBatch)) body: z.infer<typeof OfflineSyncBatch>, @Headers('x-device-credential') deviceCredential: string | undefined): Promise<OfflineSyncResultView> {
     return this.offline.sync(actor, body, deviceCredential);
   }
 
   @Get('registers/:id/offline-pack')
-  @Operation({ operationId: 'getOfflinePack', ...READ, permission: 'pos.sale.create' })
+  @Operation({ operationId: 'getOfflinePack', refusesApiKey: true, ...READ, permission: 'pos.sale.create' })
   getOfflinePack(@CurrentActor() actor: Actor | undefined, @Param('id', zodPipe(IdParam)) id: string, @Headers('x-device-credential') deviceCredential: string | undefined): Promise<OfflinePackView> {
     return this.packs.get(actor, id, deviceCredential);
   }
@@ -96,7 +96,7 @@ export class PosController {
   }
 
   @Post('registers/:id/held-sales')
-  @Operation({ operationId: 'holdSale', ...WRITE, permission: 'pos.sale.create' })
+  @Operation({ operationId: 'holdSale', refusesApiKey: true, ...WRITE, permission: 'pos.sale.create' })
   holdSale(
     @CurrentActor() actor: Actor | undefined,
     @Param('id', zodPipe(IdParam)) id: string,
@@ -109,7 +109,7 @@ export class PosController {
   }
 
   @Delete('held-sales/:id')
-  @Operation({ operationId: 'recallHeldSale', ...WRITE, permission: 'pos.sale.create' })
+  @Operation({ operationId: 'recallHeldSale', refusesApiKey: true, ...WRITE, permission: 'pos.sale.create' })
   recallHeldSale(
     @CurrentActor() actor: Actor | undefined,
     @Param('id', zodPipe(IdParam)) id: string,
@@ -121,7 +121,7 @@ export class PosController {
   }
 
   @Post('pos/sales')
-  @Operation({ operationId: 'completeCounterSale', ...WRITE, permission: 'pos.sale.create' })
+  @Operation({ operationId: 'completeCounterSale', refusesApiKey: true, ...WRITE, permission: 'pos.sale.create' })
   completeCounterSale(
     @CurrentActor() actor: Actor | undefined,
     @Body(zodPipe(CounterSale)) body: z.infer<typeof CounterSale>,
@@ -203,7 +203,7 @@ export class PosController {
   }
 
   @Post('shifts')
-  @Operation({ operationId: 'openShift', ...WRITE, permission: 'pos.shift.open' })
+  @Operation({ operationId: 'openShift', refusesApiKey: true, ...WRITE, permission: 'pos.shift.open' })
   openShift(
     @CurrentActor() actor: Actor | undefined,
     @Body(zodPipe(ShiftOpen)) body: z.infer<typeof ShiftOpen>,
@@ -231,7 +231,7 @@ export class PosController {
   }
 
   @Post('shifts/:id/cash-movements')
-  @Operation({ operationId: 'recordCashMovement', ...WRITE, permission: 'pos.cash.move' })
+  @Operation({ operationId: 'recordCashMovement', refusesApiKey: true, ...WRITE, permission: 'pos.cash.move' })
   recordCashMovement(
     @CurrentActor() actor: Actor | undefined,
     @Param('id', zodPipe(IdParam)) id: string,
@@ -255,7 +255,7 @@ export class PosController {
   }
 
   @Post('shifts/:id/close')
-  @Operation({ operationId: 'closeShift', ...WRITE, permission: 'pos.shift.close' })
+  @Operation({ operationId: 'closeShift', refusesApiKey: true, ...WRITE, permission: 'pos.shift.close' })
   closeShift(
     @CurrentActor() actor: Actor | undefined,
     @Param('id', zodPipe(IdParam)) id: string,

@@ -384,7 +384,8 @@ Each card gives: what the module owns, its public interface (the services export
 ### API: integrations (layer 11)
 
 - **Owns:** schema `api`. Integrations, webhook endpoints, webhook deliveries, accounting exports.
-- **Public interface:** none used by other modules.
+- **Public interface:** none used by other modules. `Integrations` is exported for the wiring, the seed and the tests.
+- **Built in B12 continued 13 (ADR-0112):** integrations and their keys (`api.integration`; the keys are IAM's). Webhooks and the accounting export are B12 continued 14's.
 - **Imports:** platform, IAM, FIN (accounting export).
 - **Subscribes (A):** every event an endpoint has registered for.
 

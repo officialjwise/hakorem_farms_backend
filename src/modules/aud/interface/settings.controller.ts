@@ -14,7 +14,7 @@ export class SettingsController {
   constructor(@Inject(SettingsAdmin) private readonly admin: SettingsAdmin) {}
 
   @Put('admin/settings/:key')
-  @Operation({ operationId: 'updateSetting', access: 'SESSION', realms: ['STAFF'], idempotent: true, csrf: true, rateLimit: 'console', permission: 'aud.setting.manage' })
+  @Operation({ operationId: 'updateSetting', refusesApiKey: true, access: 'SESSION', realms: ['STAFF'], idempotent: true, csrf: true, rateLimit: 'console', permission: 'aud.setting.manage' })
   async updateSetting(
     @CurrentActor() actor: Actor | undefined,
     @Param('key', zodPipe(SettingKeyParam)) key: string,

@@ -72,6 +72,16 @@ Version numbers follow semantic versioning: a major bump breaks an existing clie
 - **1.50.0, LOUD:** `createOrder` answers **202 `ApprovalPending`** (kind `PRICE_OVERRIDE`) where it answered 422 `PRICE_OVERRIDE_NEEDS_APPROVAL` for a price outside the band or below list beyond the seller's limit.
 - Earlier LOUD changes, each on an operation that was still planned when it changed, are in their entries below and in "Reading 1.5.0 to 1.37.0 cold".
 
+## 2.60.0 (2026-12-01, B12 continued 13, integrations and their API keys)
+
+Minor (ADR-0112, A-432 to A-435; migrations 0405 to 0407). No field, parameter or status of an implemented operation removed, renamed or retyped. Ten planned operations are now served, and the planned `Integration` gains one required field before any client was served it.
+
+- **Served:** `listIntegrations`, `createIntegration`, `getIntegration`, `updateIntegration`, `suspendIntegration`, `resumeIntegration`, `listApiCredentials`, `createApiCredential`, `rotateApiCredential`, `revokeApiCredential` (FR-API-007), each with its description, `x-error-codes` and examples; 627 operations from code, 42 planned.
+- **`Integration.branchIds`** (required) and an optional **`branchIds`** on `IntegrationCreate` and `IntegrationUpdate` (A-432): the whole branches the integration's roles are granted at.
+- **New error codes:** `INTEGRATION_SCOPE_TOO_WIDE`, `INTEGRATION_NAME_TAKEN`, `API_CREDENTIAL_INVALID`, `API_CREDENTIAL_ENDED`, `API_KEY_SHOWN_ONCE` (422).
+- **`apiKey` is now accepted** wherever the contract lists it (since 1.0.0 a bearer key answered 401, A-084). **`approveRequest` and `rejectRequest` no longer list `apiKey`:** a key never decides an approval (they never accepted one). Every other operation's `security` is unchanged; the generator now fails when a fragment's `apiKey` and its route disagree (ADR-0112).
+- The `apiKey` security scheme is unchanged (`Authorization: Bearer hk_live_<prefix>.<secret>`).
+
 ## 2.59.0 (2026-12-01, B12 continued 12, a payment's waiting approval)
 
 Minor (ADR-0111, A-429, A-430; no migration). No field, parameter or status of an implemented operation removed, renamed or retyped; no operation added. **LOUD:** two existing answers gain a required, nullable field.

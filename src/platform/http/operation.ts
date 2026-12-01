@@ -52,6 +52,29 @@ export interface OperationSpec {
    * grants nothing: the handler still decides who may reach what (a guest's cart by its token).
    */
   readonly publicActor?: Actor;
+  /**
+   * The route takes no integration's API key although `acceptsApiKey`'s rule would allow one: the counter's device
+   * operations, the file store, supplier payout details and settings, which the contract has never offered a key
+   * (ADR-0112). A key on it is 403.
+   */
+  readonly refusesApiKey?: true;
+}
+
+/**
+ * Whether an integration's API key may call the route (ADR-0112): a staff operation whose handler checks one fixed
+ * permission, and nothing a person does for themselves, decides under an approval policy, or does on the way to a
+ * session. What the key may then do is its grants' to say, in the handler. The contract lists `apiKey` exactly here.
+ */
+export function acceptsApiKey(spec: OperationSpec): boolean {
+  return (
+    spec.access === 'SESSION' &&
+    spec.realms.includes('STAFF') &&
+    spec.permission !== null &&
+    spec.permissionByPolicy !== true &&
+    spec.acceptsLoginChallenge !== true &&
+    spec.allowedWithTemporaryPassword !== true &&
+    spec.refusesApiKey !== true
+  );
 }
 
 /** The contract's `x-permission` text for an operation whose permission the approval policy names. */
