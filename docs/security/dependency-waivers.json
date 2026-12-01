@@ -1,4 +1,17 @@
 {
   "$comment": "Dependency audit waivers (SECURE_CODING_STANDARDS, Pipeline; SEC-034). Each is dated, names the finding, the reason, the owner and an expiry, and is approved by the reviewer. scripts/check/audit-waivers.ts enforces them in CI: a waiver covers one advisory, in one package, only along the listed paths, until it expires; an expired waiver or one that matches nothing fails the build.",
-  "waivers": []
+  "waivers": [
+    {
+      "advisory": "GHSA-ghv9-86vm-4v8m",
+      "package": "cross-spawn",
+      "reason": "Command injection only on Windows when spawning batch files. cross-spawn 7.0.6 reaches us only through eslint, a development tool; nothing we build, test or deploy runs on Windows. The fix (7.1.x, published 2026-11-28 and 2026-11-29) is younger than the 14-day release-age floor (minimumReleaseAge, SC-20). On or before 2026-12-13, once cross-spawn 7.1.2 has passed the floor, remove this waiver and pin cross-spawn 7.1.2 by a pnpm override.",
+      "owner": "Owner",
+      "approvedBy": "Owner (decision of 2026-12-01)",
+      "approvedOn": "2026-12-01",
+      "expires": "2026-12-13",
+      "allowedPaths": [
+        ".>eslint>"
+      ]
+    }
+  ]
 }
