@@ -81,8 +81,16 @@ export function farmSeedApiWebhooks(): ServiceSeedUnit {
       const webhooks = app.get(Webhooks);
       let endpoint = (await pool.query<{ id: string; status: string; version: number }>('SELECT id, status, version FROM api.webhook_endpoint WHERE integration_id = $1 ORDER BY id LIMIT 1', [integration.id])).rows[0];
       if (endpoint === undefined) {
-        // The secret in the answer is dropped here, unread.
-        const created = await staff.as('owner', (owner) => webhooks.create(owner, integration.id, { url: SEED_WEBHOOK.url, eventTypes: [...SEED_WEBHOOK.eventTypes] }, uuidOf(key('hook'))));
+        let created: Awaited<ReturnType<Webhooks['create']>>;
+        try {
+          // The secret in the answer is dropped here, unread.
+          created = await staff.as('owner', (owner) => webhooks.create(owner, integration.id, { url: SEED_WEBHOOK.url, eventTypes: [...SEED_WEBHOOK.eventTypes] }, uuidOf(key('hook'))));
+        } catch (error) {
+          // An earlier run made it under this key (its table since rolled back and applied again, as the setup's second
+          // run does): the secret is shown once, so the replay is refused and there is nothing more to seed.
+          if ((error as { code?: unknown }).code === 'WEBHOOK_SECRET_SHOWN_ONCE') return { records: 0 };
+          throw error;
+        }
         endpoint = { id: created.body.endpoint.id, status: created.body.endpoint.status, version: created.body.endpoint.version };
       }
       if (endpoint.status !== 'ACTIVE') return { records: 0 };

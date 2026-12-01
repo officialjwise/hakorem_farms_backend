@@ -1,8 +1,10 @@
 import { randomUUID } from 'node:crypto';
+import { resolve } from 'node:path';
 import { ManualClock, toBusinessDate } from '@hakorem/kernel';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { EXCEPTION_KINDS } from '../../../src/modules/rpt/domain/exception-kinds';
-import { SEED_INTEGRATION } from '../../../src/seed/farm-api';
+import { migrate, rollback } from '../../../src/platform/database/migration-runner';
+import { SEED_INTEGRATION, SEED_WEBHOOK } from '../../../src/seed/farm-api';
 import { SEED_LABOUR_RUN, SEED_PORTAL_INVESTORS, SEED_REPORT_RUN, SEED_REPORT_SCHEDULE } from '../../../src/seed/farm-rpt';
 import { runSeedUnits } from '../../../src/seed/run-seed';
 import { seedUnits } from '../../../src/seed/seed-units';
@@ -148,6 +150,12 @@ describe('the seeded farm for reporting (B12 continued 4)', () => {
     expect((keys[0]!.revoked_at as Date).getTime()).toBeLessThanOrEqual(clock.now().getTime());
   });
 
+  it('holds the integration\'s webhook endpoint (B12 continued 14): at a documentation address, paused, nothing ever sent', async () => {
+    const endpoints = (await admin().query('SELECT url, event_types, status FROM api.webhook_endpoint')).rows;
+    expect(endpoints).toEqual([{ url: SEED_WEBHOOK.url, event_types: [...SEED_WEBHOOK.eventTypes], status: 'PAUSED' }]);
+    expect((await admin().query("SELECT count(*)::int AS n FROM api.webhook_delivery WHERE event_type <> 'api.WebhookTest'")).rows[0].n).toBe(0);
+  });
+
   it('writes nothing on a second run, and the seeded ledger still balances', async () => {
     const count = async () => (await admin().query<{ n: number }>("SELECT (SELECT count(*) FROM rpt.exception_item)::int + (SELECT count(*) FROM rpt.report_run)::int + (SELECT count(*) FROM rpt.report_schedule)::int + (SELECT count(*) FROM pur.purchase_order)::int + (SELECT count(*) FROM fin.journal_entry)::int + (SELECT count(*) FROM api.integration)::int + (SELECT count(*) FROM iam.api_credential)::int AS n")).rows[0]!.n;
     const before = await count();
@@ -155,5 +163,13 @@ describe('the seeded farm for reporting (B12 continued 4)', () => {
     expect(await count()).toBe(before);
     const balance = await admin().query<{ d: string; c: string }>("SELECT COALESCE(sum(amount_pesewas) FILTER (WHERE side = 'D'), 0)::text AS d, COALESCE(sum(amount_pesewas) FILTER (WHERE side = 'C'), 0)::text AS c FROM fin.journal_line");
     expect(balance.rows[0]!.d).toBe(balance.rows[0]!.c);
+  });
+
+  it('runs again after its last migration is rolled back and applied again, as the setup\'s second run does', async () => {
+    const migrations = resolve(process.cwd(), 'migrations');
+    expect(await rollback(database.url('admin'), migrations)).toMatchObject({ kind: 'ROLLED_BACK', name: '0410_api_webhooks' });
+    await migrate(database.url('admin'), migrations);
+    await runSeedUnits(database.pool('app'), api.app, units());
+    expect((await admin().query('SELECT count(*)::int AS n FROM api.integration')).rows[0].n).toBe(1);
   });
 });
