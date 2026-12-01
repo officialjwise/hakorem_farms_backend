@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ConfigError, loadConfig, publicMediaBaseUrl, receiptLinkTemplate } from './app-config';
+import { cardReturnUrl, ConfigError, loadConfig, publicMediaBaseUrl, receiptLinkTemplate } from './app-config';
 
 const VALID = {
   NODE_ENV: 'development',
@@ -132,10 +132,9 @@ describe('typed configuration', () => {
     expect(problemsFor({ ...configured, PAYSTACK_PAYER_EMAIL: 'payments@farm.examples.com.gh' })).toEqual([]);
   });
 
-  it('takes the card page’s return address only as an https address with no query or user (B09c, A-287 (b))', () => {
-    expect(problemsFor({ ...VALID, PAYSTACK_CARD_CALLBACK_URL: 'https://hakoremfarms.com/checkout/card-return' })).toEqual([]);
-    for (const url of ['http://hakoremfarms.com/checkout/card-return', 'https://hakoremfarms.com/checkout?next=https://evil.example', 'https://user@hakoremfarms.com/x', 'not a url']) {
-      expect(problemsFor({ ...VALID, PAYSTACK_CARD_CALLBACK_URL: url }), url).not.toEqual([]);
+  it('refuses a separate card return address: the card page returns to the shop’s own fixed route (CR-065, A-403)', () => {
+    for (const url of ['https://hakoremfarms.com/checkout/return', 'https://hakoremfarms.com/checkout/card-return']) {
+      expect(problemsFor({ ...VALID, PAYSTACK_CARD_CALLBACK_URL: url }), url).toEqual(['PAYSTACK_CARD_CALLBACK_URL is withdrawn (CR-065): the card page returns to RECEIPT_LINK_BASE_URL followed by /checkout/return']);
     }
   });
 
@@ -180,6 +179,15 @@ describe('typed configuration', () => {
 
   it('writes a message that lists each problem', () => {
     expect(new ConfigError(['REDIS_URL is missing']).message).toBe('configuration is invalid:\n  - REDIS_URL is missing');
+  });
+});
+
+describe('cardReturnUrl (CR-065, A-403)', () => {
+  it('is the fixed shop route /checkout/return under the shop’s configured address, with no query and nothing of an order', () => {
+    expect(cardReturnUrl({ RECEIPT_LINK_BASE_URL: 'https://shop.hakorem.test/' })).toBe('https://shop.hakorem.test/checkout/return');
+    expect(cardReturnUrl({ RECEIPT_LINK_BASE_URL: 'https://shop.hakorem.test' })).toBe('https://shop.hakorem.test/checkout/return');
+    expect(cardReturnUrl({ RECEIPT_LINK_BASE_URL: 'https://hakorem.test/shop' })).toBe('https://hakorem.test/shop/checkout/return');
+    expect(cardReturnUrl({ RECEIPT_LINK_BASE_URL: undefined })).toBeNull();
   });
 });
 

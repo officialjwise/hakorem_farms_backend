@@ -4,7 +4,7 @@ import type { AuditTrail } from '../../../platform/audit/audit-trail';
 import { currentRequestContext } from '../../../platform/context/request-context';
 import type { Transaction, UnitOfWork } from '../../../platform/database/unit-of-work';
 import type { DocumentRegistry } from '../../../platform/documents/document-registry';
-import { NotFoundError } from '../../../platform/errors/api-error';
+import { ApiError, NotFoundError } from '../../../platform/errors/api-error';
 import type { DomainEvents, EventEnvelope } from '../../../platform/events/domain-events';
 import type { Idempotency, StoredResponse } from '../../../platform/idempotency/idempotency';
 import type { Settings } from '../../../platform/settings/settings';
@@ -20,6 +20,7 @@ import type { ProviderPayments } from '../../pay';
 import { cedis, STOREFRONT_ACTOR, type CatalogueListing } from './catalogue';
 import type { CartProductView, Carts, GuestToken } from './carts';
 import {
+  CardPageUnavailableError,
   CartEmptyError,
   CartNotActiveError,
   CheckoutInvalidError,
@@ -367,7 +368,15 @@ export class Checkouts {
     // Outside any transaction: the charge is sent, or sent again on a replay after a timeout, with the same reference.
     if (body.paymentMethod === 'CARD' && stored.body.payment !== null) {
       // The card's hosted page, opened after the order committed, or the page a replay already opened (A-287 (d)).
-      const page = await this.providerPayments.openCardPage(stored.body.payment.paymentId);
+      // A page that cannot be opened answers 503 naming the order placed (CR-065, A-403): its number and the tracking
+      // token this answer carries, so the shop can name it and track it.
+      let page: Awaited<ReturnType<ProviderPayments['openCardPage']>>;
+      try {
+        page = await this.providerPayments.openCardPage(stored.body.payment.paymentId);
+      } catch (error) {
+        if (error instanceof ApiError && error.code === 'PAYMENT_PROVIDER_UNAVAILABLE') throw new CardPageUnavailableError({ orderNo: stored.body.orderNo, trackingToken: stored.body.trackingToken }, error);
+        throw error;
+      }
       return { status: stored.status, body: { ...stored.body, payment: { ...stored.body.payment, status: page.payment.status as 'PENDING' | 'CLEARED' | 'FAILED', redirectUrl: page.redirectUrl } } };
     }
     if (stored.body.payment !== null && body.payerPhone !== undefined) await this.providerPayments.sendCharge(stored.body.payment.paymentId, this.storefront.normalisePhone(body.payerPhone)!);

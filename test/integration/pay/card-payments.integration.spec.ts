@@ -4,7 +4,8 @@ import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { ReservationExpiry } from '../../../src/modules/inv';
 import { runAsSystem } from '../../../src/platform/context/request-context';
-import { PaystackPaymentProvider } from '../../../src/platform/payments/payment-provider';
+import { PAYMENT_PROVIDER, PaystackPaymentProvider } from '../../../src/platform/payments/payment-provider';
+import type { ResilientPaymentProvider } from '../../../src/platform/payments/resilient-provider';
 import { runSeedUnits } from '../../../src/seed/run-seed';
 import { seedUnits } from '../../../src/seed/seed-units';
 import { stepUp, type TotpSession } from '../../support/fin';
@@ -34,7 +35,9 @@ const sessions = new Map<string, TestSession>();
 const as = (name: string) => sessions.get(name)!;
 const admin = () => database.pool('admin');
 const SCHEDULER = '01900000-0000-7000-8000-000000000004';
-const CALLBACK = 'https://hakoremfarms.com/checkout/card-return';
+// The shop's address from configuration; the card page returns to its fixed route (CR-065, A-403).
+const SHOP = 'https://shop.hakorem.test';
+const CALLBACK = `${SHOP}/checkout/return`;
 const PAGE = /^https:\/\/checkout\.paystack\.com\/[A-Za-z0-9]{6,64}$/;
 
 interface Guest {
@@ -108,7 +111,7 @@ beforeAll(async () => {
     );
   }
   fake = await startFakePaystack(() => clock.now());
-  api = await startTestApp(database, { clock, environment: { ...paystackEnvironment(fake), PAYSTACK_CARD_CALLBACK_URL: CALLBACK, AUTH_ACCESS_TTL_SECONDS: '43200' } });
+  api = await startTestApp(database, { clock, environment: { ...paystackEnvironment(fake), RECEIPT_LINK_BASE_URL: SHOP, AUTH_ACCESS_TTL_SECONDS: '43200' } });
   await runSeedUnits(database.pool('app'), api.app, seedUnits({ SEED_STAFF_PASSWORD: `Seed-${randomUUID()}` }));
   for (const row of (await admin().query<{ code: string; id: string }>('SELECT sku AS code, id FROM mdm.product')).rows) ids.set(row.code, row.id);
   const branchId = (await admin().query<{ id: string }>("SELECT id FROM mdm.branch WHERE code = 'DDW'")).rows[0]!.id;
@@ -163,7 +166,7 @@ describe('placeOrder by card opens Paystack’s hosted page after the order comm
     expect(await chargeRow(paymentId)).toEqual({ status: 'PENDING', channel: 'CARD', network: null, requested: 12_000, page_url: placed.body.payment.redirectUrl, released: false });
   });
 
-  it('opens the page once, for the server’s amount in GHS, channels card only, the farm’s mailbox and the configured return address', () => {
+  it('opens the page once, for the server’s amount in GHS, channels card only, the farm’s mailbox and the shop’s fixed return route', () => {
     const reference = referenceFor(placed.body.payment.paymentId as string);
     expect(initialisedFor(reference)).toEqual([{ reference, amount: '12000', currency: 'GHS', email: 'payments@example.com', channels: ['card'], callback_url: CALLBACK }]);
   });
@@ -246,6 +249,74 @@ describe('placeOrder by card opens Paystack’s hosted page after the order comm
     }
     const logs = JSON.stringify(api.logLines());
     for (const secret of [...values, 'payments@farm.example']) expect(logs.includes(secret), `a log line holds ${secret}`).toBe(false);
+  });
+});
+
+describe('CR-065: where the card page returns the customer, and which order a 503 placed (A-403)', () => {
+  const orderOf = async (checkoutId: string) => (await admin().query<{ id: string; order_no: string }>('SELECT id, order_no FROM ord.sales_order WHERE source_document_id = $1', [checkoutId])).rows[0];
+  const track = (token: string) => request(api.server).get(`/v1/shop/orders/track/${token}`).set('Origin', TEST_ORIGIN);
+
+  it('gives Paystack the fixed return route under the shop’s address: no query, no tracking token, no order or payment id', async () => {
+    const { guest, checkoutId } = await atCheckout('1');
+    const placed = await place(guest, checkoutId);
+    expect(placed.status, JSON.stringify(placed.body)).toBe(201);
+    const [opened] = initialisedFor(referenceFor(placed.body.payment.paymentId as string));
+    expect(opened!['callback_url']).toBe('https://shop.hakorem.test/checkout/return');
+    const returned = new URL(String(opened!['callback_url']));
+    expect([returned.search, returned.hash, returned.username]).toEqual(['', '', '']);
+    for (const secret of [placed.body.trackingToken, placed.body.orderId, placed.body.orderNo, placed.body.payment.paymentId, checkoutId] as string[]) {
+      expect(String(opened!['callback_url']).includes(secret), secret).toBe(false);
+    }
+    // The shop holds the token from placeOrder's answer and reads the order with it, never by Paystack's reference.
+    expect((await track(placed.body.trackingToken as string)).status).toBe(200);
+    expect((await track(referenceFor(placed.body.payment.paymentId as string))).status).toBe(404);
+  });
+
+  it('names the order a 503 placed in its details, its number and its tracking token; a replay with the same key answers the same', async () => {
+    const { guest, checkoutId } = await atCheckout('1');
+    const key = randomUUID();
+    fake.pageBehaviour = { delayMs: 0, down: true };
+    const failed = await place(guest, checkoutId, card, key);
+    const replayed = await place(guest, checkoutId, card, key);
+    fake.pageBehaviour = { delayMs: 0 };
+    const order = (await orderOf(checkoutId))!;
+    for (const answer of [failed, replayed]) {
+      expect([answer.status, answer.body.error?.code]).toEqual([503, 'PAYMENT_PROVIDER_UNAVAILABLE']);
+      expect(answer.body.error.details).toEqual([
+        { field: null, code: 'ORDER_NO', message: expect.any(String), value: order.order_no },
+        { field: null, code: 'TRACKING_TOKEN', message: expect.any(String), value: expect.any(String) },
+      ]);
+      // The token is the one placeOrder would have answered: it tracks this order.
+      const tracked = await track(answer.body.error.details[1].value as string);
+      expect([tracked.status, tracked.body.orderNo]).toEqual([200, order.order_no]);
+    }
+    // One order, never a second; the token is kept nowhere but in the customer's hands (only its hash, in ORD).
+    expect((await admin().query('SELECT 1 FROM ord.sales_order WHERE source_document_id = $1', [checkoutId])).rowCount).toBe(1);
+    const token = failed.body.error.details[1].value as string;
+    const stored = await admin().query(`SELECT 1 FROM platform.idempotency_key WHERE response_body::text LIKE '%' || $1 || '%'`, [token]);
+    expect(stored.rowCount).toBe(0);
+    // Neither 503 logged it (the error is logged by its type and message only), nor the access lines of this test's own
+    // trackOrder calls with it (abuse case 75: the request log names the route's template).
+    expect(JSON.stringify(api.logLines()).includes(token), 'a log line holds the tracking token').toBe(false);
+  });
+
+  it('names nothing in a 503 where no order was placed: the provider unavailable before placement', async () => {
+    const { guest, checkoutId } = await atCheckout('1');
+    // Five failures in a row open the circuit breaker: the provider then takes no charge, so nothing is placed.
+    const provider = api.app.get(PAYMENT_PROVIDER) as ResilientPaymentProvider;
+    fake.pageBehaviour = { delayMs: 0, down: true };
+    for (let tries = 0; provider.available() && tries < 20; tries += 1) {
+      await provider.initiate({ reference: `HK-${randomUUID()}`, amountPesewas: 100n, email: 'payments@example.com', channels: ['card'] }).catch(() => undefined);
+    }
+    fake.pageBehaviour = { delayMs: 0 };
+    expect(provider.available()).toBe(false);
+    const refused = await place(guest, checkoutId);
+    expect([refused.status, refused.body.error?.code, refused.body.error?.details]).toEqual([503, 'PAYMENT_PROVIDER_UNAVAILABLE', []]);
+    expect(await orderOf(checkoutId)).toBeUndefined();
+    // After its cooldown the breaker lets one call try, and a success closes it: card charges are taken as before.
+    clock.advanceBy(31_000);
+    await provider.initiate({ reference: `HK-${randomUUID()}`, amountPesewas: 100n, email: 'payments@example.com', channels: ['card'] });
+    expect(provider.available()).toBe(true);
   });
 });
 

@@ -4,6 +4,12 @@ export interface ErrorDetail {
   readonly field: string | null;
   readonly code: string;
   readonly message: string;
+  /**
+   * A value the caller needs to act on the error, when the error names one (ADR-0105, the contract's
+   * `ErrorDetailWithValue`): today only placeOrder's 503 with the order placed, its number and its tracking token
+   * (CR-065). Never a secret of the farm, never logged.
+   */
+  readonly value?: string;
 }
 
 /**

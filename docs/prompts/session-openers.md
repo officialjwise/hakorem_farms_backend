@@ -125,6 +125,7 @@ Each opener follows the pattern B0 set in `docs/sessions/B00-architecture.md` ("
 | B12f | `B12f-f10o-approver-receipt-sms.md` | `b12f-f10o-approver-receipt-sms` | B4 to B12 | An approved quote version names its approver (`QuoteVersion.approvedBy`), every other version null, never on the buyer's views, the approver's issue still refused; a till sale with the buyer's phone and a till link gets one receipt text, never two, none without a phone, `NO_LINK` without a till link; a live sale whose till makes no link sends none, the reason recorded (inserted by the parent session on the owner's decisions of 2026-11-24, from the frontend's F10o) |
 | B12 continued 5 | `B12c5-rpt-reports-api.md` | `b12c5-rpt-reports-api` | B4 to B12 | Split after BL-133 (A-399): a live counter sale's till makes its receipt link, so a live sale with the buyer's phone and its till's token gets one receipt text, none without a phone, `NO_LINK` without a token, a replay one, a synced sale one; a refused token never refuses the sale |
 | B12 continued 6 | `B12c6-rpt-reports-api.md` | `b12c6-rpt-reports-api` | B4 to B12 | Split after the owner's decision and CR-064 (A-401): five live till sales without a receipt token and one with a refused token show one count line of 5 for the branch and day (case 60) and one `RECEIPT_TOKEN_REFUSED` item, every seeded kind still present; the store's read of an order says what the customer is asked, with no money (CR-064) |
+| B12g | `B12g-f10p-bad-debt-card-return.md` | `b12g-f10p-bad-debt-card-return` | B4 to B12 | A Manager or an Owner who did not ask approves a partial bad-debt write-off, Dr 6940 Cr 1200 exactly, the maker refused (`MAKER_CANNOT_CHECK`), every other role refused; the remainder stays owed and keeps ageing by its original due date, tying to 1200; Paystack returns the customer to the fixed `/checkout/return` with no token or order id; a 503 with the order placed names its number and tracking token (inserted by the parent session on the owner's decisions of 2026-11-25, from the frontend's F10p) |
 | B12 continued 7 | `B12c7-rpt-reports-api.md` | `b12c7-rpt-reports-api` | B4 to B12 | runReport answers every listed code in its contract example's columns and exports it as PDF and XLSX, the statements and the exception report among them; the owner dashboard answers within NFR-023 from the hk_report connection; the public API's keys and signed webhooks pass their abuse tests (inserted by B12 continued 6, A-401) |
 | B09r | `B09r-reconciliation-real-files.md` | `b09r-reconciliation-real-files` | B4 to B12 | Settlements read from Paystack's Settlements API and the bank parser written against the bank's real export; every matching rule names its source file; no real file committed; runs when both files exist, before B13 at the latest |
 | B13 | `B13-hardening-deploy.md` | `b13-hardening-deploy` | B13 — Hardening, smoke suite and deploy | Every non-functional target met and evidenced on the live server |
@@ -4933,13 +4934,53 @@ existing function). Extend farm-rpt.ts with a seeded report run and schedule. Ne
 Stop at the gate and write docs/sessions/B12c6-rpt-reports-api.md.
 ```
 
-## B12 continued 7 — Reports, exports, the dashboard and the public API
+## B12g — The frontend's F10p follow-ups: a bad-debt write-off approved by the Owner or the Manager, and the card customer's return (CR-065)
 
-Branch `b12c7-rpt-reports-api`, from `main`. Report `docs/sessions/B12c7-rpt-reports-api.md`. Inserted by B12 continued 6 (A-401, ADR-0026 Amendments): B12 continued 6 built the owner's decision of 2026-11-25 on the 'no link' receipt items ("Count them, list only refusals": `DailyExceptionReport.countLines`, `TILL_SALES_WITHOUT_RECEIPT_TOKEN`, migration 0378, A-400) and CR-064 (`OrderFulfilmentView.pendingConsent`), found BL-108's mobile money half already built in B12 continued 3 (ADR-0103, case 73) and marked it done, and moved the rest of its scope here unchanged. Gate: runReport answers every report code listReportDefinitions lists, each in its contract example's columns, and exports it as PDF and XLSX (the statements and the exception report among them); the owner dashboard answers within NFR-023 from the `hk_report` connection with `alerts` and `exceptionsToday` no longer pending; the public API's keys and signed webhooks pass their abuse tests. If the phase cannot reach that gate it splits again at the first boundary its context will not reach, after a merged green gate: (a) report definitions, schedules and runs with runReport for the listed codes and their exports; (b) the egg reports, the VAT return, the four statement and exception exports, the reporting facts and FR-RPT-010, and the dashboard's move; (c) the public API. Six phases in a row have built the small items first and split before the reports: start with the reports.
+Branch `b12g-f10p-bad-debt-card-return`, from `main`. Report `docs/sessions/B12g-f10p-bad-debt-card-return.md`. Inserted by the parent session on the owner's decisions of 2026-11-25, from the frontend's F10p, as one small phase before B12 continued 7 (A-402, A-403, ADR-0026 Amendments). It reads B12 continued 6's report; B12 continued 7 then reads B12g's. Gate: a Manager approves an Accountant's partial write-off and it posts Dr 6940 Cr 1200 for exactly that amount, an Owner likewise; the Owner who raised one cannot approve it (`MAKER_CANNOT_CHECK`), every other role is refused, a write-off without a reason or above what is owed is refused; the remainder stays owed, in its ageing bucket by its original due date, moves to the next bucket as the application clock passes, ties to 1200 and can be paid exactly or written off again; Paystack is given the fixed return route `/checkout/return` under the shop's configured address with no token and no order id; a 503 with the order placed names its number and tracking token in `details`, a replay answers the same, and a 503 with nothing placed names neither. One small phase, no split planned.
 
 ```text
 Read CLAUDE.md, docs/SHARED_BRIEF.md and the B4 to B12 section of docs/BUILD_PROMPT.md.
 List docs/sessions/ and read only the most recent report (docs/sessions/B12c6-rpt-reports-api.md).
+Read ../frontend/docs/CONTRACT_REQUESTS.md as committed on the frontend's main (CLAUDE.md): implement what is
+reasonable, record in the report what you declined and why, never edit that file and never open frontend source.
+For this phase, read the WHL (FR-WHL-012), SHP and PAY (card) requirement blocks of docs/SRS.md that these items touch
+(nothing else from the SRS), docs/data-model/whl.md, ADR-0003 (the bad-debt posting), ADR-0074 and ADR-0090, the B09c
+report (docs/sessions/B09c-card-payment.md) for the card page and its return address, and A-287, A-321, A-402 and A-403
+in docs/ASSUMPTIONS.md. Load hakorem-migration, hakorem-endpoint, hakorem-security-review and hakorem-tests.
+Do not read any other document unless this phase needs it.
+
+Confirm in three lines: the phase, its scope, and its gate.
+Then execute B12g only, on branch b12g-f10p-bad-debt-card-return from main, test-first, in this order.
+1. WHL, the owner, 2026-11-25 (A-402), verbatim: "Bad-debt write-off: allow a partial write-off of any amount up to
+   what is owed, not only the whole balance. Every write-off needs a reason and approval by an Owner or Manager who did
+   not raise it, and the remaining balance stays owed and keeps ageing. Test a partial write-off and that the maker
+   can't approve it." Part or all of an open item, a required reason and maker-checker held by the database are on
+   main already (ADR-0090, A-321); grant `whl.bad_debt.approve` to the MANAGER in a new migration (in the rollback
+   walk and the seeded role matrix), the makers unchanged (the Accountant and the Owner). Prove: a Manager and an Owner
+   each approve an Accountant's partial write-off, Dr 6940 Cr 1200 exactly; the Owner who raised one cannot approve it;
+   every other role refused; no reason or more than is owed refused; the remainder outstanding, aged by its original
+   due date, moving bucket by the application clock, tying to 1200, paid exactly or written off again. Update the
+   contract's description, LOUD.
+2. CR-065, the parent session's decision of 2026-11-25 (A-403): (1) the return address is a fixed shop route,
+   `/checkout/return`, under the shop's address from configuration, never hard-coded; it carries nothing of the farm's
+   beyond what Paystack itself appends, the tracking token never travels through Paystack, and the backend never
+   treats Paystack's `reference` as a key to any read; the shop reads the order with `trackOrder` from the token
+   `placeOrder` answered, and a customer on another device uses the tracking SMS link. Say so in `placeOrder`'s
+   description and the card checkout's documentation, and test the address Paystack is given. (2) A 503
+   `PAYMENT_PROVIDER_UNAVAILABLE` with the order placed names the order's number and its tracking token in `details`
+   (the same token `placeOrder` would have answered); a replay answers the same; a 503 with nothing placed names
+   neither. The card provider was lane A's: change PAY and SHP only additively; anything more needs the parent
+   session first.
+Stop at the gate and write docs/sessions/B12g-f10p-bad-debt-card-return.md.
+```
+
+## B12 continued 7 — Reports, exports, the dashboard and the public API
+
+Branch `b12c7-rpt-reports-api`, from `main`. Report `docs/sessions/B12c7-rpt-reports-api.md`. Inserted by B12 continued 6 (A-401, ADR-0026 Amendments): B12 continued 6 built the owner's decision of 2026-11-25 on the 'no link' receipt items ("Count them, list only refusals": `DailyExceptionReport.countLines`, `TILL_SALES_WITHOUT_RECEIPT_TOKEN`, migration 0378, A-400) and CR-064 (`OrderFulfilmentView.pendingConsent`), found BL-108's mobile money half already built in B12 continued 3 (ADR-0103, case 73) and marked it done, and moved the rest of its scope here unchanged. B12g (the frontend's F10p follow-ups, A-402, A-403) was inserted before it by the parent session, so it reads B12g's report. Gate: runReport answers every report code listReportDefinitions lists, each in its contract example's columns, and exports it as PDF and XLSX (the statements and the exception report among them); the owner dashboard answers within NFR-023 from the `hk_report` connection with `alerts` and `exceptionsToday` no longer pending; the public API's keys and signed webhooks pass their abuse tests. If the phase cannot reach that gate it splits again at the first boundary its context will not reach, after a merged green gate: (a) report definitions, schedules and runs with runReport for the listed codes and their exports; (b) the egg reports, the VAT return, the four statement and exception exports, the reporting facts and FR-RPT-010, and the dashboard's move; (c) the public API. Six phases in a row have built the small items first and split before the reports: start with the reports.
+
+```text
+Read CLAUDE.md, docs/SHARED_BRIEF.md and the B4 to B12 section of docs/BUILD_PROMPT.md.
+List docs/sessions/ and read only the most recent report (docs/sessions/B12g-f10p-bad-debt-card-return.md).
 Read ../frontend/docs/CONTRACT_REQUESTS.md as committed on the frontend's main (CLAUDE.md): implement what is
 reasonable, record in the report what you declined and why, never edit that file and never open frontend source.
 For this phase, read the RPT and API requirement blocks of docs/SRS.md (nothing else from the SRS),

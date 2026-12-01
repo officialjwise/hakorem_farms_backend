@@ -65,8 +65,8 @@ const requestHash = (r: { readonly id: string; readonly billingDocumentId: strin
 
 /**
  * The bad-debt write-off (FR-WHL-012, ADR-0090, A-321): the Accountant asks for an unrecoverable open item, all of it or
- * part, to be written off with a reason; nothing moves until the Owner, never the person who asked, approves it with
- * step-up (IAM's `BAD_DEBT_WRITE_OFF` approval, held by the database as well: `ck_bad_debt_write_off_request_checker`,
+ * part, to be written off with a reason; nothing moves until an Owner or a Manager (the owner, 2026-11-25, A-402), never
+ * the person who asked, approves it with step-up (IAM's `BAD_DEBT_WRITE_OFF` approval, held by the database as well: `ck_bad_debt_write_off_request_checker`,
  * `ck_bad_debt_write_off_checker`, `whl.bad_debt_write_off_check`). On approval, in one transaction: BIL's summary of the
  * document takes the amount off what is outstanding (`Billing.writeOffIn`; the invoice itself is never edited), ◆
  * `whl.BadDebtWrittenOff` posts Dr 6940 Cr 1200 against the customer through FIN, and the insert-only write-off records

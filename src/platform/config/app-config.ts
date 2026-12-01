@@ -132,9 +132,10 @@ const environmentSchema = z
       .email()
       .refine((email) => !RESERVED_EMAIL_DOMAIN.test(email), 'must not be on a reserved domain: Paystack refuses it')
       .optional(),
-    // Where Paystack's hosted card page sends the customer back once paid (B09c, A-287 (b)): the shop's own https
-    // address, from configuration only and never from a request. Unset, Paystack uses the account's default.
-    PAYSTACK_CARD_CALLBACK_URL: z.string().url().regex(/^https:\/\/[^/?#@]+(\/[^?#]*)?$/, 'must be an https URL with no query').optional(),
+    // Withdrawn in B12g (CR-065, A-403): Paystack's hosted card page returns the customer to the shop's fixed route,
+    // `cardReturnUrl` (RECEIPT_LINK_BASE_URL followed by /checkout/return). Refused when set, so no deployment believes
+    // it chose another return address.
+    PAYSTACK_CARD_CALLBACK_URL: z.string().optional(),
     // The worker (docs/OPERATIONS.md section 3.8).
     WORKER_CONCURRENCY: z.coerce.number().int().min(1).max(50).default(5),
     SCHEDULER_ENABLED: booleanFlag.default(true),
@@ -165,6 +166,9 @@ const environmentSchema = z
       if (env.PAYSTACK_SECRET_KEY.startsWith('sk_live_') && env.APP_ENV !== 'production') {
         ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['PAYSTACK_SECRET_KEY'], message: 'a live key is refused outside production' });
       }
+    }
+    if (env.PAYSTACK_CARD_CALLBACK_URL !== undefined) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['PAYSTACK_CARD_CALLBACK_URL'], message: 'is withdrawn (CR-065): the card page returns to RECEIPT_LINK_BASE_URL followed by /checkout/return' });
     }
     if (env.MESSAGING_MODE !== 'capture') {
       for (const key of ['SMS_BASE_URL', 'SMS_API_KEY'] as const) {
@@ -268,6 +272,21 @@ export function publicMediaBaseUrl(config: Pick<AppConfig, 'MEDIA_PUBLIC_BASE_UR
   const local = config.APP_ENV === 'development' || config.APP_ENV === 'test';
   if (!local || config.S3_ENDPOINT === undefined || config.S3_BUCKET_PUBLIC_MEDIA === undefined) return null;
   return `${config.S3_ENDPOINT.replace(/\/+$/, '')}/${config.S3_BUCKET_PUBLIC_MEDIA}`;
+}
+
+/** The shop's fixed route Paystack's hosted card page returns the customer to (CR-065, A-403). */
+export const CARD_RETURN_PATH = '/checkout/return';
+
+/**
+ * Where Paystack's hosted card page sends the customer back (CR-065, A-403): `<RECEIPT_LINK_BASE_URL>/checkout/return`,
+ * the shop's own address from configuration followed by a fixed route, never from a request. It carries nothing of the
+ * farm's (no tracking token, order or payment id): Paystack appends only its own reference, which no read takes as a
+ * key. The shop reads the order with `trackOrder` from the token `placeOrder` answered. Null while the shop's address
+ * is unset; Paystack then uses the account's default.
+ */
+export function cardReturnUrl(config: Pick<AppConfig, 'RECEIPT_LINK_BASE_URL'>): string | null {
+  const base = config.RECEIPT_LINK_BASE_URL;
+  return base === undefined ? null : `${base.replace(/\/+$/, '')}${CARD_RETURN_PATH}`;
 }
 
 /** The template the offline pack hands the till (CR-033 point 1): `<RECEIPT_LINK_BASE_URL>/r/{token}`, or null when unset. */

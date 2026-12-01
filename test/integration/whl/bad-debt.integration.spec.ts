@@ -193,20 +193,31 @@ describe('writing off a bad debt (FR-WHL-012)', () => {
 });
 
 describe('maker and checker (FR-WHL-012, ADR-0017)', () => {
-  it('refuses the ask to every role but the Accountant and the Owner, and the approval to all but another Owner', async () => {
+  it('refuses the ask to every role but the Accountant and the Owner, and the approval to its maker and to every role but another Owner or a Manager', async () => {
     const customerId = await account('Roles Bar (TEST)');
     const owed = await invoice(customerId, 7_000);
-    const body = { billingDocumentId: owed.id, amountPesewas: 7_000, reason: 'Gone away' };
+    const body = { billingDocumentId: owed.id, amountPesewas: 6_000, reason: 'Gone away' };
+    // The Manager approves but never asks (A-402: the makers stay the Accountant and the Owner).
     for (const who of ['manager', 'sales', 'cashier', 'storekeeper']) expect((await post(who, '/receivables/write-offs', body)).status, who).toBe(403);
     const asked = await post('owner', '/receivables/write-offs', body);
     expect(asked.status).toBe(202);
-    // The maker is never the checker: the Owner who asked cannot approve it; the Manager and the Accountant may not.
-    const self = await approve('owner', asked.body.approvalRequestId as string);
-    expect(self.status).not.toBe(200);
-    for (const who of ['manager', 'accountant']) expect((await approve(who, asked.body.approvalRequestId as string)).status, who).not.toBe(200);
+    const approvalId = asked.body.approvalRequestId as string;
+    // The maker is never the checker: the Owner who asked cannot approve it.
+    const self = await approve('owner', approvalId);
+    expect([self.status, self.body.error?.code]).toEqual([422, 'MAKER_CANNOT_CHECK']);
+    // Every role but the Owner and the Manager is refused: the Accountant with a fresh step-up, the rest outright.
+    expect((await approve('accountant', approvalId)).status, 'accountant').toBe(403);
+    for (const who of ['sales', 'cashier', 'storekeeper']) expect((await post(who, `/iam/approvals/${approvalId}/approve`, { reason: 'Checked' })).status, who).toBe(403);
     expect(await settlement(owed.id)).toMatchObject({ outstanding: '7000', written_off: '0' });
     expect(await ledgerTruth(customerId)).toEqual({ receivable: 7_000, badDebts: 0 });
-    expect((await approve('secondOwner', asked.body.approvalRequestId as string)).status).toBe(200);
+    // A Manager who did not ask approves the Owner's partial write-off; the rest stays owed.
+    expect((await approve('manager', approvalId)).status).toBe(200);
+    expect(await ledgerTruth(customerId)).toEqual({ receivable: 1_000, badDebts: 6_000 });
+    expect(await settlement(owed.id)).toMatchObject({ outstanding: '1000', written_off: '6000', payment_status: 'UNPAID' });
+    // Another Owner approves the rest that the first Owner then asks for.
+    const rest = await post('owner', '/receivables/write-offs', { ...body, amountPesewas: 1_000 });
+    expect(rest.status).toBe(202);
+    expect((await approve('secondOwner', rest.body.approvalRequestId as string)).status).toBe(200);
     expect(await ledgerTruth(customerId)).toEqual({ receivable: 0, badDebts: 7_000 });
   });
 
@@ -247,6 +258,95 @@ describe('maker and checker (FR-WHL-012, ADR-0017)', () => {
     expect(await sqlStateOf(admin().query('UPDATE whl.bad_debt_write_off SET amount_pesewas = 1 WHERE id = $1', [requestId]))).toBe('HK001');
     expect(await sqlStateOf(admin().query('DELETE FROM whl.bad_debt_write_off WHERE id = $1', [requestId]))).toBe('HK001');
     expect(await sqlStateOf(admin().query("UPDATE whl.bad_debt_write_off_request SET reason = 'changed', version = version + 1 WHERE id = $1", [requestId]))).toBe('HK004');
+  });
+});
+
+/** The write-off's own journal lines, Dr first. */
+const journalLinesOf = async (writeOffId: string) =>
+  (await admin().query<{ code: string; side: string; amount: string; party: string | null }>(
+    `SELECT a.code, l.side, l.amount_pesewas::text AS amount, p.ref_id AS party FROM fin.journal_line l JOIN fin.account a ON a.id = l.account_id
+       LEFT JOIN fin.subledger_party p ON p.id = l.subledger_party_id JOIN fin.journal_entry e ON e.id = l.journal_entry_id
+      WHERE e.event_code = 'whl.BadDebtWrittenOff' AND e.event_subject_id = $1 ORDER BY l.side DESC`,
+    [writeOffId],
+  )).rows;
+const buckets = (figures: Record<string, number>) => [figures.currentPesewas, figures.days1To30Pesewas, figures.days31To60Pesewas, figures.days61To90Pesewas, figures.daysOver90Pesewas, figures.totalPesewas, figures.ledgerPesewas, figures.notAgedPesewas];
+
+describe('the owner’s decision of 2026-11-25: approved by an Owner or a Manager who did not ask, the rest still owed and ageing (A-402)', () => {
+  it('lets a Manager approve an Accountant’s partial write-off: Dr 6940 Cr 1200 of exactly 12,345 against the customer, 37,655 still owed', async () => {
+    const customerId = await account('Manager Approves Provisions (TEST)');
+    const owed = await invoice(customerId, 50_000);
+    clock.set(new Date(clock.now().getTime() + 40 * DAY));
+    const asked = await post('accountant', '/receivables/write-offs', { billingDocumentId: owed.id, amountPesewas: 12_345, reason: 'Part of the order disputed and never recoverable' });
+    expect(asked.status, JSON.stringify(asked.body)).toBe(202);
+    const approved = await approve('manager', asked.body.approvalRequestId as string);
+    expect(approved.status, JSON.stringify(approved.body)).toBe(200);
+    expect(await journalLinesOf(asked.body.subject.id as string)).toEqual([
+      { code: '6940', side: 'D', amount: '12345', party: null },
+      { code: '1200', side: 'C', amount: '12345', party: customerId },
+    ]);
+    expect(await ledgerTruth(customerId)).toEqual({ receivable: 37_655, badDebts: 12_345 });
+    expect(await settlement(owed.id)).toEqual({ outstanding: '37655', written_off: '12345', allocated: '0', payment_status: 'UNPAID' });
+    const row = await admin().query<{ requested_by: string; approved_by: string; amount: string }>('SELECT requested_by, approved_by, amount_pesewas::text AS amount FROM whl.bad_debt_write_off WHERE id = $1', [asked.body.subject.id]);
+    expect(row.rows).toEqual([{ requested_by: users.get('accountant')!.principalId, approved_by: users.get('manager')!.principalId, amount: '12345' }]);
+  });
+
+  it('lets an Owner approve an Accountant’s partial write-off likewise: Dr 6940 Cr 1200 of exactly 1 pesewa, the rest still owed', async () => {
+    const customerId = await account('Owner Approves Chop Bar (TEST)');
+    const owed = await invoice(customerId, 8_000);
+    const asked = await post('accountant', '/receivables/write-offs', { billingDocumentId: owed.id, amountPesewas: 1, reason: 'A pesewa short on the transfer, never to be chased' });
+    expect(asked.status).toBe(202);
+    expect((await approve('owner', asked.body.approvalRequestId as string)).status).toBe(200);
+    expect(await journalLinesOf(asked.body.subject.id as string)).toEqual([
+      { code: '6940', side: 'D', amount: '1', party: null },
+      { code: '1200', side: 'C', amount: '1', party: customerId },
+    ]);
+    expect(await settlement(owed.id)).toMatchObject({ outstanding: '7999', written_off: '1' });
+    expect(await ledgerTruth(customerId)).toEqual({ receivable: 7_999, badDebts: 1 });
+  });
+
+  it('refuses a write-off without a reason, with a blank one, and above what is owed, writing nothing', async () => {
+    const customerId = await account('No Reason Traders (TEST)');
+    const owed = await invoice(customerId, 5_000);
+    const noReason = await post('accountant', '/receivables/write-offs', { billingDocumentId: owed.id, amountPesewas: 1_000 });
+    expect([noReason.status, noReason.body.error?.code]).toEqual([400, 'VALIDATION_FAILED']);
+    expect(noReason.body.error.details).toEqual([expect.objectContaining({ field: '/reason' })]);
+    const blank = await post('accountant', '/receivables/write-offs', { billingDocumentId: owed.id, amountPesewas: 1_000, reason: '   ' });
+    expect([blank.status, blank.body.error?.code]).toEqual([400, 'VALIDATION_FAILED']);
+    const over = await post('accountant', '/receivables/write-offs', { billingDocumentId: owed.id, amountPesewas: 5_001, reason: 'More than is owed' });
+    expect([over.status, over.body.error?.details?.map((d: { code: string }) => d.code)]).toEqual([422, ['MORE_THAN_OUTSTANDING']]);
+    expect((await admin().query('SELECT 1 FROM whl.bad_debt_write_off_request WHERE billing_document_id = $1', [owed.id])).rowCount).toBe(0);
+    expect(await settlement(owed.id)).toMatchObject({ outstanding: '5000', written_off: '0' });
+  });
+
+  it('keeps the rest owed and ageing by its original due date as the clock moves, tied to 1200; it is written off again, then paid exactly', async () => {
+    const customerId = await account('Still Owing Farms (TEST)');
+    const owed = await invoice(customerId, 50_000);
+    // Forty days past its due date: 31 to 60 days.
+    clock.set(new Date(clock.now().getTime() + 40 * DAY));
+    const asked = await post('accountant', '/receivables/write-offs', { billingDocumentId: owed.id, amountPesewas: 20_000, reason: 'Half of the second delivery refused and never recoverable' });
+    expect((await approve('manager', asked.body.approvalRequestId as string)).status).toBe(200);
+    expect(buckets((await ageingOf(customerId, today())).totals)).toEqual([0, 0, 30_000, 0, 0, 30_000, 30_000, 0]);
+    expect(await settlement(owed.id)).toMatchObject({ outstanding: '30000', written_off: '20000', payment_status: 'UNPAID' });
+    // Twenty-five days on by the application clock (65 days past due), the rest moves to 61 to 90 days.
+    clock.set(new Date(clock.now().getTime() + 25 * DAY));
+    expect(buckets((await ageingOf(customerId, today())).totals)).toEqual([0, 0, 0, 30_000, 0, 30_000, 30_000, 0]);
+    // As at the day before the write-off, the whole 50,000 was in 31 to 60 days: the history is unchanged.
+    expect(buckets((await ageingOf(customerId, addDays(today(), -26))).totals)).toEqual([0, 0, 50_000, 0, 0, 50_000, 50_000, 0]);
+    // Written off again, in part, by another approver who did not ask.
+    const again = await post('accountant', '/receivables/write-offs', { billingDocumentId: owed.id, amountPesewas: 5_000, reason: 'Damaged crates agreed as never payable' });
+    expect(again.status).toBe(202);
+    expect((await approve('owner', again.body.approvalRequestId as string)).status).toBe(200);
+    expect(await settlement(owed.id)).toMatchObject({ outstanding: '25000', written_off: '25000' });
+    expect(buckets((await ageingOf(customerId, today())).totals)).toEqual([0, 0, 0, 25_000, 0, 25_000, 25_000, 0]);
+    expect(await ledgerTruth(customerId)).toEqual({ receivable: 25_000, badDebts: 25_000 });
+    // The rest is paid exactly; a pesewa more is refused.
+    const over = await cheque(customerId, [{ billingDocumentId: owed.id, amountPesewas: 25_001 }], 25_001);
+    expect([over.status, over.body.error?.code]).toEqual([422, 'ALLOCATION_EXCEEDS_AVAILABLE']);
+    const exact = await cheque(customerId, [{ billingDocumentId: owed.id, amountPesewas: 25_000 }], 25_000);
+    expect(exact.status, JSON.stringify(exact.body)).toBe(201);
+    expect(await settlement(owed.id)).toMatchObject({ outstanding: '0', written_off: '25000', allocated: '25000', payment_status: 'PART_PAID' });
+    expect(buckets((await ageingOf(customerId, today())).totals)).toEqual([0, 0, 0, 0, 0, 0, 0, 0]);
+    expect(await ledgerTruth(customerId)).toEqual({ receivable: 0, badDebts: 25_000 });
   });
 });
 

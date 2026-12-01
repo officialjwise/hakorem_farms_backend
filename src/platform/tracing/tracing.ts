@@ -12,7 +12,8 @@ import {
   TraceIdRatioBasedSampler,
   type SpanProcessor,
 } from '@opentelemetry/sdk-trace-base';
-import { ATTR_SERVICE_NAME, ATTR_SERVICE_VERSION } from '@opentelemetry/semantic-conventions';
+import { ATTR_SERVICE_NAME, ATTR_SERVICE_VERSION, ATTR_URL_FULL, ATTR_URL_PATH } from '@opentelemetry/semantic-conventions';
+import { redactPath } from '../logging/safe-path';
 
 export interface TracingSettings {
   readonly serviceName: string;
@@ -35,6 +36,13 @@ function parseHeaders(raw: string | undefined): Record<string, string> {
       .filter((parts): parts is [string, string] => parts.length === 2)
       .map(([key, value]) => [key.trim(), value.trim()]),
   );
+}
+
+/** An outgoing request's address for a span: scheme, host, port and the redacted path, never its query (abuse case 75). */
+export function outgoingUrl(options: { readonly protocol?: string | null | undefined; readonly hostname?: string | null | undefined; readonly host?: string | null | undefined; readonly port?: string | number | null | undefined; readonly path?: string | null | undefined }): string {
+  const host = options.hostname ?? options.host ?? 'localhost';
+  const port = options.port === undefined || options.port === null || options.port === '' ? '' : `:${options.port}`;
+  return `${options.protocol ?? 'http:'}//${host}${port}${redactPath((options.path ?? '/').split('?')[0]!)}`;
 }
 
 /**
@@ -64,7 +72,14 @@ export function startTracing(settings: TracingSettings): NodeSDK {
     sampler: new ParentBasedSampler({ root: new TraceIdRatioBasedSampler(settings.samplingRatio) }),
     spanProcessors: processors,
     instrumentations: [
-      new HttpInstrumentation({ ignoreIncomingRequestHook: (req) => req.url === '/v1/health' }),
+      new HttpInstrumentation({
+        ignoreIncomingRequestHook: (req) => req.url === '/v1/health',
+        // A customer link's token in the path never reaches a trace (abuse case 75, A-404): the server span's `url.path`
+        // has every segment that could be a token redacted; Express names the span and `http.route` by the template.
+        startIncomingSpanHook: (req) => ({ [ATTR_URL_PATH]: redactPath((req.url ?? '').split('?')[0]!) }),
+        // And an outgoing call's `url.full` (to the payment or messaging provider) the same way, without its query.
+        startOutgoingSpanHook: (options) => ({ [ATTR_URL_FULL]: outgoingUrl(options) }),
+      }),
       new ExpressInstrumentation(),
       new PgInstrumentation({ enhancedDatabaseReporting: false }),
       new IORedisInstrumentation(),
