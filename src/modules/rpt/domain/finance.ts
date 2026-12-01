@@ -11,7 +11,6 @@ import { COLUMNS, type Cell, type Tabular } from './reports';
 const money = (pesewas: bigint): number => Money.ofPesewas(pesewas).toJsonInteger();
 const abs = (n: bigint): bigint => (n < 0n ? -n : n);
 const yesNo = (flag: boolean): string => (flag ? 'Yes' : 'No');
-const byText = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 
 // PROFIT_AND_LOSS and BALANCE_SHEET.
 
@@ -73,7 +72,7 @@ export interface TrialBalanceTotalsFigure {
 export function trialBalanceTable(lines: readonly TrialBalanceFigure[], totals: TrialBalanceTotalsFigure, balanced: boolean): Tabular {
   const rows = lines
     .filter((l) => !(l.openingDebit === 0n && l.openingCredit === 0n && l.debit === 0n && l.credit === 0n))
-    .sort((a, b) => byText(a.code, b.code))
+    .sort((a, b) => a.code.localeCompare(b.code))
     .map((l) => ({
       account: l.code,
       accountName: l.name,

@@ -106,6 +106,7 @@ describe('the figures without a source yet', () => {
     expect(PENDING_FIGURES).toEqual([]);
     expect(isPending('alerts')).toBe(false);
     expect(isPending('exceptionsToday')).toBe(false);
+    expect(isPending('alerts', [{ figure: 'alerts', source: 'rpt', reason: 'A figure with no source yet.', phase: 'B12' }])).toBe(true);
     expect(isPending('cash')).toBe(false);
     expect(isPending('receivablesOutstandingPesewas')).toBe(false);
     expect(isPending('receivablesOverduePesewas')).toBe(false);

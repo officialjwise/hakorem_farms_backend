@@ -95,8 +95,8 @@ export function receivablesFigures(balance: bigint, overdueDocuments: bigint): {
 }
 
 /** Whether a figure has a source yet. */
-export function isPending(figure: string): boolean {
-  return PENDING_FIGURES.some((pending) => pending.figure === figure);
+export function isPending(figure: string, pending: readonly PendingFigure[] = PENDING_FIGURES): boolean {
+  return pending.some((p) => p.figure === figure);
 }
 
 /** A rule a requested period breaks. */
