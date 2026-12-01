@@ -81,9 +81,12 @@ describe('the report definitions', () => {
     // exception report's export rpt.exceptions.read (the three); the exports are files only.
     const ledger = ['VAT_RETURN:true:false:SCREEN+PDF+XLSX', 'PROFIT_AND_LOSS:true:false:PDF+XLSX', 'BALANCE_SHEET:true:false:PDF+XLSX', 'TRIAL_BALANCE:true:false:PDF+XLSX'];
     const exceptions = 'DAILY_EXCEPTIONS:true:false:PDF+XLSX';
-    expect(await codes(owner)).toEqual([...all, ...ledger, exceptions]);
-    expect(await codes(manager)).toEqual([...all, exceptions]);
-    expect(await codes(accountant)).toEqual([...all.slice(0, 3), ...ledger, exceptions]);
+    // B12 continued 11: the egg reports, the sales and the margin to the three, breakage and stock to the Owner and the Manager.
+    const eggSales = ['EGG_SALES_BY_SHOP:true:false:SCREEN+PDF+XLSX', 'EGG_CRATE_MARGIN:true:false:SCREEN+PDF+XLSX'];
+    const eggStock = ['EGG_BREAKAGE:true:false:SCREEN+PDF+XLSX', 'EGG_STOCK_VALUATION:true:false:SCREEN+PDF+XLSX'];
+    expect(await codes(owner)).toEqual([...all, ...ledger, exceptions, ...eggSales, ...eggStock]);
+    expect(await codes(manager)).toEqual([...all, exceptions, ...eggSales, ...eggStock]);
+    expect(await codes(accountant)).toEqual([...all.slice(0, 3), ...ledger, exceptions, ...eggSales]);
   });
 
   it('pages the list with a signed cursor', async () => {
@@ -94,7 +97,7 @@ describe('the report definitions', () => {
     expect((second.body.data as { code: string }[]).map((d) => d.code)).toEqual(['MORTALITY_RATE', 'FEED_CONVERSION', 'DELIVERY_PERFORMANCE', 'VAT_RETURN', 'PROFIT_AND_LOSS', 'BALANCE_SHEET', 'TRIAL_BALANCE']);
     expect(second.body.page.hasMore).toBe(true);
     const third = await consoleGet(api.server, owner, `/v1/reports?limit=7&cursor=${encodeURIComponent(second.body.page.nextCursor as string)}`);
-    expect((third.body.data as { code: string }[]).map((d) => d.code)).toEqual(['DAILY_EXCEPTIONS']);
+    expect((third.body.data as { code: string }[]).map((d) => d.code)).toEqual(['DAILY_EXCEPTIONS', 'EGG_SALES_BY_SHOP', 'EGG_CRATE_MARGIN', 'EGG_BREAKAGE', 'EGG_STOCK_VALUATION']);
     expect(third.body.page).toEqual({ nextCursor: null, limit: 7, hasMore: false });
   });
 

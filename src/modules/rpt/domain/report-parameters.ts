@@ -54,6 +54,10 @@ const SHAPES: Readonly<Record<ReportCode, Shape>> = {
   BALANCE_SHEET: 'BALANCE_AS_OF',
   TRIAL_BALANCE: 'RANGE',
   DAILY_EXCEPTIONS: 'DAY',
+  EGG_SALES_BY_SHOP: 'PERIOD',
+  EGG_CRATE_MARGIN: 'PERIOD',
+  EGG_BREAKAGE: 'PERIOD',
+  EGG_STOCK_VALUATION: 'AS_OF',
 };
 
 /** How a report reads its parameters: a period, an as-of day, a window of dates, or none. */

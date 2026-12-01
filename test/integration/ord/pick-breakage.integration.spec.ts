@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { ManualClock } from '@hakorem/kernel';
+import { ManualClock, toBusinessDate } from '@hakorem/kernel';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { runSeedUnits } from '../../../src/seed/run-seed';
@@ -144,5 +144,19 @@ describe('eggs found broken on the pick are written off from the pick location i
     } finally {
       await setThreshold(Number(rows[0]!.t));
     }
+  });
+
+  it('puts the eggs broken on the pick on the egg breakage report as cracked at picking, at their write-off’s cost (CR-060)', async () => {
+    const picked = await one<{ eggs: string; value: string }>(
+      `SELECT COALESCE(sum(m.qty_base), 0)::int::text AS eggs, COALESCE(sum(m.value_pesewas), 0)::text AS value
+         FROM ord.pick_breakage b JOIN inv.stock_movement m ON m.source_document_id = b.stock_adjustment_id AND m.movement_type = 'ADJUST_LOSS'`,
+    );
+    expect(Number(picked.eggs)).toBe(7);
+    const today = toBusinessDate(clock.now());
+    const report = await post('manager', '/reports/EGG_BREAKAGE/run', { parameters: { from: today, to: today, branchId }, format: 'SCREEN' });
+    expect(report.status, JSON.stringify(report.body)).toBe(201);
+    const rows = (report.body.result.rows as Record<string, unknown>[]).filter((r) => r['stage'] === 'Cracked at picking');
+    expect(rows).toEqual([expect.objectContaining({ reasonCode: 'BREAKAGE', eggs: 7, valueAtCostPesewas: Number(picked.value) })]);
+    expect((report.body.result.rows as Record<string, unknown>[]).filter((r) => r['stage'] === 'Broken in store')).toEqual([]);
   });
 });

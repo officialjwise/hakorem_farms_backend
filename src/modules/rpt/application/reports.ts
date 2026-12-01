@@ -19,9 +19,10 @@ import { dailyExceptionsTable, statementTable, trialBalanceTable, vatReturn } fr
 import { ageingStock, deliveryPerformance, dueDeliveries, expiringLots, feedConversionReport, mortalityRate, stockOnHand } from '../domain/operational';
 import { customerList, isBulkExport, isReportCode, purchases, REPORT_CODES, salesByCashier, salesSummary, type ReportCode, type ReportFormat, type Tabular } from '../domain/reports';
 import { ReportPeriodInvalidError } from './errors';
-import type { DefinitionRecord, DeliveryRow, ExportRequestRecord, FeedFigures, PenMortalityRow, ReportSource, ReportStore, RunRecord, StatementAccountRow, StockFigures, TaxedLineRow, TaxLedgerRow, TaxLevyRow } from './report-store';
+import type { DefinitionRecord, DeliveryRow, ExportRequestRecord, FeedFigures, PenMortalityRow, ReportSource, ReportStore, RunRecord, StatementAccountRow, StockFigures, EggLossRow, EggSaleRow, EggUnitRow, TaxedLineRow, TaxLedgerRow, TaxLevyRow } from './report-store';
 import type { DailyFigures, ExceptionReports } from './exception-reports';
 import { animalsLabel, feedGroups } from './feed-groups';
+import { CRATE_UNIT, eggBreakage, eggCrateMargin, eggSalesByShop, eggStockValuation, type Crate } from '../domain/eggs';
 
 export const REPORT_READ = 'rpt.report.read';
 export const REPORT_EXPORT_BULK = 'rpt.report.export.bulk';
@@ -82,7 +83,11 @@ type Figures =
   | { readonly code: 'DELIVERY_PERFORMANCE'; readonly deliveries: DeliveryRow[]; readonly now: Date }
   | { readonly code: 'VAT_RETURN'; readonly levies: TaxLevyRow[]; readonly ledger: TaxLedgerRow[]; readonly lines: TaxedLineRow[] }
   | { readonly code: 'PROFIT_AND_LOSS' | 'BALANCE_SHEET' | 'TRIAL_BALANCE'; readonly accounts: StatementAccountRow[] }
-  | { readonly code: 'DAILY_EXCEPTIONS'; readonly date: string; readonly branchId: string | undefined; readonly figures: DailyFigures };
+  | { readonly code: 'DAILY_EXCEPTIONS'; readonly date: string; readonly branchId: string | undefined; readonly figures: DailyFigures }
+  | { readonly code: 'EGG_SALES_BY_SHOP'; readonly lines: EggSaleRow[] }
+  | { readonly code: 'EGG_CRATE_MARGIN'; readonly units: EggUnitRow[]; readonly lines: EggSaleRow[]; readonly losses: EggLossRow[] }
+  | { readonly code: 'EGG_BREAKAGE'; readonly units: EggUnitRow[]; readonly losses: EggLossRow[] }
+  | { readonly code: 'EGG_STOCK_VALUATION'; readonly units: EggUnitRow[]; readonly eggStock: StockFigures; readonly branchIds: readonly string[] };
 
 /**
  * The branches a report reads, and among them those where its reader also reads the investor books (the daily exception
@@ -99,6 +104,11 @@ export interface RunScope {
   readonly parameters: ReportParameters;
   readonly branchIds: readonly string[];
   readonly investorBranchIds: readonly string[];
+}
+
+/** Each egg product's crate, for those that have one. */
+function crateMap(units: readonly EggUnitRow[]): ReadonlyMap<string, Crate> {
+  return new Map(units.flatMap((u) => (u.crate === null ? [] : [[u.productId, u.crate] as const])));
 }
 
 /** The counter channel: SALES_BY_CASHIER counts counter sales only (the contract's "Counter sales by cashier"). */
@@ -283,6 +293,14 @@ export class Reports {
         const query = { date: day.date, branchId: day.branchId };
         return { code, date: day.date, branchId: day.branchId, figures: await this.exceptions.dailyFiguresIn(rtx, query, { branchIds, investorBranchIds: scope.investorBranchIds }) };
       }
+      case 'EGG_SALES_BY_SHOP':
+        return { code, lines: await this.source.eggSaleLines(rtx, period(), branchIds) };
+      case 'EGG_CRATE_MARGIN':
+        return { code, units: await this.source.eggUnits(rtx), lines: await this.source.eggSaleLines(rtx, period(), branchIds), losses: await this.source.eggLosses(rtx, period(), branchIds) };
+      case 'EGG_BREAKAGE':
+        return { code, units: await this.source.eggUnits(rtx), losses: await this.source.eggLosses(rtx, period(), branchIds) };
+      case 'EGG_STOCK_VALUATION':
+        return { code, units: await this.source.eggUnits(rtx), eggStock: await this.source.stock(rtx, branchIds), branchIds };
     }
   }
 
@@ -373,6 +391,29 @@ export class Reports {
           view.countLines.map((c) => ({ code: c.code, count: c.count, summary: c.summary, abuseCases: c.abuseCases })),
         );
       }
+      case 'EGG_SALES_BY_SHOP': {
+        const branch = await this.branchNames(tx, figures.lines.map((l) => l.branchId));
+        return eggSalesByShop(
+          figures.lines.map((l) => ({ branch: branch(l.branchId), channel: l.channel, byTheCrate: l.soldUom === CRATE_UNIT, qty: l.soldQty, eggs: l.eggs, netPesewas: l.netPesewas, taxPesewas: l.taxPesewas })),
+        );
+      }
+      case 'EGG_CRATE_MARGIN': {
+        const branch = await this.branchNames(tx, [...figures.lines.map((l) => l.branchId), ...figures.losses.map((l) => l.branchId)]);
+        return eggCrateMargin(
+          figures.lines.map((l) => ({ branch: branch(l.branchId), productId: l.productId, eggs: l.eggs, netPesewas: l.netPesewas, costPesewas: l.costPesewas })),
+          figures.losses.flatMap((l) => (l.valuePesewas === null ? [] : [{ branch: branch(l.branchId), productId: l.productId, eggs: l.eggs, valuePesewas: l.valuePesewas }])),
+          crateMap(figures.units),
+        );
+      }
+      case 'EGG_BREAKAGE': {
+        const branch = await this.branchNames(tx, figures.losses.map((l) => l.branchId));
+        return eggBreakage(
+          figures.losses.map((l) => ({ branch: branch(l.branchId), stage: l.stage, reasonCode: l.reasonCode, reason: l.reason, productId: l.productId, eggs: l.eggs, valuePesewas: l.valuePesewas })),
+          crateMap(figures.units),
+        );
+      }
+      case 'EGG_STOCK_VALUATION':
+        return this.eggStockReport(tx, figures);
     }
   }
 
@@ -450,6 +491,38 @@ export class Reports {
         valuePesewas: n.value,
       }));
     return figures.code === 'AGEING_STOCK' ? ageingStock(lots, figures.today) : expiringLots(lots, figures.window!, figures.today);
+  }
+
+  /** A branch's name by id, as MDM names it; the id when it has none. */
+  private async branchNames(tx: Transaction, ids: readonly string[]): Promise<(id: string) => string> {
+    const branches = await this.refs.branchesIn(tx, [...new Set(ids)]);
+    return (id) => branches.get(id)?.name ?? id;
+  }
+
+  /** Eggs on hand: every published line valued as inventory values it (as the stock reports), the eggs at the run's branches named. */
+  private async eggStockReport(tx: Transaction, figures: Extract<Figures, { readonly code: 'EGG_STOCK_VALUATION' }>): Promise<Tabular> {
+    const stock = figures.eggStock;
+    const units = new Map(stock.units.map((u) => [u.stockUnitId, u] as const));
+    const values = valueBalanceLines(
+      stock.pools,
+      stock.balances.map((b) => ({ ...b, unitBranchId: b.stockUnitId === null ? null : (units.get(b.stockUnitId)?.branchId ?? null) })),
+    );
+    const crates = new Map(figures.units.map((u) => [u.productId, u.crate] as const));
+    const scoped = new Set(figures.branchIds);
+    const lines = stock.balances.filter((b) => scoped.has(b.branchId) && crates.has(b.productId));
+    const products = await this.refs.productsIn(tx, [...new Set(lines.map((l) => l.productId))]);
+    const locations = await this.refs.locationsIn(tx, [...new Set(lines.map((l) => l.locationId))]);
+    const branch = await this.branchNames(tx, lines.map((l) => l.branchId));
+    return eggStockValuation(
+      lines.map((l) => ({
+        branch: branch(l.branchId),
+        location: locations.get(l.locationId)?.name ?? l.locationId,
+        product: products.get(l.productId)?.name ?? l.productId,
+        crate: crates.get(l.productId)!,
+        qty: l.onHandQty,
+        valuePesewas: values.get(balanceLineKey(l))!.value.pesewas,
+      })),
+    );
   }
 
   private async scopeIn(tx: Transaction, actor: Actor | undefined, code: string, raw: Readonly<Record<string, unknown>>, format: ReportFormat): Promise<RunScope> {

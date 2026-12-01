@@ -21,6 +21,9 @@ The reports that exist and who may run and export them.
 | `is_bulk` | `boolean` | NOT NULL DEFAULT `false` | Export needs step-up authentication |
 | `formats` | `text[]` | NOT NULL DEFAULT `{SCREEN,PDF,XLSX}`, CHECK a subset | The formats it answers; the statement and exception exports `{PDF,XLSX}` (B12 continued 10, migration 0399, A-422) |
 
+**B12 continued 11 (migration 0404, ADR-0110, A-424 to A-427):** four definitions: `EGG_SALES_BY_SHOP` (`FINANCIAL`, `rpt.report.read`), `EGG_CRATE_MARGIN` (`FINANCIAL`, `cst.margin.read`), `EGG_BREAKAGE` (`OPERATIONAL`, `rpt.report.operational`), each a period and an optional branch, and `EGG_STOCK_VALUATION` (`OPERATIONAL`, `rpt.report.operational`, as of today and an optional branch); each `SCREEN`, `PDF` and `XLSX`, none bulk by definition. No table changes.
+
+
 ### `rpt.report_schedule` · MASTER
 
 Reports delivered on a schedule.
