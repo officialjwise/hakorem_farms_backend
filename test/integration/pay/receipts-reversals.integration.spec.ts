@@ -4,6 +4,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { Actor } from '../../../src/platform/context/request-context';
 import { runSeedUnits } from '../../../src/seed/run-seed';
 import { seedUnits } from '../../../src/seed/seed-units';
+import { dailyReport, reported } from '../../support/daily-report';
 import { paystackEnvironment, startFakePaystack, type FakePaystack } from '../../support/fake-paystack';
 import { stepUp, type TotpSession } from '../../support/fin';
 import { consoleGet, consolePatch, consolePost, createUser, enrolAndLogin, login, relaxRateLimits, testStartTime, type TestSession, type TestUser } from '../../support/iam';
@@ -186,6 +187,7 @@ describe('a cheque is received PENDING in 1130 and clears into the bank (FR-PAY-
     ids.set('inv2', await invoice(100_000n));
     // The day it fell due: the test clock moves on by more than three hours, so read the open item as of that day.
     const issuedOn = today();
+    ids.set('cheque2Day', issuedOn);
     const body = cheque(100_000, [{ billingDocumentId: id('inv2'), amountPesewas: 100_000 }]);
     expect((await post('accountant', '/payments', body)).status).toBe(201);
     ids.set('cheque2', body.id);
@@ -226,6 +228,11 @@ describe('a cheque is received PENDING in 1130 and clears into the bank (FR-PAY-
     expect(mirror.body).toMatchObject({ status: 'REVERSED', reversesPaymentId: body.id, amountPesewas: 100_000, unallocatedPesewas: 0 });
     const open = await get('accountant', `/receivables/open-items?customerId=${id('tema')}&asOf=${issuedOn}`);
     expect(open.body.data.find((i: { billingDocument: { id: string } }) => i.billingDocument.id === id('inv2'))).toMatchObject({ grossPesewas: 100_000, allocatedPesewas: 0, outstandingPesewas: 100_000, daysOverdue: 0 });
+  });
+
+  it('puts the reversal asked for on the Owner’s daily exception report as PAYMENT_REVERSAL, abuse case 32, with the manager who asked, the 100,000 and the cheque (B13 continued)', async () => {
+    const items = await dailyReport(api, database, { clock, branchId, owner: as('owner'), date: id('cheque2Day') });
+    expect(reported(items, { kind: 'PAYMENT_REVERSAL', abuseCase: 32, actorId: users.get('manager')!.principalId, amountPesewas: 100_000, subjectId: id('cheque2') })).toBeDefined();
   });
 
   it('reverses a cleared cheque recorded in error by mirroring both its receipt and its clearing', async () => {
