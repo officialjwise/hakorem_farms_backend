@@ -10,6 +10,7 @@ import { UnitOfWork } from '../../../src/platform/database/unit-of-work';
 import { runSeedUnits } from '../../../src/seed/run-seed';
 import { seedUnits } from '../../../src/seed/seed-units';
 import { consoleGet, consolePost, consolePut, createUser, enrolAndLogin, login, relaxRateLimits, SYSTEM_PRINCIPAL, testStartTime, type TestSession, type TestUser } from '../../support/iam';
+import { eachEventReported, field, pesewasOf } from '../../support/daily-report';
 import { startTestApp, type TestApp } from '../../support/test-app';
 import { createTestDatabase, type TestDatabase } from '../../support/test-database';
 
@@ -400,5 +401,16 @@ describe('A-329 (b): a withdrawn quote is its own outcome, with its reason, outs
     const event = (await one("SELECT payload FROM platform.outbox_message WHERE event_type = 'quo.QuoteWithdrawn' AND subject_id = $1", [withdrawnQuote.quoteId]))['payload'] as Record<string, unknown>;
     expect(event).toMatchObject({ reason: 'Buyer bought elsewhere before we confirmed (TEST)', withdrawnBy: users.get('sales2')!.principalId, fromStatus: 'ISSUED', wasIssued: true, grossPesewas: 24_000, heldReleasedQty: '120.000', abuseCase: 65 });
     expect((await get('manager', `/quotes/${withdrawnQuote.quoteId}`)).body).toMatchObject({ status: 'CANCELLED', cancelReason: 'Buyer bought elsewhere before we confirmed (TEST)' });
+  });
+});
+
+describe('each quote holding stock and each withdrawal on the Owner’s daily exception report (B13 continued, abuse cases 64, 65)', () => {
+  it('shows every one these tests made, read back from what QUO published', async () => {
+    const holding = (r: { payload: Record<string, unknown> }) => Array.isArray(r.payload['holds']) && (r.payload['holds'] as { heldQty?: string }[]).some((h) => Number(h.heldQty ?? 0) > 0);
+    const checked = await eachEventReported(api, database, { clock, branchId }, [
+      { type: 'quo.QuoteIssued', kind: 'QUOTE_HOLD', abuseCases: [64], actor: field('salespersonId'), subject: field('quoteId'), amount: pesewasOf('grossPesewas'), where: holding },
+      { type: 'quo.QuoteWithdrawn', kind: 'QUOTE_WITHDRAWN', abuseCases: [65], actor: field('withdrawnBy'), subject: field('quoteId'), amount: pesewasOf('grossPesewas') },
+    ]);
+    expect(checked).toBeGreaterThanOrEqual(2);
   });
 });

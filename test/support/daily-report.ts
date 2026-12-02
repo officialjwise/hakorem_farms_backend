@@ -109,3 +109,54 @@ export function reported(items: readonly ReportedItem[], expected: ExpectedItem)
   expect(matches.length, `abuse case ${expected.abuseCase} as ${expected.kind} ${JSON.stringify(expected)}; the report's ${expected.kind} items: ${JSON.stringify(seen)}`).toBeGreaterThan(0);
   return matches[0]!;
 }
+
+/** An outbox message an attempt published, as `eachEventReported` reads it. */
+export interface PublishedRow {
+  readonly subjectId: string;
+  readonly actorId: string;
+  readonly recordedAt: Date;
+  readonly payload: Record<string, unknown>;
+}
+
+/** What the report must show for every message of one event type the spec's attempts published. */
+export interface EventExpectation {
+  readonly type: string;
+  readonly kind: string;
+  readonly abuseCases: readonly number[];
+  readonly actor: (row: PublishedRow) => string | null;
+  readonly subject: (row: PublishedRow) => string;
+  readonly amount?: (row: PublishedRow) => number | null;
+  /** Only the messages that raise an item (an exact hand-in, a delivery kept whole, raise none). */
+  readonly where?: (row: PublishedRow) => boolean;
+}
+
+/**
+ * For a spec whose attempts are spread over many tests: every message of each type the attempts published, read
+ * from the outbox as the module wrote it, has its item on the report of its own business day, of the kind, with each
+ * abuse case, the actor, the subject and the amount. Fails when an attempt published nothing to check.
+ */
+export async function eachEventReported(api: TestApp, database: TestDatabase, options: DailyReportOptions, expectations: readonly EventExpectation[]): Promise<number> {
+  const byDate = new Map<string, ReportedItem[]>();
+  let checked = 0;
+  for (const expectation of expectations) {
+    const { rows } = await database
+      .pool('admin')
+      .query<{ subject_id: string; actor_id: string; recorded_at: Date; payload: Record<string, unknown> }>('SELECT subject_id, actor_id, recorded_at, payload FROM platform.outbox_message WHERE event_type = $1 ORDER BY recorded_at, id', [expectation.type]);
+    const published = rows.map((r) => ({ subjectId: r.subject_id, actorId: r.actor_id, recordedAt: r.recorded_at, payload: r.payload })).filter((r) => expectation.where?.(r) ?? true);
+    expect(published.length, `${expectation.type}: the attempts published nothing to read back`).toBeGreaterThan(0);
+    for (const row of published) {
+      const date = toBusinessDate(row.recordedAt);
+      if (!byDate.has(date)) byDate.set(date, await dailyReport(api, database, { ...options, date }));
+      for (const abuseCase of expectation.abuseCases) {
+        reported(byDate.get(date)!, { kind: expectation.kind, abuseCase, actorId: expectation.actor(row), subjectId: expectation.subject(row), ...(expectation.amount === undefined ? {} : { amountPesewas: expectation.amount(row) }) });
+        checked += 1;
+      }
+    }
+  }
+  return checked;
+}
+
+/** A payload field as a string id, for an expectation's actor or subject. */
+export const field = (name: string) => (row: PublishedRow): string => row.payload[name] as string;
+/** A payload field as a number of pesewas, for an expectation's amount. */
+export const pesewasOf = (name: string) => (row: PublishedRow): number => Number(row.payload[name]);

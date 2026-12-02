@@ -4,6 +4,7 @@ import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { runSeedUnits } from '../../../src/seed/run-seed';
 import { seedUnits } from '../../../src/seed/seed-units';
+import { dailyReport, reported } from '../../support/daily-report';
 import { consoleGet, consolePost, createBranch, createUser, enrolAndLogin, login, relaxRateLimits, testStartTime, type RoleCode, type TestSession } from '../../support/iam';
 import { SQLSTATE, sqlStateOf } from '../../support/sql-state';
 import { startTestApp, TEST_ORIGIN, type TestApp } from '../../support/test-app';
@@ -247,6 +248,12 @@ describe('a catch-weight order re-prices at pick and waits for consent beyond it
     const late = await post('storekeeper', `/fulfilments/${fulfilmentId}/picks`, { picks: [pick(lineId, 'lot:MEAT-0005', '1.000')] });
     expect(late.status).toBe(422);
     expect(late.body.error.code).toBe('INVALID_STATE_TRANSITION');
+  });
+
+  it('puts the consent staff recorded on the Owner’s daily exception report as CONSENT_RECORDED_BY_STAFF, abuse case 42, with the manager who recorded it and the order (B13 continued)', async () => {
+    const recordedBy = (await admin().query<{ actor_id: string }>("SELECT actor_id FROM platform.outbox_message WHERE event_type = 'ord.CustomerConsentAnswered' AND subject_id = $1", [orderId])).rows[0]!.actor_id;
+    const items = await dailyReport(api, database, { clock, branchId });
+    expect(reported(items, { kind: 'CONSENT_RECORDED_BY_STAFF', abuseCase: 42, actorId: recordedBy, subjectId: orderId })).toBeDefined();
   });
 });
 

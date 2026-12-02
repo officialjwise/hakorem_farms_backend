@@ -6,6 +6,7 @@ import { runSeedUnits } from '../../../src/seed/run-seed';
 import { seedUnits } from '../../../src/seed/seed-units';
 import { consoleGet, consolePost, createBranch, createUser, enrolAndLogin, login, relaxRateLimits, testStartTime, type RoleCode, type TestSession } from '../../support/iam';
 import { SQLSTATE, sqlStateOf } from '../../support/sql-state';
+import { eachEventReported, field } from '../../support/daily-report';
 import { startTestApp, TEST_ORIGIN, type TestApp } from '../../support/test-app';
 import { createTestDatabase, type TestDatabase } from '../../support/test-database';
 
@@ -355,5 +356,15 @@ describe("the checkout's chosen slot is carried onto the delivery and booked at 
     expect((await one<{ booked: number }>('SELECT booked FROM del.delivery_slot WHERE id = $1', [slotId])).booked).toBe(1);
     const unbooked = (await one<{ payload: Record<string, unknown> }>("SELECT payload FROM platform.outbox_message WHERE event_type = 'ord.OrderDispatched' AND subject_id = $1", [second.orderId])).payload;
     expect([unbooked['chosenSlotId'], unbooked['bookedSlotId']]).toEqual([slotId, null]);
+  });
+});
+
+describe('each reassignment and reschedule on the Owner’s daily exception report with the person who moved it and the delivery (B13 continued, abuse case 50)', () => {
+  it('shows every one these tests made, read back from what DEL published', async () => {
+    const checked = await eachEventReported(api, database, { clock, branchId }, [
+      { type: 'del.DeliveryReassigned', kind: 'DELIVERY_REASSIGNED', abuseCases: [50], actor: (r) => r.actorId, subject: field('deliveryId'), amount: () => null },
+      { type: 'del.DeliveryRescheduled', kind: 'DELIVERY_REASSIGNED', abuseCases: [50], actor: (r) => r.actorId, subject: field('deliveryId'), amount: () => null },
+    ]);
+    expect(checked).toBeGreaterThanOrEqual(9);
   });
 });
