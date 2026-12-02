@@ -81,6 +81,7 @@ Conventions. **Required**: Yes (every environment), Prod (staging and production
 | `PUBLIC_APP_URL` | The console's origin | Yes | `https://app.hakoremfarms.com` |
 | `PUBLIC_STOREFRONT_URL` | The storefront's origin, used in customer messages and links | Yes | `https://hakoremfarms.com` |
 | `CORS_ALLOWED_ORIGINS` | Comma-separated allow-list; never a wildcard | Yes | `https://app.hakoremfarms.com,https://hakoremfarms.com` |
+| `INVESTOR_PORTAL_HOST` | The investor portal's own host (ADR-0115): requests to it take only investor sessions, and every other host takes every session but an investor's; `loginInvestor` is served only there, `loginStaff` and `loginCustomer` never there. A bare lower-case host name, no scheme or port. Unset in development and test, where every host takes every realm. The portal's origin (`https://` and this host) also goes in `CORS_ALLOWED_ORIGINS`, because its state changes carry an Origin | Staging and prod (API) | `investors.hakoremfarms.com` |
 | `REQUEST_BODY_LIMIT_BYTES` | Default body limit | Opt, `1048576` | `1048576` |
 | `SYNC_BODY_LIMIT_BYTES` | Body limit for `/pos/sync` and `/driver/sync` | Opt, `5242880` | `5242880` |
 | `UPLOAD_MAX_BYTES_IMAGE` | Upload cap for images | Opt, `8388608` | `8388608` |

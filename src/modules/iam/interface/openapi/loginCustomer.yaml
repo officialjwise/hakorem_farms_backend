@@ -2,9 +2,11 @@ operationId: loginCustomer
 tags:
   - auth
 summary: "Log in as a customer"
+description: "Refused on the investor portal's own host (2.63.0, ADR-0115): 401 `UNAUTHENTICATED` there, before any password is checked, and no cookie is set."
 x-error-codes:
   - VALIDATION_FAILED
   - INVALID_CREDENTIALS
+  - UNAUTHENTICATED
   - RATE_LIMITED
   - SERVICE_UNAVAILABLE
 security: []

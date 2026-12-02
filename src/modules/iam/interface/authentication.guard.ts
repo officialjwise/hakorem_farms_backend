@@ -13,6 +13,7 @@ import { Settings } from '../../../platform/settings/settings';
 import { ApiCredentials, KEY_AUDIT_WINDOW_SECONDS } from '../application/api-credentials';
 import { AuthenticationService, type AuthenticatedRequest } from '../application/authentication.service';
 import { CsrfTokenInvalidError, PasswordChangeRequiredError } from '../application/errors';
+import { LOGIN_REALM, realmsOnHost } from '../domain/surface';
 import { accessCookieName, readCookies } from './cookies';
 
 /** What the guard leaves on the request for the controller: the authenticated session, if any. */
@@ -68,7 +69,13 @@ export class AuthenticationGuard implements CanActivate {
     if (spec.rateLimit !== 'console') {
       await this.limit(spec.rateLimit, addressKey(req));
     }
+    const onHost = realmsOnHost(req.header('Host'), this.config.INVESTOR_PORTAL_HOST);
     if (spec.access === 'PUBLIC') {
+      // A login opens a session only on a host that takes its realm (ADR-0115): an investor signs in on the portal's.
+      const loginRealm = LOGIN_REALM[spec.operationId];
+      if (loginRealm !== undefined && !onHost.includes(loginRealm)) {
+        throw new UnauthenticatedError(`${spec.operationId} is not served on this host`);
+      }
       if (spec.originRequired === true && !originAllowed(req, allowedOrigins)) {
         throw new OriginNotAllowedError(`${spec.operationId} from ${req.header('Origin') ?? 'no origin'}`);
       }
@@ -82,8 +89,15 @@ export class AuthenticationGuard implements CanActivate {
       return true;
     }
     const cookies = readCookies(req);
-    const realms = spec.realms.filter((realm) => cookies.has(accessCookieName(realm)));
-    const realm = requestedRealm(req, spec.realms) ?? (realms.length === 1 ? realms[0] : undefined);
+    // Only the sessions this host takes are read (ADR-0115): an investor's cookie is never accepted on the console's
+    // host, nor a staff or customer cookie on the investor portal's.
+    const served = spec.realms.filter((realm) => onHost.includes(realm));
+    const realms = served.filter((realm) => cookies.has(accessCookieName(realm)));
+    const asked = requestedRealm(req, spec.realms);
+    if (asked !== undefined && !served.includes(asked)) {
+      throw new UnauthenticatedError(`no ${asked} session is accepted on this host`);
+    }
+    const realm = asked ?? (realms.length === 1 ? realms[0] : undefined);
     if (realm === undefined) {
       if (realms.length > 1) {
         throw new ValidationFailedError('sessions in more than one realm; say which', [

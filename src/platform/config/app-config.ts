@@ -74,6 +74,12 @@ const environmentSchema = z
     METRICS_PORT: z.coerce.number().int().min(1).max(65_535).default(9_464),
     // Browser origins allowed to call the API with credentials (security architecture section 5).
     CORS_ALLOWED_ORIGINS: originList.optional(),
+    // The investor portal's own host (ADR-0115): it takes only investor sessions, every other host none. Unset in
+    // development and test, where every host takes every realm; required by the API in staging and production.
+    INVESTOR_PORTAL_HOST: z
+      .string()
+      .regex(/^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/, 'must be a lower-case host name such as investors.hakoremfarms.com, with no scheme, port or path')
+      .optional(),
     // Encryption keys (ADR-0022). KEK_V<n> are read by keyRingFromEnvironment.
     KEK_ACTIVE_VERSION: z.coerce.number().int().min(1).max(9_999).default(1),
     LOOKUP_HMAC_KEY: key256,
@@ -196,6 +202,7 @@ const environmentSchema = z
         require('S3_BUCKET_PUBLIC_MEDIA', 'is required by the worker in staging and production, or no product photograph is published');
       } else {
         require('MEDIA_PUBLIC_BASE_URL', 'is required by the API in staging and production (the public media origin)');
+        require('INVESTOR_PORTAL_HOST', 'is required by the API in staging and production (the investor portal\'s own host, ADR-0115)');
       }
     }
     if (env.APP_ROLE === 'api') {

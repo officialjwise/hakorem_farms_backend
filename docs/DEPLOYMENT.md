@@ -116,7 +116,7 @@ If two deploys are triggered at once, the second waits: the deploy script takes 
 
 ### 5.1 Caddy
 
-Caddy runs as a container with ports 80 and 443 published (TCP, and UDP 443 for HTTP/3). Certificates are obtained and renewed automatically; the issuer is fixed to Let's Encrypt so that the CAA record in section 10 is accurate. Routing by host:
+Caddy runs as a container with ports 80 and 443 published (TCP, and UDP 443 for HTTP/3). Certificates are obtained and renewed automatically; the issuer is fixed to Let's Encrypt so that the CAA record in section 10 is accurate. Routing by host. **The file in force is `infra/caddy/Caddyfile` in the repository** (from B13, ADR-0115); it adds the investor portal's own host `{$DOMAIN_INVESTORS}`, which serves the portal's static files and proxies the API at its own `/v1`, so the investor's `__Host-` cookie is bound to the portal's host and never sent to the API's (the API refuses each realm's session on the other's host too, `INVESTOR_PORTAL_HOST`). It writes no access log until BL-134 adds the filtered one. The block below is the original baseline, kept for its explanation:
 
 ```caddyfile
 {
@@ -265,10 +265,12 @@ Records at the registrar or the DNS host of the domain. Production addresses are
 | `www` | CNAME | `hakoremfarms.com` | 3600 | Redirected to the apex by Caddy |
 | `app` | A (and AAAA) | production IPv4 | 3600 | Console |
 | `api` | A (and AAAA) | production IPv4 | 3600 | API and webhook endpoints |
+| `investors` | A (and AAAA) | production IPv4 | 3600 | Investor portal, with the API proxied at its own `/v1` (ADR-0115) |
 | `media` | A (and AAAA) | production IPv4 | 3600 | Public media origin (separate from the console and the API) |
 | `staging` | A | staging IPv4 | 300 | Staging storefront |
 | `app.staging` | A | staging IPv4 | 300 | Staging console |
 | `api.staging` | A | staging IPv4 | 300 | Staging API |
+| `investors.staging` | A | staging IPv4 | 300 | Staging investor portal |
 | `media.staging` | A | staging IPv4 | 300 | Staging media |
 | `hakoremfarms.com` | CAA | `0 issue "letsencrypt.org"` | 3600 | Only Let's Encrypt may issue |
 | `hakoremfarms.com` | CAA | `0 iodef "mailto:ops@hakoremfarms.com"` | 3600 | Misissuance reports |
