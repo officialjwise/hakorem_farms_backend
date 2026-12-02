@@ -8,7 +8,7 @@ import { runSeedUnits } from '../../../src/seed/run-seed';
 import { addDays } from '../../../src/seed/seed-calendar';
 import { seedUnits } from '../../../src/seed/seed-units';
 import { stepUp, type TotpSession } from '../../support/fin';
-import { consoleGet, consolePatch, consolePost, createUser, enrolAndLogin, login, relaxRateLimits, setPortalPassword, testStartTime, type TestSession, SYSTEM_PRINCIPAL } from '../../support/iam';
+import { consoleGet, consolePatch, consolePost, createUser, enrolAndLogin, relaxRateLimits, setPortalPassword, testStartTime, type TestSession, SYSTEM_PRINCIPAL } from '../../support/iam';
 import { sqlStateOf, SQLSTATE } from '../../support/sql-state';
 import { startTestApp, TEST_ORIGIN, type TestApp } from '../../support/test-app';
 import { createTestDatabase, type TestDatabase } from '../../support/test-database';

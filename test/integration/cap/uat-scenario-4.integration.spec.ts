@@ -6,7 +6,7 @@ import { runSeedUnits } from '../../../src/seed/run-seed';
 import { seedUnits } from '../../../src/seed/seed-units';
 import { documentWorker } from '../../support/documents';
 import { stepUp, type TotpSession } from '../../support/fin';
-import { consoleGet, consolePatch, consolePost, createUser, enrolAndLogin, login, relaxRateLimits, setPortalPassword, testStartTime, type TestSession } from '../../support/iam';
+import { consoleGet, consolePatch, consolePost, createUser, enrolAndLogin, relaxRateLimits, setPortalPassword, testStartTime, type TestSession } from '../../support/iam';
 import { startTestApp, TEST_ORIGIN, type TestApp } from '../../support/test-app';
 import { createTestDatabase, type TestDatabase } from '../../support/test-database';
 
