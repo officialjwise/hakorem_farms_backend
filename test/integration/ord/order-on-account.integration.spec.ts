@@ -5,6 +5,7 @@ import { runSeedUnits } from '../../../src/seed/run-seed';
 import { addDays } from '../../../src/seed/seed-calendar';
 import { seedUnits } from '../../../src/seed/seed-units';
 import type { Actor } from '../../../src/platform/context/request-context';
+import { dailyReport, reported } from '../../support/daily-report';
 import { stepUp, type TotpSession } from '../../support/fin';
 import { consoleGet, consolePost, createBranch, createUser, enrolAndLogin, login, relaxRateLimits, SYSTEM_PRINCIPAL, testStartTime, type RoleCode, type TestSession, type TestUser } from '../../support/iam';
 import { issueInvoice, trialBalanceSum } from '../../support/pay';
@@ -268,6 +269,11 @@ describe('an order on account is credit-checked at dispatch on what is sent (the
     expect(sent.status, JSON.stringify(sent.body)).toBe(200);
     expect(await invoiceOf(overOrder)).toMatchObject({ gross: String(2 * crate + FEE), due_date: addDays(today(), TERMS) });
     expect(await trialBalanceSum(database)).toBe('0');
+  });
+
+  it('puts the dispatch override on the Owner’s daily exception report as CREDIT_OVERRIDE, abuse cases 14 and 54, with the manager who asked, the 1 pesewa over and the order (B13 continued)', async () => {
+    const items = await dailyReport(api, database, { clock, branchId, owner: as('owner') });
+    for (const abuseCase of [14, 54]) expect(reported(items, { kind: 'CREDIT_OVERRIDE', abuseCase, actorId: users.get('manager')!.principalId, amountPesewas: 1, subjectId: overOrder })).toBeDefined();
   });
 
   it('judges a backorder of an order on account again at its own dispatch, on its own quantities', async () => {
