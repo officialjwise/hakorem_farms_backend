@@ -56,6 +56,11 @@ export interface CreditNoteIssued extends BillingDocumentPayload {
   readonly approvalRequestId: string | null;
   /** The abuse cases the daily exception report reads this for (THREAT_MODEL case 31). */
   readonly abuseCases: readonly number[];
+  /**
+   * Who raised the credit note, when another person's approval issued it: the report names the maker, not only the
+   * approver who published this (B13 continued). Absent from events published before it.
+   */
+  readonly createdBy?: string;
 }
 
 /** ◆ A debit note added a charge to an invoice or receipt. */

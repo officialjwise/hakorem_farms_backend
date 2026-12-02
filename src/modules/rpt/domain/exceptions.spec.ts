@@ -133,6 +133,11 @@ describe('classify: every event the projector reads raises its kind with abuse c
     expect(classify(event('ord.OrderPlaced', {}))).toEqual([]);
   });
 
+  it('a credit note issued on approval names its maker, not the approver who issued it (B13 continued, case 31)', () => {
+    expect(classify(event('bil.CreditNoteIssued', { ...FULL['bil.CreditNoteIssued'], createdBy: OTHER }))[0]).toMatchObject({ kind: 'CREDIT_NOTE', abuseCases: [31], actorId: OTHER });
+    expect(classify(event('bil.CreditNoteIssued', FULL['bil.CreditNoteIssued']!))[0]!.actorId).not.toBe(OTHER);
+  });
+
   it('a refused webhook: WEBHOOK_REJECTED, URGENT, case 5, no person and no amount, its logged request as its document (B13 continued)', () => {
     const [refused] = classify(event('pay.WebhookRejected', FULL['pay.WebhookRejected']!));
     expect(refused).toMatchObject({ kind: 'WEBHOOK_REJECTED', sourceKind: 'REJECTED_SIGNATURE', severity: 'URGENT', abuseCases: [5], actorId: null, amountPesewas: null, subject: { id: DOC, docType: 'WEBHOOK_EVENT' } });

@@ -544,7 +544,8 @@ const CLASSIFIERS: Readonly<Record<string, Classifier>> = {
       sourceKind: str(p(e), 'reasonCode'),
       severity: 'REVIEW',
       abuseCases: cases(p(e), [31]),
-      actorId: e.actorId,
+      // The maker, when an approver's decision issued it (B13 continued).
+      actorId: str(p(e), 'createdBy') ?? e.actorId,
       subject: ref(str(p(e), 'billingDocumentId'), 'CREDIT_NOTE'),
       amountPesewas: int(p(e), 'grossPesewas'),
       summary: `Credit note ${str(p(e), 'documentNo') ?? ''} for ${cedis(int(p(e), 'grossPesewas'))} (${str(p(e), 'reasonCode') ?? ''})`,
