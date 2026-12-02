@@ -2,6 +2,7 @@ operationId: loginInvestor
 tags:
   - auth
 summary: "Log in as an investor"
+description: "Every investor needs a second factor (2.63.0, the owner's decision of 2026-12-02): a correct password answers `TOTP_ENROLMENT_REQUIRED` at first login (enrol an authenticator with `startTotpEnrolment` and `confirmTotpEnrolment` on the challenge, which completes the login) and `TOTP_REQUIRED` afterwards (`verifyTotp`); never `AUTHENTICATED` by password alone, and an investor session that never passed a second factor opens nothing (401). A wrong code is refused and counted as a staff login's. Failures give the same message and take the same time whether or not the account exists. Repeated failures back off exponentially."
 x-error-codes:
   - VALIDATION_FAILED
   - INVALID_CREDENTIALS

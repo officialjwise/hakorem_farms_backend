@@ -72,7 +72,7 @@ describe('the seeded farm for reporting (B12 continued 4)', () => {
       expect(rows[0]!.realm).toBe('INVESTOR');
       // No password was seeded: the seed's own staff password, or any other, is refused.
       await expect(login(api.server, { principalId: rows[0]!.principal_id!, identifier: rows[0]!.phone_e164, password: staffPassword, realm: 'INVESTOR' })).rejects.toThrow(/gave 401/);
-      const portal = await login(api.server, await setPortalPassword(database, rows[0]!.principal_id!), 'Phone');
+      const portal = await enrolAndLogin(api.server, await setPortalPassword(database, rows[0]!.principal_id!), () => clock.now());
       const me = await consoleGet(api.server, portal, '/v1/investor/me');
       expect(me.status, JSON.stringify(me.body)).toBe(200);
       expect(me.body.investor.name).toBe(name);

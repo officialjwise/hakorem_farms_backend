@@ -180,8 +180,8 @@ describe('investor documents and the portal (FR-CAP-002, FR-IAM-013)', () => {
     expect((await post(accountant, `/investors/${abena.id}/documents`, { kind: 'OTHER', name: 'Not scanned', fileId: randomUUID() })).body.error.details[0].code).toBe('FILE_NOT_USABLE');
     expect((await get(manager, `/investors/${abena.id}/documents`)).status).toBe(403);
     const principal = async (investorId: string) => (await admin().query<{ principal_id: string }>('SELECT principal_id FROM cap.investor WHERE id = $1', [investorId])).rows[0]!.principal_id;
-    const her = await login(api.server, await setPortalPassword(database, await principal(abena.id)));
-    const him = await login(api.server, await setPortalPassword(database, await principal(kwesi.id)));
+    const her = await enrolAndLogin(api.server, await setPortalPassword(database, await principal(abena.id)), () => clock.now());
+    const him = await enrolAndLogin(api.server, await setPortalPassword(database, await principal(kwesi.id)), () => clock.now());
     const mine = await get(her, '/investor/documents');
     expect(mine.body.data.map((d: { id: string; kind: string }) => [d.id, d.kind])).toEqual([[added.body.id, 'AGREEMENT']]);
     const link = await consolePost(api.server, her, `/v1/investor/documents/${added.body.id}/download`).send({});

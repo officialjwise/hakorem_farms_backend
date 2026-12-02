@@ -237,7 +237,7 @@ describe('UAT scenario 4: investor distribution (docs/UAT.md section 8)', () => 
     expect(opened.status, JSON.stringify(opened.body)).toBe(200);
     expect(opened.body.hasPortalLogin).toBe(true);
     const principalId = (await admin().query<{ principal_id: string }>('SELECT principal_id FROM cap.investor WHERE id = $1', [investor.id])).rows[0]!.principal_id;
-    return login(api.server, await setPortalPassword(database, principalId), 'Phone');
+    return enrolAndLogin(api.server, await setPortalPassword(database, principalId), () => clock.now());
   }
   const others = ['Kofi Ampofo', 'Esi Bonsu', 'Yaw Frimpong', 'Akwaaba Diaspora Agro Fund', 'Ama Owusu-Ansah'];
 
