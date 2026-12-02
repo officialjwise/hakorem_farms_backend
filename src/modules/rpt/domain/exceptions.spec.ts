@@ -133,6 +133,12 @@ describe('classify: every event the projector reads raises its kind with abuse c
     expect(classify(event('ord.OrderPlaced', {}))).toEqual([]);
   });
 
+  it('a ledger drift names the first entry that does not balance as its document, or none (B13 continued, case 15)', () => {
+    const drift = (unbalancedEntries: unknown) => classify(event('fin.TrialBalanceDriftDetected', { ...FULL['fin.TrialBalanceDriftDetected'], unbalancedEntries }))[0]!;
+    expect(drift([{ entryId: OTHER, entryNo: 'JNL-1' }, { entryId: DOC, entryNo: 'JNL-2' }])).toMatchObject({ kind: 'AUDIT_INTEGRITY', abuseCases: [15], amountPesewas: 3n, subject: { id: OTHER, docType: 'JOURNAL_ENTRY' } });
+    for (const none of [[], [null], 'not a list']) expect(drift(none).subject).toBeNull();
+  });
+
   it('a credit note issued on approval names its maker, not the approver who issued it (B13 continued, case 31)', () => {
     expect(classify(event('bil.CreditNoteIssued', { ...FULL['bil.CreditNoteIssued'], createdBy: OTHER }))[0]).toMatchObject({ kind: 'CREDIT_NOTE', abuseCases: [31], actorId: OTHER });
     expect(classify(event('bil.CreditNoteIssued', FULL['bil.CreditNoteIssued']!))[0]!.actorId).not.toBe(OTHER);

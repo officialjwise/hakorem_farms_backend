@@ -169,6 +169,12 @@ function repricedFromPack(sourceKind: string, fact: Payload): boolean {
  */
 const TILL_CONFLICT_CASES: Readonly<Record<string, readonly number[]>> = { HOLD_CONFLICT: [11, 23], RESERVATION_CONFLICT: [11, 24] };
 
+/** The first unbalanced journal entry a drift names, if it names one. */
+function firstEntryOf(entries: unknown): string | null {
+  const first = Array.isArray(entries) ? (entries[0] as Payload | undefined) : undefined;
+  return first === undefined || first === null ? null : str(first, 'entryId');
+}
+
 /** A finding a till raised (`pos.OfflineSaleFlagged`, `OfflineShiftFlagged`, `OfflineCashMovementFlagged`, `CounterSaleFlagged`). */
 function posFinding(event: SourceEvent, subject: SubjectRef): Item[] {
   const p = event.payload;
@@ -732,7 +738,8 @@ const CLASSIFIERS: Readonly<Record<string, Classifier>> = {
       severity: 'URGENT',
       abuseCases: [15],
       actorId: null,
-      subject: null,
+      // The first entry that does not balance is the one to look at first (B13 continued).
+      subject: ref(firstEntryOf(p(e)['unbalancedEntries']), 'JOURNAL_ENTRY'),
       amountPesewas: abs(int(p(e), 'signedSumPesewas')),
       summary: 'The nightly ledger check found the trial balance or a control account out of line',
       details: pick(p(e), ['signedSumPesewas', 'unbalancedEntries', 'controlBreaks', 'seriesGaps']),
