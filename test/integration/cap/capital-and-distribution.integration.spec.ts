@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { ManualClock } from '@hakorem/kernel';
+import { ManualClock, toBusinessDate } from '@hakorem/kernel';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { runSeedUnits } from '../../../src/seed/run-seed';
 import { addDays } from '../../../src/seed/seed-calendar';
@@ -7,6 +7,7 @@ import { seedUnits } from '../../../src/seed/seed-units';
 import { ledgerIds, postManualJournal, stepUp, type TotpSession } from '../../support/fin';
 import { consoleGet, consolePatch, consolePost, createBranch, createUser, enrolAndLogin, login, relaxRateLimits, testStartTime, type TestSession } from '../../support/iam';
 import { sqlStateOf, SQLSTATE } from '../../support/sql-state';
+import { eachEventReported, field, pesewasOf } from '../../support/daily-report';
 import { startTestApp, type TestApp } from '../../support/test-app';
 import { createTestDatabase, type TestDatabase } from '../../support/test-database';
 
@@ -362,5 +363,17 @@ describe('a distribution run (ADR-0028, FR-CAP-006 to FR-CAP-012)', () => {
   it('distributes a period once', async () => {
     const twice = await post(accountant, '/distribution-runs', { periodStart: addDays(period.start, 10), periodEnd: period.end });
     expect(twice.body.error.details.map((d: { code: string }) => d.code)).toEqual(['PERIOD_ALREADY_DISTRIBUTED']);
+  });
+});
+
+describe('each withdrawal, backdated contribution and distribution on the Owner’s daily exception report (B13 continued, abuse cases 68, 69)', () => {
+  it('shows every one these tests made, read back from what CAP published, for the investor books’ readers', async () => {
+    const backdated = (r: { payload: Record<string, unknown>; recordedAt: Date }) => typeof r.payload['valueDate'] === 'string' && (r.payload['valueDate'] as string) < toBusinessDate(r.recordedAt);
+    const checked = await eachEventReported(api, database, { clock, branchId, owner }, [
+      { type: 'cap.CapitalWithdrawn', kind: 'CAPITAL_WITHDRAWAL', abuseCases: [68], actor: field('requestedBy'), subject: field('transactionId'), amount: pesewasOf('amountPesewas') },
+      { type: 'cap.CapitalContributed', kind: 'BACKDATED_CONTRIBUTION', abuseCases: [69], actor: (r) => r.actorId, subject: field('transactionId'), amount: pesewasOf('amountPesewas'), where: backdated },
+      { type: 'cap.DistributionDeclared', kind: 'DISTRIBUTION', abuseCases: [68], actor: field('draftedBy'), subject: field('runId'), amount: pesewasOf('distributablePesewas') },
+    ]);
+    expect(checked).toBeGreaterThanOrEqual(3);
   });
 });

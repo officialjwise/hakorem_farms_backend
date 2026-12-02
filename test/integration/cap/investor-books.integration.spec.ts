@@ -7,10 +7,10 @@ import { runAsSystem } from '../../../src/platform/context/request-context';
 import { runSeedUnits } from '../../../src/seed/run-seed';
 import { addDays } from '../../../src/seed/seed-calendar';
 import { seedUnits } from '../../../src/seed/seed-units';
-import { dailyReport, reported } from '../../support/daily-report';
 import { stepUp, type TotpSession } from '../../support/fin';
 import { consoleGet, consolePatch, consolePost, createUser, enrolAndLogin, relaxRateLimits, setPortalPassword, testStartTime, type TestSession, SYSTEM_PRINCIPAL } from '../../support/iam';
 import { sqlStateOf, SQLSTATE } from '../../support/sql-state';
+import { dailyReport, eachEventReported, field, pesewasOf, reported } from '../../support/daily-report';
 import { startTestApp, TEST_ORIGIN, type TestApp } from '../../support/test-app';
 import { createTestDatabase, type TestDatabase } from '../../support/test-database';
 
@@ -365,5 +365,19 @@ describe('loans and grants (FR-CAP-015)', () => {
     expect(published.rows[0]!.payload).toMatchObject({ financingId: expect.any(String), financingNo: expect.any(String), monthEnd: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/), branchId: expect.any(String) });
     expect(await accruals()).toBeGreaterThanOrEqual(before);
     expect(await trialBalanceIsZero()).toBe(true);
+  });
+});
+
+describe('each loan, grant, repayment, blocked accrual and payout change on the Owner’s daily exception report (B13 continued, abuse cases 70, 71)', () => {
+  it('shows every one these tests made, read back from what CAP published, for the investor books’ readers', async () => {
+    const branchId = (await admin().query<{ id: string }>("SELECT id FROM mdm.branch WHERE code = 'DDW'")).rows[0]!.id;
+    const checked = await eachEventReported(api, database, { clock, branchId, owner }, [
+      { type: 'cap.LoanDrawn', kind: 'LOAN_OR_GRANT', abuseCases: [71], actor: field('recordedBy'), subject: field('financingId'), amount: pesewasOf('amountPesewas') },
+      { type: 'cap.GrantReceived', kind: 'LOAN_OR_GRANT', abuseCases: [71], actor: field('recordedBy'), subject: field('financingId'), amount: pesewasOf('amountPesewas') },
+      { type: 'cap.LoanRepaid', kind: 'LOAN_OR_GRANT', abuseCases: [71], actor: field('recordedBy'), subject: field('financingId'), amount: (r) => Number(r.payload['principalPesewas'] ?? 0) + Number(r.payload['interestPesewas'] ?? 0) },
+      { type: 'cap.FinancingAccrualBlocked', kind: 'ACCRUAL_BLOCKED', abuseCases: [71], actor: () => null, subject: field('financingId') },
+      { type: 'cap.InvestorPayoutChanged', kind: 'PAYOUT_DETAIL_CHANGE', abuseCases: [70], actor: field('requestedBy'), subject: field('payoutChangeId'), amount: () => null },
+    ]);
+    expect(checked).toBeGreaterThanOrEqual(5);
   });
 });

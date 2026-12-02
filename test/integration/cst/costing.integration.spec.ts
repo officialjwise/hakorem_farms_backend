@@ -7,6 +7,7 @@ import { stepUp, type TotpSession } from '../../support/fin';
 import { consoleGet, consolePost, createBranch, createUser, enrolAndLogin, login, relaxRateLimits, SYSTEM_PRINCIPAL, testStartTime, type TestSession } from '../../support/iam';
 import { createStockFixture, move, pool, receive, stockDocument, stockUnit, type StockFixture } from '../../support/inventory';
 import { sqlStateOf as sqlState } from '../../support/sql-state';
+import { eachEventReported, field, pesewasOf } from '../../support/daily-report';
 import { startTestApp, type TestApp } from '../../support/test-app';
 import { createTestDatabase, type TestDatabase } from '../../support/test-database';
 
@@ -279,5 +280,14 @@ describe('losses as their own figure (FR-CST-007)', () => {
     ]);
     const margins = await get(manager, `/costing/margins?groupBy=PRODUCT&from=${dayOf(-1)}&to=${dayOf(-1)}`);
     expect(margins.body.totals).toMatchObject({ revenuePesewas: 0, costPesewas: 0 });
+  });
+});
+
+describe('each labour or overhead allocation on the Owner’s daily exception report (B13 continued, abuse case 72)', () => {
+  it('shows every run these tests posted, read back from what CST published, with its maker, the value capitalised and the run', async () => {
+    const checked = await eachEventReported(api, database, { clock, branchId: fx.branchId, owner }, [
+      { type: 'cst.OverheadAllocated', kind: 'OVERHEAD_ALLOCATION', abuseCases: [72], actor: field('makerId'), subject: field('runId'), amount: pesewasOf('capitalisedPesewas') },
+    ]);
+    expect(checked).toBeGreaterThanOrEqual(1);
   });
 });
