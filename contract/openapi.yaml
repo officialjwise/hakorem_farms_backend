@@ -1,7 +1,7 @@
 openapi: "3.1.0"
 info:
   title: "HaKorem Farms Platform API"
-  version: "2.62.0"
+  version: "2.63.0"
   summary: "The only interface between the HaKorem Farms backend and its frontends."
   description: "Trading, stock, money and investor reporting for a livestock, meat and produce business in Ghana.\n\nThis contract was written by hand in backend session B1, before any endpoint exists, so the frontend can build against a mock server. From B2 the backend generates it from code and CI fails if the generated file differs from this one.\n\nConventions, which apply to every operation, are in `docs/API.md`. In brief:\n\n- Money is integer pesewas in fields named `...Pesewas`, never a float and never negative; each object that carries money also carries `currency`.\n\n- Weights are decimal strings in kilograms with three places (`...Kg`), quantities are decimal strings with three places, and every captured weight carries its `weightSource`.\n\n- Every state-changing request sends `Idempotency-Key`; cookie-authenticated ones also send `X-CSRF-Token`.\n\n- Lists use cursor pagination. Errors use one envelope that carries a `correlationId`.\n\n- Times are UTC in RFC 3339; business dates are calendar dates in Africa/Accra.\n\n- A business refusal is 422 with a stable code; an action that needs a second person returns 202 with `ApprovalPending`.\n\nChanges are versioned and recorded in `docs/CONTRACT_CHANGELOG.md`."
   contact:
@@ -442,10 +442,11 @@ paths:
       tags:
         - auth
       summary: "Log in as staff"
-      description: "Owner, Accountant and Manager always need a TOTP code next. Failures give the same message and take the same time whether or not the account exists. Repeated failures back off exponentially."
+      description: "Owner, Accountant and Manager always need a TOTP code next. Failures give the same message and take the same time whether or not the account exists. Repeated failures back off exponentially. Refused on the investor portal's own host (2.63.0, ADR-0115): 401 `UNAUTHENTICATED` there, before any password is checked, and no cookie is set."
       x-error-codes:
         - VALIDATION_FAILED
         - INVALID_CREDENTIALS
+        - UNAUTHENTICATED
         - RATE_LIMITED
         - SERVICE_UNAVAILABLE
       security: []
@@ -491,9 +492,11 @@ paths:
       tags:
         - auth
       summary: "Log in as a customer"
+      description: "Refused on the investor portal's own host (2.63.0, ADR-0115): 401 `UNAUTHENTICATED` there, before any password is checked, and no cookie is set."
       x-error-codes:
         - VALIDATION_FAILED
         - INVALID_CREDENTIALS
+        - UNAUTHENTICATED
         - RATE_LIMITED
         - SERVICE_UNAVAILABLE
       security: []
@@ -553,9 +556,11 @@ paths:
       tags:
         - auth
       summary: "Log in as an investor"
+      description: "Every investor needs a second factor (2.63.0, the owner's decision of 2026-12-02): a correct password answers `TOTP_ENROLMENT_REQUIRED` at first login (enrol an authenticator with `startTotpEnrolment` and `confirmTotpEnrolment` on the challenge, which completes the login) and `TOTP_REQUIRED` afterwards (`verifyTotp`); never `AUTHENTICATED` by password alone, and an investor session that never passed a second factor opens nothing (401). A wrong code is refused and counted as a staff login's. Failures give the same message and take the same time whether or not the account exists. Repeated failures back off exponentially. Served only on the investor portal's own host (2.63.0, ADR-0115): elsewhere 401 `UNAUTHENTICATED` before any password is checked, and no cookie is set."
       x-error-codes:
         - VALIDATION_FAILED
         - INVALID_CREDENTIALS
+        - UNAUTHENTICATED
         - RATE_LIMITED
         - SERVICE_UNAVAILABLE
       security: []
@@ -12786,7 +12791,7 @@ paths:
       tags:
         - pricing
       summary: "Resolve prices for one or more lines"
-      description: "Walks the customer list, then tier and channel, then channel, then base, and stops at the first hit; inside a list the most specific entry wins. A line is priced by an entry for the unit it is sold in (`uom`, B09e): a crate by the crate's entry and a single egg by the base unit's, never one derived from the other, while quantity breaks compare the quantity in the base unit. A line that cannot be priced returns outcome QUOTE_REQUIRED with a reason, never an error and never a zero. Promotions apply only to tier, channel and base prices: each resolved line lists the active line promotions that discount it, each `discountPesewas` taken from the line extended at list price and rounded half-up once; one per stack group, the larger; an exclusive promotion alone. A per-kilogram line without a weight takes no promotion until it is weighed. A coupon promotion applies only with its `couponCode`; a code that exists but cannot be used is 422 `COUPON_UNAVAILABLE`, with the reason as `details[0].code`. Read-only: nothing is stored.\n\nPermission: `mdm.price.resolve`."
+      description: "Walks the customer list, then tier and channel, then channel, then base, and stops at the first hit; inside a list the most specific entry wins. A line is priced by an entry for the unit it is sold in (`uom`, B09e): a crate by the crate's entry and a single egg by the base unit's, never one derived from the other, while quantity breaks compare the quantity in the base unit. A line that cannot be priced returns outcome QUOTE_REQUIRED with a reason, never an error and never a zero. Promotions apply only to tier, channel and base prices: each resolved line lists the active line promotions that discount it, each `discountPesewas` taken from the line extended at list price and rounded half-up once; one per stack group, the larger; an exclusive promotion alone. A per-kilogram line without a weight takes no promotion until it is weighed. A coupon promotion applies only with its `couponCode`; a code that exists but cannot be used is 422 `COUPON_UNAVAILABLE`, with the reason as `details[0].code`. Read-only: nothing is stored.\n\n**Who may look up (2.63.0, the owner's decision of 2026-12-02, R16 closed):** besides `mdm.price.resolve`, the caller must sell on the request's `channel` at its `branchId` (a grant of the whole branch or of any place in it): `POS` needs `pos.sale.create` (the till), `WHOLESALE` and `ONLINE` need `ord.order.create`, `QUOTE` needs `quo.quote.create`. Otherwise 403 `FORBIDDEN`, audited as an authorisation failure (abuse cases 8 and 84 on the daily exception report). So a cashier sees the till's lists, a wholesale role the wholesale, online and quote lists, and a customer's contract list is read only on a lookup that names that customer. Selling operations re-price on the server as before; this narrows only the lookup.\n\nPermission: `mdm.price.resolve`."
       x-permission: mdm.price.resolve
       x-error-codes:
         - VALIDATION_FAILED
