@@ -167,7 +167,7 @@ describe('the seeded farm for reporting (B12 continued 4)', () => {
 
   it('runs again after its last migration is rolled back and applied again, as the setup\'s second run does', async () => {
     const migrations = resolve(process.cwd(), 'migrations');
-    expect(await rollback(database.url('admin'), migrations)).toMatchObject({ kind: 'ROLLED_BACK', name: '0414_api_accounting_export' });
+    expect(await rollback(database.url('admin'), migrations)).toMatchObject({ kind: 'ROLLED_BACK', name: '0415_inv_publish_stock_exception_people' });
     await migrate(database.url('admin'), migrations);
     await runSeedUnits(database.pool('app'), api.app, units());
     expect((await admin().query('SELECT count(*)::int AS n FROM api.integration')).rows[0].n).toBe(1);

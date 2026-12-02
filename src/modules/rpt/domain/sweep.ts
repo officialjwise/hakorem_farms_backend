@@ -222,6 +222,13 @@ export interface StockExceptionRow {
   readonly raisedAt: Date;
   readonly status: string;
   readonly actorId: string | null;
+  /**
+   * The person behind an exception no movement raised (migration 0415): a transfer's receiver, a temperature
+   * reading's maker. Absent from rows read before it.
+   */
+  readonly raisedBy?: string | null;
+  /** The value a transfer's shortfall holds in transit (ADR-0048). */
+  readonly heldValuePesewas?: bigint | null;
 }
 
 const STOCK_EXCEPTION_KIND: Readonly<Record<string, { readonly kind: ExceptionKind; readonly cases: readonly number[]; readonly severity: 'REVIEW' | 'URGENT' }>> = {
@@ -243,9 +250,9 @@ export function stockException(row: StockExceptionRow): ExceptionDraft {
     severity: known.severity,
     abuseCases: [...known.cases],
     branchId: row.branchId,
-    actorId: row.actorId,
+    actorId: row.actorId ?? row.raisedBy ?? null,
     subject: row.sourceDocumentId === null ? { id: row.id, docType: 'STOCK_EXCEPTION' } : { id: row.sourceDocumentId, docType: 'STOCK_EXCEPTION' },
-    amountPesewas: null,
+    amountPesewas: row.heldValuePesewas ?? null,
     summary: `${row.kind.toLowerCase().replaceAll('_', ' ')} raised${row.qty === null ? '' : ` for ${row.qty}`}${row.status === 'RESOLVED' ? ', since resolved' : ''}`,
     details: { stockExceptionId: row.id, productId: row.productId, stockUnitId: row.stockUnitId, locationId: row.locationId, movementId: row.movementId, qty: row.qty, status: row.status },
     raisedAt: row.raisedAt,

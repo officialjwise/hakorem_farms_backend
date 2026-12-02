@@ -197,6 +197,18 @@ type Classifier = (event: SourceEvent) => Item[];
 
 const p = (event: SourceEvent) => event.payload;
 
+/** INV's posting events whose movements a person may reverse by hand (`reverseMovement`), beside the adjustments'. */
+const MANUALLY_REVERSIBLE_EVENTS = [
+  'inv.GoodsReceived',
+  'inv.ProductionReceived',
+  'inv.CostCapitalised',
+  'inv.StockConsumedInProcessing',
+  'inv.ProcessingOutputReceived',
+  'inv.StockIssuedForSale',
+  'inv.SaleReturnReceived',
+  'inv.SupplierReturnIssued',
+] as const;
+
 const CLASSIFIERS: Readonly<Record<string, Classifier>> = {
   // ORD: voids, overrides, returns, consents and backorders (abuse cases 1, 3, 12, 42, 53, 56, 67).
   'ord.SaleVoidRequested': (e) => [
@@ -550,6 +562,9 @@ const CLASSIFIERS: Readonly<Record<string, Classifier>> = {
   // INV: adjustments, receipts without an order, opening stock, releases (abuse cases 7, 19, 21, 24, 26, 55).
   'inv.StockWrittenOff': (e) => stockAdjustment(e, 'down'),
   'inv.StockGainRecorded': (e) => stockAdjustment(e, 'up'),
+  // Case 21: any other movement reversed by hand, with its reason, through INV's reversal (B13 continued); a
+  // document's own correction (a processing reversal, a credit note) carries no reason and its own case.
+  ...Object.fromEntries(MANUALLY_REVERSIBLE_EVENTS.map((type) => [type, manualReversal])),
   'inv.OpeningStockLoaded': (e) => [
     {
       kind: 'STOCK_ADJUSTMENT',
@@ -1214,6 +1229,12 @@ export function breakFromView(row: BreakRow): ExceptionDraft {
   return { ...draft!, details: { ...draft!.details, sourceEvent: null, sourceView: 'pay.pub_reconciliation_break' } };
 }
 
+
+function manualReversal(e: SourceEvent): Item[] {
+  if (str(p(e), 'reversesMovementId') === null || str(p(e), 'reasonCode') === null) return [];
+  return stockAdjustment(e, 'down');
+}
+
 /** Case 22: a stock take's variance, posted as INV's STOCKTAKE_LOSS or STOCKTAKE_GAIN movement. */
 const STOCK_TAKE_ABUSE_CASE = 22;
 const STOCK_TAKE_MOVEMENT = 'STOCKTAKE_';
@@ -1228,11 +1249,12 @@ function stockAdjustment(e: SourceEvent, direction: 'down' | 'up'): Item[] {
       sourceKind: str(p(e), 'movementType'),
       severity: direction === 'down' ? 'REVIEW' : 'INFO',
       abuseCases: [...new Set([7, ...(reason === 'BREAKAGE' ? [55] : []), ...(reversal ? [21] : []), ...(counted ? [STOCK_TAKE_ABUSE_CASE] : [])])].sort((a, b) => a - b),
-      actorId: e.actorId,
+      // The person who asked, when another let it post (B13 continued): the maker hid the shortage, not the checker.
+      actorId: str(p(e), 'requestedBy') ?? e.actorId,
       subject: ref(str(p(e), 'sourceDocumentId'), 'STOCK_ADJUSTMENT'),
       amountPesewas: abs(int(p(e), 'valuePesewas')),
       summary: `Stock ${direction === 'down' ? 'written off' : 'gained'} by ${str(p(e), 'movementType') ?? 'a movement'} at ${cedis(int(p(e), 'valuePesewas'))}${reason === null ? '' : ` (${reason})`}`,
-      details: pick(p(e), ['movementId', 'movementType', 'productId', 'stockUnitId', 'fromLocationId', 'toLocationId', 'qty', 'reasonCode', 'reversesMovementId']),
+      details: { ...pick(p(e), ['movementId', 'movementType', 'productId', 'stockUnitId', 'fromLocationId', 'toLocationId', 'qty', 'reasonCode', 'reversesMovementId']), postedBy: e.actorId },
     },
   ];
 }

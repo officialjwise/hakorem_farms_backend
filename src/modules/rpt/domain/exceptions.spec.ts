@@ -48,6 +48,14 @@ const FULL: Record<string, Record<string, unknown>> = {
   'whl.StatementSendRequested': { sendId: DOC, statementId: DOC, channels: ['EMAIL'] },
   'bil.CreditNoteIssued': { billingDocumentId: DOC, documentNo: 'CN-3', branchId: BRANCH, customerId: DOC, originalDocumentId: DOC, grossPesewas: 9000, reasonCode: 'RETURN', approvalRequestId: DOC, abuseCases: [31] },
   'bil.DocumentSendRequested': { sendId: DOC, billingDocumentId: DOC, copyNo: 2, channels: ['SMS'] },
+  'inv.GoodsReceived': { movementId: DOC, movementType: 'RECEIPT_PURCHASE', productId: DOC, stockUnitId: null, fromLocationId: DOC, toLocationId: DOC, qty: '1', valuePesewas: 75001, reasonCode: 'RECEIPT_ERROR', sourceDocumentId: DOC, reversesMovementId: DOC, requestedBy: OTHER },
+  'inv.ProductionReceived': { movementId: DOC, movementType: 'RECEIPT_PURCHASE', productId: DOC, stockUnitId: null, fromLocationId: DOC, toLocationId: DOC, qty: '1', valuePesewas: 75001, reasonCode: 'RECEIPT_ERROR', sourceDocumentId: DOC, reversesMovementId: DOC, requestedBy: OTHER },
+  'inv.CostCapitalised': { movementId: DOC, movementType: 'RECEIPT_PURCHASE', productId: DOC, stockUnitId: null, fromLocationId: DOC, toLocationId: DOC, qty: '1', valuePesewas: 75001, reasonCode: 'RECEIPT_ERROR', sourceDocumentId: DOC, reversesMovementId: DOC, requestedBy: OTHER },
+  'inv.StockConsumedInProcessing': { movementId: DOC, movementType: 'RECEIPT_PURCHASE', productId: DOC, stockUnitId: null, fromLocationId: DOC, toLocationId: DOC, qty: '1', valuePesewas: 75001, reasonCode: 'RECEIPT_ERROR', sourceDocumentId: DOC, reversesMovementId: DOC, requestedBy: OTHER },
+  'inv.ProcessingOutputReceived': { movementId: DOC, movementType: 'RECEIPT_PURCHASE', productId: DOC, stockUnitId: null, fromLocationId: DOC, toLocationId: DOC, qty: '1', valuePesewas: 75001, reasonCode: 'RECEIPT_ERROR', sourceDocumentId: DOC, reversesMovementId: DOC, requestedBy: OTHER },
+  'inv.StockIssuedForSale': { movementId: DOC, movementType: 'RECEIPT_PURCHASE', productId: DOC, stockUnitId: null, fromLocationId: DOC, toLocationId: DOC, qty: '1', valuePesewas: 75001, reasonCode: 'RECEIPT_ERROR', sourceDocumentId: DOC, reversesMovementId: DOC, requestedBy: OTHER },
+  'inv.SaleReturnReceived': { movementId: DOC, movementType: 'RECEIPT_PURCHASE', productId: DOC, stockUnitId: null, fromLocationId: DOC, toLocationId: DOC, qty: '1', valuePesewas: 75001, reasonCode: 'RECEIPT_ERROR', sourceDocumentId: DOC, reversesMovementId: DOC, requestedBy: OTHER },
+  'inv.SupplierReturnIssued': { movementId: DOC, movementType: 'RECEIPT_PURCHASE', productId: DOC, stockUnitId: null, fromLocationId: DOC, toLocationId: DOC, qty: '1', valuePesewas: 75001, reasonCode: 'RECEIPT_ERROR', sourceDocumentId: DOC, reversesMovementId: DOC, requestedBy: OTHER },
   'inv.StockWrittenOff': { movementId: DOC, movementType: 'ADJUST_OUT', productId: DOC, stockUnitId: null, fromLocationId: DOC, toLocationId: DOC, qty: '3', valuePesewas: -6000, reasonCode: 'BREAKAGE', sourceDocumentId: DOC, reversesMovementId: DOC },
   'inv.StockGainRecorded': { movementId: DOC, movementType: 'ADJUST_IN', productId: DOC, qty: '1', valuePesewas: 2000, reasonCode: null, sourceDocumentId: DOC, reversesMovementId: null },
   'inv.OpeningStockLoaded': { movementId: DOC, movementType: 'OPENING_STOCK', productId: DOC, qty: '10', valuePesewas: 500000, sourceDocumentId: DOC },
@@ -244,6 +252,22 @@ describe('classify: every event the projector reads raises its kind with abuse c
     expect(classify(event('inv.GoodsReceiptPosted', { ...FULL['inv.GoodsReceiptPosted'], purchaseOrderId: DOC }))).toEqual([]);
     expect(classify(event('inv.GoodsReceiptPosted', { ...FULL['inv.GoodsReceiptPosted'], kind: 'HARVEST' }))).toEqual([]);
     expect(classify(event('inv.GoodsReceiptPosted', FULL['inv.GoodsReceiptPosted']!))[0]).toMatchObject({ kind: 'GOODS_RECEIPT_UNMATCHED', abuseCases: [19] });
+  });
+
+  it('any other movement reversed by hand with its reason is STOCK_ADJUSTMENT, cases 7 and 21, naming who asked; a document’s own correction, with no reason, is not (B13 continued)', () => {
+    expect(classify(event('inv.GoodsReceived', FULL['inv.GoodsReceived']!))).toEqual([
+      expect.objectContaining({ kind: 'STOCK_ADJUSTMENT', sourceKind: 'RECEIPT_PURCHASE', severity: 'REVIEW', abuseCases: [7, 21], actorId: OTHER, amountPesewas: 75001n, subject: { id: DOC, docType: 'STOCK_ADJUSTMENT' } }),
+    ]);
+    expect(classify(event('inv.StockIssuedForSale', { ...FULL['inv.StockIssuedForSale'], reasonCode: null }))).toEqual([]);
+    expect(classify(event('inv.StockIssuedForSale', { ...FULL['inv.StockIssuedForSale'], reversesMovementId: null }))).toEqual([]);
+  });
+
+  it('an adjustment or reversal posted on approval names the person who asked, the poster in its details (B13 continued, cases 7 and 21)', () => {
+    const asked = classify({ ...event('inv.StockWrittenOff', { ...FULL['inv.StockWrittenOff'], requestedBy: OTHER }) })[0];
+    expect(asked).toMatchObject({ abuseCases: [7, 21, 55], actorId: OTHER });
+    expect(asked!.details).toMatchObject({ postedBy: expect.any(String) });
+    expect(asked!.details['postedBy']).not.toBe(OTHER);
+    expect(classify(event('inv.StockWrittenOff', FULL['inv.StockWrittenOff']!))[0]!.actorId).toBe(asked!.details['postedBy']);
   });
 
   it('names cases 22, 39 and 46 (B12 continued 4): a stock take variance, an animal priced again from the pack, a failed refund', () => {
@@ -503,6 +527,14 @@ describe('the sweep: records that raise items without an event', () => {
     expect(stockException({ ...base, kind: 'TRANSFER_VARIANCE', status: 'RESOLVED', qty: null, sourceDocumentId: DOC }).summary).toBe('transfer variance raised, since resolved');
     expect(stockException({ ...base, kind: 'BALANCE_DRIFT' }).kind).toBe('AUDIT_INTEGRITY');
     expect(stockException({ ...base, kind: 'SOMETHING_NEW' })).toMatchObject({ kind: 'STOCK_EXCEPTION', abuseCases: [11] });
+  });
+
+  it('names the person and value behind an exception no movement raised (B13 continued, migration 0415): the movement’s actor first, then the receiver or reader', () => {
+    const base = { id: DOC, branchId: BRANCH, productId: DOC, stockUnitId: null, locationId: DOC, movementId: null, sourceDocumentId: DOC, qty: '0.200', raisedAt: AT, status: 'OPEN', actorId: null };
+    expect(stockException({ ...base, kind: 'TRANSFER_VARIANCE', raisedBy: OTHER, heldValuePesewas: 2_400n })).toMatchObject({ kind: 'STOCK_EXCEPTION', abuseCases: [20], actorId: OTHER, amountPesewas: 2_400n, subject: { id: DOC } });
+    expect(stockException({ ...base, kind: 'TEMPERATURE_EXCURSION', raisedBy: OTHER, heldValuePesewas: null })).toMatchObject({ abuseCases: [25], actorId: OTHER, amountPesewas: null });
+    expect(stockException({ ...base, kind: 'NEGATIVE_STOCK', actorId: ACTOR, raisedBy: OTHER })).toMatchObject({ actorId: ACTOR, amountPesewas: null });
+    expect(stockException({ ...base, kind: 'HOLD_CONFLICT', raisedBy: null })).toMatchObject({ abuseCases: [11, 23], actorId: null });
   });
 
   it('order splitting is one item per run (case 27): the maker, the orders in order, the total', () => {

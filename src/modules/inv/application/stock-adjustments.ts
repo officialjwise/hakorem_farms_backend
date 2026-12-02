@@ -345,6 +345,7 @@ export class StockAdjustments implements ApprovalHandler {
         sourceDocumentId: adjustment.id,
         sourceLineRef: line.id,
         occurredAt: now,
+        requestedBy: adjustment.createdBy,
       });
       await this.store.setAdjustmentLineMovement(tx, line.id, posted.id);
     }
