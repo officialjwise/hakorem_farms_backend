@@ -1,6 +1,6 @@
 # ADR-0115: Price lookups answer only where the caller sells, every investor signs in with a second factor, and the investor portal has its own host
 
-- **Status:** Accepted (the owner's decisions 3 and 4 of 2026-12-02, and of 2026-11-23 on the portal's host; the readings in A-446 to A-448 await the owner's review)
+- **Status:** Accepted (the owner's decisions 3 and 4 of 2026-12-02, and of 2026-11-23 on the portal's host; the readings in A-446 to A-448 approved by the owner on 2026-12-02)
 - **Date:** 2026-12-02
 - **Session:** B13
 - **Deciders:** the owner (the three decisions); backend track (how each is built)

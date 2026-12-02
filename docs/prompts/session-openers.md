@@ -137,6 +137,7 @@ Each opener follows the pattern B0 set in `docs/sessions/B00-architecture.md` ("
 | B12 continued 15 | `B12c15-accounting-export.md` | `b12c15-accounting-export` | B4 to B12 | The accounting export (FR-API-012): a period's journals exported through the accounting export port in a neutral format, read from FIN's published views only, whose debit and credit totals are equal and equal the trial balance for the period to the pesewa; idempotent by period and version (running it twice returns the same export); audited with its row count, a step-up permission, on the daily exception report as an export (inserted by B12 continued 14, A-441) |
 | B13 | `B13-hardening-deploy.md` | `b13-hardening-deploy` | B13 — Hardening, smoke suite and deploy | The repository part (the owner, 2026-12-02): R16 closed by scoped price lookups, every investor on a second factor, the investor portal on its own host with its own cookie; every abuse case with its two tests, indexed; k6 and the smoke suite against the local stack, figures marked local; runbooks, data migration dry run, retention and data-subject requests, the local restore drill timed, BL-134, the release checklist and the branch protection steps (split after (a), A-449: the owner's security decisions built, R16 closed, the investor's second factor and the portal's own host; (b) to (d) are B13 continued's) |
 | B13 continued | `B13c-hardening-ops.md` | `b13c-hardening-ops` | B13 — Hardening, smoke suite and deploy | Every abuse case 1 to 84 with its two tests, indexed (blocked or visible, and on the daily exception report under its kind with actor, amount, subject document and case number); k6 for every target and the smoke suite under 60 s against the local stack, figures marked local; the ZAP baseline locally or its exact command; one runbook per failure mode, data migration with a dry run, retention and data-subject requests, the local restore drill timed, BL-134, the purge step, the release checklist with the owner's review order and the branch protection steps (inserted by B13, A-449) |
+| B13 decisions | `B13e-owner-decisions.md` | `b13e-owner-decisions` | B13 — Hardening, smoke suite and deploy | The owner's decisions 2 to 4 of 2026-12-02 built test-first: an export's bulk judged by its content (personal data above 100 rows needs step-up and an audit entry; figures only never bulk), each new control with its wrong-role test; mortality as deaths over opening head count plus animals added, a percentage with head-days beside it, checked against a hand-worked figure; webhook retries back off for up to 24 hours, the end checked on the application clock, the failed delivery on the daily exception report and resent by hand, audited, with its wrong-role test; the contract changelog entries |
 | B13 deploy | `B13d-deploy.md` | `b13d-deploy` | B13 — Hardening, smoke suite and deploy | Every non-functional target met and evidenced on the live server; the smoke suite's real Paystack sandbox payment delivered by webhook to the deployed endpoint posts exactly once; the hand-paid sandbox card cases; ZAP baseline on staging; the restore drill on the real server timed; the seven UAT scenarios on staging driven by someone non-technical; the owner's release sign-off; branch protection after launch (inserted by the owner, 2026-12-02, A-445) |
 | B09r | `B09r-reconciliation-real-files.md` | `b09r-reconciliation-real-files` | B4 to B12 | Settlements read from Paystack's Settlements API and the bank parser written against the bank's real export; every matching rule names its source file; no real file committed; runs once the live key has produced a real Paystack settlement and the owner has provided the bank's statement export, after B13 deploy (the owner, 2026-12-02); until then matching stays on the provisional rules |
 
@@ -5393,6 +5394,35 @@ Then execute B13 continued only: nothing here calls a real server, DNS, Paystack
     review (what to review, in what order) in docs/DEPLOYMENT.md; the exact steps for branch protection after launch.
 Split at the first of (b) to (d) your context will not carry to a merged green gate ("If a session cannot finish").
 Stop at the gate, write docs/sessions/B13c-hardening-ops.md, and merge into main when every run on the pull request
+is green.
+```
+
+## B13 decisions — Bulk exports by content, the mortality measure, webhook retries
+
+Branch `b13e-owner-decisions`, from `main`. Report `docs/sessions/B13e-owner-decisions.md`. Inserted by B13 continued on the owner's decisions 2 to 4 of 2026-12-02 (relayed by the parent session; A-406, A-413 and A-437 decided; ADR-0026 Amendments). It runs after B13 continued (and after any "B13 continued 2"), immediately before B13 deploy. Each decision changes behaviour already built (RPT's and API's exports, the mortality report, the outbound webhook retries), so each is a loud contract change. Gate: test-first for each decision; (2) an export's bulk is judged by its content: one containing personal data (customers' phones or addresses, investor details, staff details) is bulk above 100 rows, needing step-up and an audit entry, and one of figures only (profit and loss, the egg reports) is never bulk, each new control with its wrong-role test; (3) mortality is deaths in the period divided by (opening head count plus animals added in the period), as a percentage, with head-days shown beside it, checked against a hand-worked figure; (4) webhook retries back off for up to 24 hours, not 6, the end checked on the application clock (ADR-0067); after the last try the delivery is marked failed and raised on the daily exception report, and it can be resent by hand, the resend audited and refused to the wrong role; the contract changelog entries for each.
+
+```text
+Read CLAUDE.md, docs/SHARED_BRIEF.md and the B13 section of docs/BUILD_PROMPT.md.
+List docs/sessions/ and read only the most recent report.
+Read ../frontend/docs/CONTRACT_REQUESTS.md as committed on the frontend's main (CLAUDE.md).
+For this phase, also read A-406, A-413 and A-437 in docs/ASSUMPTIONS.md (the owner's decisions of 2026-12-02 are
+recorded there), ADR-0113, docs/data-model/rpt.md and docs/data-model/api.md. Do not read any other document unless
+this phase needs it. Load hakorem-endpoint, hakorem-security-review, hakorem-tests and hakorem-migration as each part
+needs.
+
+Confirm in three lines: the phase, its scope, and its gate.
+Then execute B13 decisions only, test-first:
+(2) An export's bulk is decided by its content, not only its row count: an export containing personal data
+    (customers' phones or addresses, investor details, staff details) is bulk above 100 rows and needs step-up and an
+    audit entry; an export of figures only (profit and loss, the egg reports) is never bulk. A wrong-role test for each
+    new control; the daily exception report's BULK_EXPORT follows the same rule.
+(3) Mortality = deaths in the period / (opening head count + animals added in the period), as a percentage, with
+    head-days shown beside it; checked against a hand-worked figure.
+(4) Outbound webhook retries back off for up to 24 hours, not 6; the end is judged on the application clock. After
+    the last try the delivery is marked failed, raised on GET /exceptions/daily-report, and can be resent by hand: the
+    resend audited and refused to the wrong role.
+Each is a behaviour change: bump the contract, write each in docs/CONTRACT_CHANGELOG.md, and name it in the report.
+Stop at the gate, write docs/sessions/B13e-owner-decisions.md, and merge into main when every run on the pull request
 is green.
 ```
 
