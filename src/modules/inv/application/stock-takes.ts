@@ -345,7 +345,7 @@ export class StockTakes implements ApprovalHandler {
   async onApproved(tx: Transaction, request: ApprovalRecord): Promise<void> {
     const before = await this.locked(tx, request.subjectDocumentId, ['PENDING_APPROVAL']);
     const location = (await this.refs.locationsIn(tx, [before.locationId])).get(before.locationId)!;
-    await this.postLines(tx, request.decidedBy!, before, await this.store.lines(tx, before.id), location);
+    await this.postLines(tx, request.decidedBy!, before, await this.store.lines(tx, before.id), location, request.requestedBy);
     await this.store.markPosted(tx, before.id, this.clock.now(), request.decidedBy!);
     await this.audited(tx, 'POST', before, { approvalRequestId: request.id });
   }
@@ -358,7 +358,7 @@ export class StockTakes implements ApprovalHandler {
   }
 
   /** One movement per variance through `Stock.postIn`: a loss to the branch's LOSS, a gain from its ADJUSTMENT. */
-  private async postLines(tx: Transaction, actorId: string, take: StockTakeRecord, lines: readonly StockTakeLineRecord[], location: LocationFacts): Promise<void> {
+  private async postLines(tx: Transaction, actorId: string, take: StockTakeRecord, lines: readonly StockTakeLineRecord[], location: LocationFacts, requestedBy: string | null = null): Promise<void> {
     const loss = await this.refs.virtualLocationIn(tx, location.branchId, 'LOSS');
     const gain = await this.refs.virtualLocationIn(tx, location.branchId, 'ADJUSTMENT');
     if (loss === null || gain === null) throw new Error(`branch ${location.branchId} lacks its virtual LOSS or ADJUSTMENT location; every branch is created with them (ADR-0042)`);
@@ -382,6 +382,7 @@ export class StockTakes implements ApprovalHandler {
         sourceDocumentId: take.id,
         sourceLineRef: line.id,
         occurredAt: now,
+        requestedBy,
       });
       await this.store.setLineMovement(tx, line.id, posted.id);
     }
