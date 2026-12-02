@@ -5,6 +5,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { ProcessingOrderView } from '../../../src/modules/prc';
 import { runSeedUnits } from '../../../src/seed/run-seed';
 import { seedUnits } from '../../../src/seed/seed-units';
+import { dailyReport, reported } from '../../support/daily-report';
 import { consoleGet, consolePost, consolePut, createUser, enrolAndLogin, login, relaxRateLimits, testStartTime, type RoleCode, type TestSession } from '../../support/iam';
 import { SQLSTATE, sqlStateOf } from '../../support/sql-state';
 import { startTestApp, TEST_ORIGIN, type TestApp } from '../../support/test-app';
@@ -15,6 +16,8 @@ import { createTestDatabase, type TestDatabase } from '../../support/test-databa
  * whose costs sum exactly to the input cost plus the direct processing cost, on the seeded farm, over the real API.
  * Each goat the seed receives at Dodowa's pens carries 60,000 pesewas (240,000 over four, split evenly).
  */
+/** The attempts the daily exception report is read for (B13 continued). */
+const attempts = new Map<string, string>();
 let database: TestDatabase;
 let api: TestApp;
 let clock: ManualClock;
@@ -238,6 +241,7 @@ describe('an awkward split and the yield variance flag (FR-PRC-005, threat model
       ],
     });
     const done = await post(storekeeper, `/processing-orders/${orderId}/complete`);
+    attempts.set('yield', orderId);
     expect(done.status).toBe(200);
     expect(done.body.outputs.map((o: { allocatedCostPesewas: number }) => o.allocatedCostPesewas)).toEqual([51_262, 8_738]);
     expect(done.body).toMatchObject({ totalCostPesewas: 60_000, yieldVarianceFlag: true, expectedYieldPercent: '59.000', actualYieldPercent: '53.571' });
@@ -253,6 +257,15 @@ describe('an awkward split and the yield variance flag (FR-PRC-005, threat model
     });
     const listed = await get(manager, '/processing-orders?yieldVarianceFlag=true');
     expect(listed.body.data.map((o: { id: string }) => o.id)).toEqual([orderId]);
+  });
+
+  it('puts the low yield on the Owner’s daily exception report as YIELD_VARIANCE, abuse case 18, with the storekeeper who completed it and the processing order (B13 continued)', async () => {
+    const orderId = attempts.get('yield')!;
+    const completedBy = (await admin().query<{ actor: string }>("SELECT payload->>'actorId' AS actor FROM platform.outbox_message WHERE event_type = 'prc.YieldVarianceFlagged' AND subject_id = $1", [orderId])).rows[0]!.actor;
+    expect(completedBy).toBe((await admin().query<{ actor_id: string }>("SELECT actor_id FROM platform.outbox_message WHERE event_type = 'prc.YieldVarianceFlagged' AND subject_id = $1", [orderId])).rows[0]!.actor_id);
+    const items = await dailyReport(api, database, { clock, branchId: id('branch:DDW') });
+    // A yield is a weight, not money: the item carries no amount, and its lines name the kilograms.
+    expect(reported(items, { kind: 'YIELD_VARIANCE', abuseCase: 18, actorId: completedBy, amountPesewas: null, subjectId: orderId })).toBeDefined();
   });
 });
 
