@@ -133,6 +133,10 @@ describe('classify: every event the projector reads raises its kind with abuse c
     expect(classify(event('ord.OrderPlaced', {}))).toEqual([]);
   });
 
+  it('a break resolution asked for names the resolution as its document (B13 continued, case 33)', () => {
+    expect(classify(event('pay.BreakResolutionRequested', FULL['pay.BreakResolutionRequested']!))[0]).toMatchObject({ kind: 'RECONCILIATION_BREAK', abuseCases: [33], actorId: ACTOR, amountPesewas: 100n, subject: { id: DOC, docType: 'BREAK_RESOLUTION' } });
+  });
+
   it('PUR names the maker on approvals by another: a credit note its requester, an invoice on a variance its keyer (B13 continued, case 28)', () => {
     expect(classify(event('pur.SupplierCreditNoteApproved', { ...FULL['pur.SupplierCreditNoteApproved'], requestedBy: OTHER }))[0]).toMatchObject({ kind: 'SUPPLIER_CREDIT_NOTE', abuseCases: [28], actorId: OTHER });
     expect(classify(event('pur.SupplierInvoiceMatched', { ...FULL['pur.SupplierInvoiceMatched'], varianceApprovalRequestId: DOC, createdBy: OTHER }))[0]).toMatchObject({ kind: 'SUPPLIER_VARIANCE', abuseCases: [28], actorId: OTHER });

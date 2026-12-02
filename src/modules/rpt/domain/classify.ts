@@ -436,7 +436,8 @@ const CLASSIFIERS: Readonly<Record<string, Classifier>> = {
       severity: 'REVIEW',
       abuseCases: [33],
       actorId: str(p(e), 'requestedBy'),
-      subject: null,
+      // The resolution waiting for its checker is the document to read (B13 continued).
+      subject: ref(str(p(e), 'resolutionId'), 'BREAK_RESOLUTION'),
       amountPesewas: int(p(e), 'amountPesewas'),
       summary: `A resolution of a ${str(p(e), 'kind') ?? ''} break asked for (${str(p(e), 'posting') ?? ''})`,
       details: pick(p(e), ['resolutionId', 'breakId', 'kind', 'posting', 'approvalRequestId']),
