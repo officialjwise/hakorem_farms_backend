@@ -441,6 +441,12 @@ describe('the sweep: records that raise items without an event', () => {
     expect(auditFinding({ ...row, action: 'AUTHORISATION_FAILURE' })!.summary).toBe('A request needing a permission was refused (refused)');
   });
 
+  it('a refused grant or role change is also case 16, someone reaching for a higher role (B13 continued)', () => {
+    for (const permission of ['iam.grant.manage', 'iam.role.manage']) {
+      expect(auditFinding({ ...row, action: 'AUTHORISATION_FAILURE', metadata: { permission, reason: 'SELF_GRANT' } })).toMatchObject({ kind: 'AUTHORISATION_FAILURE', abuseCases: [8, 16], actorId: ACTOR });
+    }
+  });
+
   it("an investor's probe of another investor's record (CAP's refusal) names the record and is kept for the investor books' readers (B13 continued, case 8)", () => {
     const probe = { ...row, module: 'cap', action: 'AUTHORISATION_FAILURE', entityType: 'InvestorDocument', entityId: OTHER, metadata: { realm: 'INVESTOR', reason: 'NOT_OWN_DOCUMENT' } };
     expect(auditFinding(probe)).toMatchObject({ kind: 'AUTHORISATION_FAILURE', sourceKind: 'CAP_REFUSAL', abuseCases: [8], actorId: ACTOR, subject: { id: OTHER, docType: 'INVESTOR_DOCUMENT' }, restrictedTo: 'cap.capital.read' });

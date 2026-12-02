@@ -99,6 +99,9 @@ function webhookFinding(row: AuditFindingRow, base: Pick<ExceptionDraft, 'source
 /** The document an audited export names, by the audit row's entity type; a report run otherwise. */
 const EXPORT_DOC_TYPES: Readonly<Record<string, string>> = { ImportJob: 'IMPORT_JOB', AccountingExport: 'ACCOUNTING_EXPORT' };
 
+/** The permissions that change who may do what: a refusal of one is an attempt at a higher role (abuse case 16). */
+const ACCESS_ADMINISTRATION: readonly string[] = ['iam.grant.manage', 'iam.role.manage'];
+
 /** The record kinds CAP names when it refuses an investor's request for another investor's record. */
 const CAP_REFUSED_DOC_TYPES: Readonly<Record<string, string>> = { InvestorDocument: 'INVESTOR_DOCUMENT' };
 
@@ -115,7 +118,8 @@ export function auditFinding(row: AuditFindingRow): ExceptionDraft | null {
       severity: 'REVIEW',
       // A refusal of an integration's key is also abuse case 79: a key used beyond its scope (ADR-0112); a price lookup
       // refused outside the channels the caller sells on is also abuse case 84 (R16 closed, ADR-0115).
-      abuseCases: m['actorKind'] === 'API_KEY' ? [8, 79] : permission === PRICE_LOOKUP ? [8, 84] : [8],
+      // A refused grant or role change is also abuse case 16: someone reaching for a higher role (B13 continued).
+      abuseCases: m['actorKind'] === 'API_KEY' ? [8, 79] : permission === PRICE_LOOKUP ? [8, 84] : ACCESS_ADMINISTRATION.includes(permission) ? [8, 16] : [8],
       // CAP's refusal of an investor's probe names the record asked for, for the investor books' readers only (case 8).
       ...(row.module === 'cap' && row.entityId !== null ? { subject: { id: row.entityId, docType: CAP_REFUSED_DOC_TYPES[row.entityType] ?? 'INVESTOR_RECORD' }, restrictedTo: INVESTOR_ITEM_PERMISSION } : { subject: null }),
       amountPesewas: null,

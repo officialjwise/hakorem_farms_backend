@@ -5,6 +5,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { totpAt } from '../../../src/modules/iam/domain/totp';
 import { runSeedUnits } from '../../../src/seed/run-seed';
 import { seedUnits } from '../../../src/seed/seed-units';
+import { dailyReport, reported } from '../../support/daily-report';
 import { consoleGet, consolePost, createUser, enrolAndLogin, login, relaxRateLimits, ROLE_IDS, testStartTime, type TestSession } from '../../support/iam';
 import { sqlStateOf } from '../../support/sql-state';
 import { startTestApp, TEST_ORIGIN, type TestApp } from '../../support/test-app';
@@ -206,6 +207,15 @@ describe('grants (FR-IAM-011, FR-IAM-022)', () => {
     expect(event.rowCount).toBe(1);
     const twice = await post(owner, '/iam/grants', { principalId: target.principalId, roleId: ROLE_IDS.MANAGER, branchId: ddw });
     expect(twice.body.error.code).toBe('DUPLICATE_VALUE');
+  });
+
+  it('puts the self-grant refused and the grant made on the Owner’s daily exception report: AUTHORISATION_FAILURE and PERMISSION_CHANGE, both abuse case 16, naming who asked and whom it was for (B13 continued)', async () => {
+    const items = await dailyReport(api, database, { clock, branchId: ddw, owner });
+    const refused = reported(items, { kind: 'AUTHORISATION_FAILURE', abuseCase: 16, actorId: managerId, amountPesewas: null });
+    expect(refused.details).toMatchObject({ permission: 'iam.grant.manage', reason: 'SELF_GRANT' });
+    const granted = items.filter((i) => i.kind === 'PERMISSION_CHANGE' && i.sourceKind === 'GRANT_GRANTED' && i.details['roleCode'] === 'MANAGER');
+    expect(granted.length).toBeGreaterThan(0);
+    expect(reported(granted, { kind: 'PERMISSION_CHANGE', abuseCase: 16, actorId: ownerId, amountPesewas: null }).details).toMatchObject({ change: 'GRANTED', selfGrant: false, principalId: expect.any(String) });
   });
 
   it('refuses a location of another branch, a window ending before it starts, the Customer role to staff, and an unknown role', async () => {
