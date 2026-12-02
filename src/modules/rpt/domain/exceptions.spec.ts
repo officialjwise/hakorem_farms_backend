@@ -463,6 +463,11 @@ describe('the sweep: records that raise items without an event', () => {
     expect(auditFinding({ ...row, action: 'AUTHORISATION_FAILURE' })!.summary).toBe('A request needing a permission was refused (refused)');
   });
 
+  it('a report export, and a refused report permission, are also case 76 (B13 continued)', () => {
+    expect(auditFinding({ ...row, action: 'EXPORT', entityType: 'ReportRun', after: { entity: 'CUSTOMER_LIST', rowCount: 150, bulk: true } })).toMatchObject({ kind: 'BULK_EXPORT', abuseCases: [9, 76] });
+    expect(auditFinding({ ...row, action: 'AUTHORISATION_FAILURE', metadata: { permission: 'rpt.report.export.bulk', reason: 'NO_GRANT' } })).toMatchObject({ kind: 'AUTHORISATION_FAILURE', abuseCases: [8, 76] });
+  });
+
   it('a refused grant or role change is also case 16, someone reaching for a higher role (B13 continued)', () => {
     for (const permission of ['iam.grant.manage', 'iam.role.manage']) {
       expect(auditFinding({ ...row, action: 'AUTHORISATION_FAILURE', metadata: { permission, reason: 'SELF_GRANT' } })).toMatchObject({ kind: 'AUTHORISATION_FAILURE', abuseCases: [8, 16], actorId: ACTOR });

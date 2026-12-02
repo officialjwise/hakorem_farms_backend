@@ -102,6 +102,9 @@ const EXPORT_DOC_TYPES: Readonly<Record<string, string>> = { ImportJob: 'IMPORT_
 /** The permissions that change who may do what: a refusal of one is an attempt at a higher role (abuse case 16). */
 const ACCESS_ADMINISTRATION: readonly string[] = ['iam.grant.manage', 'iam.role.manage'];
 
+/** A refused report permission is also abuse case 76: a report asked beyond what its reader may see (B13 continued). */
+const REPORT_PERMISSIONS = 'rpt.report.';
+
 /** The record kinds CAP names when it refuses an investor's request for another investor's record. */
 const CAP_REFUSED_DOC_TYPES: Readonly<Record<string, string>> = { InvestorDocument: 'INVESTOR_DOCUMENT' };
 
@@ -119,7 +122,8 @@ export function auditFinding(row: AuditFindingRow): ExceptionDraft | null {
       // A refusal of an integration's key is also abuse case 79: a key used beyond its scope (ADR-0112); a price lookup
       // refused outside the channels the caller sells on is also abuse case 84 (R16 closed, ADR-0115).
       // A refused grant or role change is also abuse case 16: someone reaching for a higher role (B13 continued).
-      abuseCases: m['actorKind'] === 'API_KEY' ? [8, 79] : permission === PRICE_LOOKUP ? [8, 84] : ACCESS_ADMINISTRATION.includes(permission) ? [8, 16] : [8],
+      abuseCases:
+        m['actorKind'] === 'API_KEY' ? [8, 79] : permission === PRICE_LOOKUP ? [8, 84] : ACCESS_ADMINISTRATION.includes(permission) ? [8, 16] : permission.startsWith(REPORT_PERMISSIONS) ? [8, 76] : [8],
       // CAP's refusal of an investor's probe names the record asked for, for the investor books' readers only (case 8).
       ...(row.module === 'cap' && row.entityId !== null ? { subject: { id: row.entityId, docType: CAP_REFUSED_DOC_TYPES[row.entityType] ?? 'INVESTOR_RECORD' }, restrictedTo: INVESTOR_ITEM_PERMISSION } : { subject: null }),
       amountPesewas: null,
@@ -180,7 +184,8 @@ export function auditFinding(row: AuditFindingRow): ExceptionDraft | null {
       sourceKind: bulk ? 'BULK' : 'SMALL',
       severity: bulk ? 'REVIEW' : 'INFO',
       // An accounting export is a period's whole ledger leaving the system: abuse case 83 as well (ADR-0114).
-      abuseCases: row.entityType === 'AccountingExport' ? [9, 83] : [9],
+      // A report's export is also abuse case 76: a report used to take data out (B13 continued).
+      abuseCases: row.entityType === 'AccountingExport' ? [9, 83] : row.entityType === 'ReportRun' ? [9, 76] : [9],
       subject: row.entityId === null ? null : { id: row.entityId, docType: EXPORT_DOC_TYPES[row.entityType] ?? 'REPORT_RUN' },
       amountPesewas: null,
       summary: `${String(what).toLowerCase().replaceAll('_', ' ')} exported${rows === null ? '' : `: ${rows} rows`}`,
