@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { toBusinessDate } from '@hakorem/kernel';
+import { systemClock, toBusinessDate } from '@hakorem/kernel';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { FinancialStatements, LedgerReconciliation, STOCK_POSTING_EVENTS } from '../../../src/modules/fin';
 import { runAsSystem } from '../../../src/platform/context/request-context';
@@ -7,6 +7,7 @@ import { UnitOfWork } from '../../../src/platform/database/unit-of-work';
 import { runSeedUnits } from '../../../src/seed/run-seed';
 import { seedCalendar } from '../../../src/seed/seed-calendar';
 import { seedUnits } from '../../../src/seed/seed-units';
+import { dailyReport, reported } from '../../support/daily-report';
 import { SYSTEM_PRINCIPAL } from '../../support/iam';
 import { startTestApp, type TestApp } from '../../support/test-app';
 import { createTestDatabase, type TestDatabase } from '../../support/test-database';
@@ -151,10 +152,14 @@ describe('the trial balance sums to zero on the seeded trading day (the B8 gate,
 });
 
 describe('the nightly reconciliation reports drift and never corrects it (FR-FIN-016)', () => {
+  /** The journal entry slipped in behind the triggers (abuse case 15). */
+  let tampered = '';
+
   it('reports an unbalanced entry slipped in with the triggers disabled, and the inventory break it makes, and leaves the entry', async () => {
     const admin = database.pool('admin');
     const client = await admin.connect();
     const id = randomUUID();
+    tampered = id;
     try {
       await client.query('BEGIN');
       await client.query('SET LOCAL session_replication_role = replica');
@@ -187,5 +192,11 @@ describe('the nightly reconciliation reports drift and never corrects it (FR-FIN
     expect(rows.map((r) => [r.payload.signedSumPesewas, r.payload.controlBreaks.map((b) => [b.accountCode, b.differencePesewas])])).toEqual([[100, [['1310', 100]]]]);
     const still = await database.pool('app').query('SELECT 1 FROM fin.journal_line WHERE journal_entry_id = $1', [id]);
     expect(still.rows).toHaveLength(1);
+  });
+
+  it('puts the drift on the Owner’s daily exception report as AUDIT_INTEGRITY, URGENT, abuse case 15, with the 100 out and the entry slipped in, and no person, since nobody signed it (B13 continued)', async () => {
+    const branchId = (await database.pool('admin').query<{ id: string }>("SELECT id FROM mdm.branch WHERE code = 'DDW'")).rows[0]!.id;
+    const items = await dailyReport(api, database, { clock: systemClock, branchId });
+    expect(reported(items, { kind: 'AUDIT_INTEGRITY', abuseCase: 15, actorId: null, amountPesewas: 100, subjectId: tampered, sourceKind: 'TRIAL_BALANCE_DRIFT' })).toMatchObject({ severity: 'URGENT' });
   });
 });

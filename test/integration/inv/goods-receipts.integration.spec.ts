@@ -4,6 +4,7 @@ import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { runSeedUnits } from '../../../src/seed/run-seed';
 import { seedUnits } from '../../../src/seed/seed-units';
+import { dailyReport, reported } from '../../support/daily-report';
 import { consoleGet, consolePost, createUser, enrolAndLogin, login, relaxRateLimits, testStartTime, type TestSession } from '../../support/iam';
 import { sqlStateOf, SQLSTATE } from '../../support/sql-state';
 import { startTestApp, TEST_ORIGIN, type TestApp } from '../../support/test-app';
@@ -156,6 +157,12 @@ describe('posting a goods receipt (FR-INV-009)', () => {
     expect(await sqlStateOf(database.pool('app').query("UPDATE inv.goods_receipt SET notes = 'edited' WHERE id = $1", [created.body.id]))).toBe(SQLSTATE.documentFrozen);
     expect(await sqlStateOf(database.pool('app').query("UPDATE inv.goods_receipt_line SET value_pesewas = 1 WHERE goods_receipt_id = $1", [created.body.id]))).toBe(SQLSTATE.documentFrozen);
     expect(await sqlStateOf(database.pool('app').query('DELETE FROM inv.goods_receipt WHERE id = $1', [created.body.id]))).toBe(SQLSTATE.insufficientPrivilege);
+  });
+
+  it('puts the receipt that names no purchase order on the Owner’s daily exception report as GOODS_RECEIPT_UNMATCHED, abuse case 19, with the storekeeper who posted it, its 110,000 and the receipt (B13 continued)', async () => {
+    const receipt = (await admin().query<{ id: string; posted_by: string }>("SELECT r.id, r.posted_by FROM inv.goods_receipt r JOIN inv.goods_receipt_line l ON l.goods_receipt_id = r.id WHERE l.batch_no = 'BR-TEST-0001'")).rows[0]!;
+    const items = await dailyReport(api, database, { clock, branchId: id('branch:DDW') });
+    expect(reported(items, { kind: 'GOODS_RECEIPT_UNMATCHED', abuseCase: 19, actorId: receipt.posted_by, amountPesewas: 110_000, subjectId: receipt.id })).toBeDefined();
   });
 
   it('splits four goats bought for 100,001 pesewas as 25,001, 25,000, 25,000 and 25,000, one stock unit and one movement each', async () => {

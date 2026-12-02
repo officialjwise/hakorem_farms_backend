@@ -27,6 +27,12 @@ export interface MovementRequest {
   /** The sale issue a SALE_RETURN takes back; the database then sets its value and cost element (migration 0199). */
   readonly returnsMovementId?: string | null;
   readonly occurredAt: Date;
+  /**
+   * The person who asked for the movement when another person lets it post (an adjustment's maker, a reversal's
+   * requester, approved by a checker): its posting event names them, so the daily exception report names the person
+   * who made the attempt, not only the approver (abuse cases 7 and 21, B13 continued).
+   */
+  readonly requestedBy?: string | null;
 }
 
 export interface PostedMovement {
@@ -49,6 +55,8 @@ export interface StockPostingPayload {
   readonly reasonCode: string | null;
   readonly sourceDocumentId: string;
   readonly reversesMovementId: string | null;
+  /** Present only when someone other than the poster asked for the movement (`MovementRequest.requestedBy`). */
+  readonly requestedBy?: string;
 }
 
 /** What is told when available stock of products may have changed, in the same transaction (FR-INV-015). */
@@ -158,7 +166,7 @@ export class Stock {
     const owed = row.movementType === SALE_ISSUE_OFFLINE || Number(row.qtyBase) <= 0 ? null : await this.store.arrivalOwed(tx, row);
     if (owed !== null) return this.trueUpIn(tx, actorId, row, owed);
     const posted = await this.store.insertMovement(tx, row).catch(translateStockRefusal);
-    return { id: row.id, value: await this.afterPosting(tx, actorId, row, posted) };
+    return { id: row.id, value: await this.afterPosting(tx, actorId, row, posted, request.requestedBy ?? null) };
   }
 
   /**
@@ -324,7 +332,7 @@ export class Stock {
   }
 
   /** The movement's ledger event with the value the database decided, then the reorder rules judged (FR-INV-015). */
-  private async afterPosting(tx: Transaction, actorId: string, row: MovementRow, posted: PostedRow): Promise<Money> {
+  private async afterPosting(tx: Transaction, actorId: string, row: MovementRow, posted: PostedRow, requestedBy: string | null = null): Promise<Money> {
     const value = Money.ofPesewas(posted.valuePesewas);
     if (posted.postingEvent !== null) {
       await this.events.publish<StockPostingPayload>(tx, {
@@ -346,6 +354,7 @@ export class Stock {
           reasonCode: row.reasonCode,
           sourceDocumentId: row.sourceDocumentId,
           reversesMovementId: row.reversesMovementId,
+          ...(requestedBy === null || requestedBy === actorId ? {} : { requestedBy }),
         },
       });
     }

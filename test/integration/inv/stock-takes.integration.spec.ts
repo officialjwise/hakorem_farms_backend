@@ -6,6 +6,7 @@ import { runSeedUnits } from '../../../src/seed/run-seed';
 import { seedUnits } from '../../../src/seed/seed-units';
 import { consoleGet, consolePost, consolePut, createUser, enrolAndLogin, login, relaxRateLimits, testStartTime, type TestSession } from '../../support/iam';
 import { sqlStateOf, SQLSTATE } from '../../support/sql-state';
+import { eachEventReported, field } from '../../support/daily-report';
 import { startTestApp, type TestApp } from '../../support/test-app';
 import { createTestDatabase, type TestDatabase } from '../../support/test-database';
 
@@ -314,5 +315,28 @@ describe('cycle counts never overlap (FR-INV-014)', () => {
     const listed = await get(manager, `/stock-takes?status=COUNTING&locationId=${id('location:PENS')}`);
     expect(listed.body.data.map((t: { id: string }) => t.id)).toEqual([full.takeId]);
     expect((await get(penStorekeeper, '/stock-takes')).body.data.every((t: { location: { code: string } }) => t.location.code === 'PENS')).toBe(true);
+  });
+});
+
+describe('each stock take variance on the Owner’s daily exception report (B13 continued, abuse cases 7 and 22)', () => {
+  it('shows every loss these tests posted as STOCK_ADJUSTMENT with the person who asked, its value and its count', async () => {
+    const checked = await eachEventReported(api, database, { clock, branchId: id('branch:DDW') }, [
+      {
+        type: 'inv.StockWrittenOff',
+        kind: 'STOCK_ADJUSTMENT',
+        abuseCases: [7, 22],
+        actor: (r) => (r.payload['requestedBy'] as string | undefined) ?? r.actorId,
+        subject: field('sourceDocumentId'),
+        amount: (r) => Math.abs(Number(r.payload['valuePesewas'])),
+        where: (r) => r.payload['movementType'] === 'STOCKTAKE_LOSS',
+      },
+    ]);
+    expect(checked).toBeGreaterThanOrEqual(4);
+    // A variance posted on approval names the person who submitted the count, never the approver who let it post.
+    const approved = await database.pool('admin').query<{ asked: string | null; posted: string }>(
+      "SELECT o.payload->>'requestedBy' AS asked, o.actor_id AS posted FROM platform.outbox_message o WHERE o.event_type = 'inv.StockWrittenOff' AND o.payload->>'movementType' = 'STOCKTAKE_LOSS' AND o.payload ? 'requestedBy'",
+    );
+    expect(approved.rows.length).toBeGreaterThan(0);
+    for (const row of approved.rows) expect(row.asked).not.toBe(row.posted);
   });
 });

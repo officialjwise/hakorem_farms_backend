@@ -8,6 +8,7 @@ import { runSeedUnits } from '../../../src/seed/run-seed';
 import { seedUnits } from '../../../src/seed/seed-units';
 import { stepUp, type TotpSession } from '../../support/fin';
 import { consoleGet, consolePost, consolePut, createUser, enrolAndLogin, login, relaxRateLimits, SYSTEM_PRINCIPAL, testStartTime, type RoleCode, type TestSession, type TestUser } from '../../support/iam';
+import { eachEventReported, field, pesewasOf } from '../../support/daily-report';
 import { startTestApp, type TestApp } from '../../support/test-app';
 import { createTestDatabase, type TestDatabase } from '../../support/test-database';
 
@@ -467,5 +468,16 @@ describe("an accepted quote's hold ends 7 days after acceptance (the owner, 2026
     const kojo = (pipeline.body.rows ?? pipeline.body.data).find((r: { group: { id: string } }) => r.group.id === principals.get('sales'));
     // Kojo's quotes: the funeral, the GOAT-L pair, the one converted at 7 days less a minute and the one before the job: 4 won; the two lapsed: lost.
     expect([kojo.accepted, kojo.expired, kojo.lapsedAfterAcceptance, kojo.declined, kojo.winRatePercent]).toEqual([4, 2, 2, 0, '66.67']);
+  });
+});
+
+describe('each held backorder and lapsed acceptance on the Owner’s daily exception report (B13 continued, abuse cases 53, 66, 67)', () => {
+  it('shows every one these tests made, read back from what ORD and QUO published', async () => {
+    const held = (r: { payload: Record<string, unknown> }) => typeof r.payload['backorderHeldQty'] === 'string' && Number(r.payload['backorderHeldQty']) > 0;
+    const checked = await eachEventReported(api, database, { clock, branchId }, [
+      { type: 'ord.OrderDispatched', kind: 'BACKORDER_HELD', abuseCases: [53, 67], actor: (r) => r.actorId, subject: field('orderId'), amount: () => null, where: held },
+      { type: 'quo.AcceptedQuoteLapsed', kind: 'ACCEPTED_QUOTE_LAPSED', abuseCases: [66], actor: field('salespersonId'), subject: field('quoteId'), amount: pesewasOf('grossPesewas') },
+    ]);
+    expect(checked).toBeGreaterThanOrEqual(3);
   });
 });

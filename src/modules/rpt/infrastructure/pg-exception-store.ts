@@ -205,8 +205,11 @@ export class PgExceptionStore implements ExceptionStore {
       raised_at: Date;
       status: string;
       actor_id: string | null;
+      raised_by: string | null;
+      held_value_pesewas: string | null;
     }>(
-      `SELECT id, kind, branch_id, product_id, stock_unit_id, location_id, movement_id, source_document_id, qty::text AS qty, raised_at, status, actor_id
+      `SELECT id, kind, branch_id, product_id, stock_unit_id, location_id, movement_id, source_document_id, qty::text AS qty, raised_at, status, actor_id,
+              raised_by, held_value_pesewas::text AS held_value_pesewas
          FROM inv.pub_stock_exception WHERE raised_at >= $1 AND raised_at < $2 ORDER BY raised_at, id`,
       [from, to],
     );
@@ -223,6 +226,8 @@ export class PgExceptionStore implements ExceptionStore {
       raisedAt: r.raised_at,
       status: r.status,
       actorId: r.actor_id,
+      raisedBy: r.raised_by,
+      heldValuePesewas: r.held_value_pesewas === null ? null : BigInt(r.held_value_pesewas),
     }));
   }
 

@@ -4,6 +4,7 @@ import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { runSeedUnits } from '../../../src/seed/run-seed';
 import { seedUnits } from '../../../src/seed/seed-units';
+import { dailyReport, reported } from '../../support/daily-report';
 import { PAYSTACK_MTN_TEST_PHONE, paystackEnvironment, startFakePaystack, type FakePaystack } from '../../support/fake-paystack';
 import { consoleGet, consolePost, createBranch, createUser, enrolAndLogin, login, relaxRateLimits, testStartTime, type RoleCode, type TestSession } from '../../support/iam';
 import { journalOf, runSweep, trialBalanceSum } from '../../support/pay';
@@ -303,6 +304,13 @@ describe('dispatch issues the invoice on the weighed quantity and fixes the cash
       expect(done.body.proof).toMatchObject({ id: proofBody.id, recipientName: 'Ama Serwaa Ofori', photoFileId: id('photo'), codCollectedPesewas: 2_000, codVarianceReasonCode: 'CUSTOMER_PAID_SHORT', latitude: '5.787421' });
       expect(await order(orderA)).toMatchObject({ status: 'DELIVERED', paidPesewas: 98_390, outstandingPesewas: 570 });
       expect(await payloadOf('del.DeliveryCompleted', deliveryA)).toMatchObject({ codDuePesewas: 2_570, codCollectedPesewas: 2_000, codShortPesewas: 570, codVarianceReasonCode: 'CUSTOMER_PAID_SHORT' });
+    });
+
+    it('puts the 570 collected short on the Owner’s daily exception report as DRIVER_VARIANCE, abuse cases 6 and 43, with the driver and the delivery (B13 continued)', async () => {
+      const items = await dailyReport(api, database, { clock, branchId });
+      for (const abuseCase of [6, 43]) {
+        expect(reported(items, { kind: 'DRIVER_VARIANCE', abuseCase, actorId: id('driver'), amountPesewas: 570, subjectId: deliveryA, sourceKind: 'COD_SHORT' })).toBeDefined();
+      }
     });
 
     it('holds the cash as a payment with the driver, never a till, posted Dr 1020 against the driver and Cr 1200', async () => {

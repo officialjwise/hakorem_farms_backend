@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { ManualClock } from '@hakorem/kernel';
+import { ManualClock, toBusinessDate } from '@hakorem/kernel';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { Financing } from '../../../src/modules/cap';
@@ -10,6 +10,7 @@ import { seedUnits } from '../../../src/seed/seed-units';
 import { stepUp, type TotpSession } from '../../support/fin';
 import { consoleGet, consolePatch, consolePost, createUser, enrolAndLogin, relaxRateLimits, setPortalPassword, testStartTime, type TestSession, SYSTEM_PRINCIPAL } from '../../support/iam';
 import { sqlStateOf, SQLSTATE } from '../../support/sql-state';
+import { dailyReport, eachEventReported, field, pesewasOf, reported } from '../../support/daily-report';
 import { startTestApp, TEST_ORIGIN, type TestApp } from '../../support/test-app';
 import { createTestDatabase, type TestDatabase } from '../../support/test-database';
 
@@ -24,6 +25,8 @@ let database: TestDatabase;
 let api: TestApp;
 let clock: ManualClock;
 let accountant: TotpSession;
+/** The attempts the daily exception report is read for (B13 continued). */
+const attempts = new Map<string, string>();
 let owner: TotpSession;
 let manager: TotpSession;
 let bank: string;
@@ -190,6 +193,7 @@ describe('investor documents and the portal (FR-CAP-002, FR-IAM-013)', () => {
     expect((await admin().query("SELECT count(*)::int AS n FROM platform.file_access_log WHERE file_id = $1 AND purpose = 'INVESTOR_DOCUMENT'", [fileId])).rows[0].n).toBe(1);
     expect((await get(him, '/investor/documents')).body.data).toEqual([]);
     const theirs = await consolePost(api.server, him, `/v1/investor/documents/${added.body.id}/download`).send({});
+    attempts.set('probedDocument', added.body.id as string);
     const madeUp = await consolePost(api.server, him, `/v1/investor/documents/${randomUUID()}/download`).send({});
     // Another investor's document answers exactly as a made-up one: nothing tells them it exists.
     expect([theirs.status, madeUp.status, theirs.body.error.code, madeUp.body.error.code]).toEqual([404, 404, 'NOT_FOUND', 'NOT_FOUND']);
@@ -199,6 +203,16 @@ describe('investor documents and the portal (FR-CAP-002, FR-IAM-013)', () => {
     expect((await get(him, '/investor/me')).body.investor.name).toBe('Kwesi Mensah');
     // An investor session reads nothing of the staff side.
     expect((await get(her, `/investors/${kwesi.id}`)).status).toBe(401);
+  });
+
+  it('puts the probe of another investor’s document on the Owner’s daily exception report as AUTHORISATION_FAILURE, abuse case 8, naming the investor and the document, for the investor books’ readers only (B13 continued)', async () => {
+    const kwesiPrincipal = (await admin().query<{ principal_id: string }>('SELECT principal_id FROM cap.investor WHERE id = $1', [kwesi.id])).rows[0]!.principal_id;
+    const branchId = (await admin().query<{ id: string }>("SELECT id FROM mdm.branch WHERE code = 'DDW'")).rows[0]!.id;
+    const items = await dailyReport(api, database, { clock, branchId, owner });
+    const item = reported(items, { kind: 'AUTHORISATION_FAILURE', abuseCase: 8, actorId: kwesiPrincipal, amountPesewas: null, subjectId: attempts.get('probedDocument')!, sourceKind: 'CAP_REFUSAL' });
+    expect(item.details).toMatchObject({ reason: 'NOT_OWN_DOCUMENT' });
+    const managers = await consoleGet(api.server, manager, `/v1/exceptions/daily-report?date=${toBusinessDate(clock.now())}&branchId=${branchId}`);
+    expect((managers.body.items as { id: string }[]).some((i) => i.id === item.id), 'the Manager does not read the investor books').toBe(false);
   });
 });
 
@@ -351,5 +365,19 @@ describe('loans and grants (FR-CAP-015)', () => {
     expect(published.rows[0]!.payload).toMatchObject({ financingId: expect.any(String), financingNo: expect.any(String), monthEnd: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/), branchId: expect.any(String) });
     expect(await accruals()).toBeGreaterThanOrEqual(before);
     expect(await trialBalanceIsZero()).toBe(true);
+  });
+});
+
+describe('each loan, grant, repayment, blocked accrual and payout change on the Owner’s daily exception report (B13 continued, abuse cases 70, 71)', () => {
+  it('shows every one these tests made, read back from what CAP published, for the investor books’ readers', async () => {
+    const branchId = (await admin().query<{ id: string }>("SELECT id FROM mdm.branch WHERE code = 'DDW'")).rows[0]!.id;
+    const checked = await eachEventReported(api, database, { clock, branchId, owner }, [
+      { type: 'cap.LoanDrawn', kind: 'LOAN_OR_GRANT', abuseCases: [71], actor: field('recordedBy'), subject: field('financingId'), amount: pesewasOf('amountPesewas') },
+      { type: 'cap.GrantReceived', kind: 'LOAN_OR_GRANT', abuseCases: [71], actor: field('recordedBy'), subject: field('financingId'), amount: pesewasOf('amountPesewas') },
+      { type: 'cap.LoanRepaid', kind: 'LOAN_OR_GRANT', abuseCases: [71], actor: field('recordedBy'), subject: field('financingId'), amount: (r) => Number(r.payload['principalPesewas'] ?? 0) + Number(r.payload['interestPesewas'] ?? 0) },
+      { type: 'cap.FinancingAccrualBlocked', kind: 'ACCRUAL_BLOCKED', abuseCases: [71], actor: () => null, subject: field('financingId') },
+      { type: 'cap.InvestorPayoutChanged', kind: 'PAYOUT_DETAIL_CHANGE', abuseCases: [70], actor: field('requestedBy'), subject: field('payoutChangeId'), amount: () => null },
+    ]);
+    expect(checked).toBeGreaterThanOrEqual(5);
   });
 });

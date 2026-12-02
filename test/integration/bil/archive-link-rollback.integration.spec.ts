@@ -48,6 +48,7 @@ describe('0155 rolls back and applies again over archived documents', () => {
       rolledBack.push(step.name);
     }
     expect(rolledBack).toEqual([
+      '0415_inv_publish_stock_exception_people',
       '0414_api_accounting_export',
       '0413_iam_grant_accounting_export_permissions',
       '0412_iam_accounting_export_permissions',

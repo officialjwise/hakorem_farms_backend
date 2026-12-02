@@ -102,6 +102,8 @@ export interface SupplierInvoiceApproved {
    * price above the order to purchase price variance (5140) the same way; the exception report reads it (B12).
    */
   readonly varianceApprovalRequestId: string | null;
+  /** Who keyed the invoice (B13 continued): the report names them on one approved on a variance. Absent before. */
+  readonly createdBy?: string;
 }
 
 /**
@@ -123,7 +125,8 @@ export interface SupplierCreditNoteApproved {
   readonly approvalRequestId: string;
   readonly lines: readonly PurchasePostingLine[];
   readonly levies: readonly PurchasePostingLevy[];
-  readonly returns: readonly { readonly lineNo: number; readonly movementId: string; readonly productId: string; readonly qty: string; readonly costPesewas: number }[];
+  readonly returns: readonly { readonly lineNo: number; readonly movementId: string; readonly productId: string; readonly qty: string; readonly costPesewas: number }[];  /** Who raised the credit note, whose approval this is (B13 continued): the report names the maker. Absent before. */
+  readonly requestedBy?: string;
 }
 
 /**

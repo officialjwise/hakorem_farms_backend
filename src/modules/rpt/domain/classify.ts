@@ -163,6 +163,24 @@ function repricedFromPack(sourceKind: string, fact: Payload): boolean {
   return sourceKind === 'PRICE_OVERRIDE' && (fact['pricedFrom'] !== undefined || fact['varianceReasonCode'] === OFFLINE_PACK_PRICE);
 }
 
+/**
+ * A till's stock conflict names the case of the record it ran into, as INV's own queue does (`sweep.ts`): an animal
+ * sold while on hold is case 23, while promised to another buyer case 24 (B13 continued).
+ */
+const TILL_CONFLICT_CASES: Readonly<Record<string, readonly number[]>> = { HOLD_CONFLICT: [11, 23], RESERVATION_CONFLICT: [11, 24] };
+
+/** The first unbalanced journal entry a drift names, if it names one. */
+function firstEntryOf(entries: unknown): string | null {
+  const first = Array.isArray(entries) ? (entries[0] as Payload | undefined) : undefined;
+  return first === undefined || first === null ? null : str(first, 'entryId');
+}
+
+/** A message's document: the order it is about, else the message itself (B13 continued), so every item names one. */
+function messageRef(payload: Payload): SubjectRef | null {
+  const order = str(payload, 'salesOrderId');
+  return order !== null ? { id: order, docType: 'SALES_ORDER' } : ref(str(payload, 'messageId'), 'MESSAGE');
+}
+
 /** A finding a till raised (`pos.OfflineSaleFlagged`, `OfflineShiftFlagged`, `OfflineCashMovementFlagged`, `CounterSaleFlagged`). */
 function posFinding(event: SourceEvent, subject: SubjectRef): Item[] {
   const p = event.payload;
@@ -176,7 +194,7 @@ function posFinding(event: SourceEvent, subject: SubjectRef): Item[] {
       kind,
       sourceKind,
       severity: severityOf(p, 'REVIEW'),
-      abuseCases: cases(p, negative ? [11, 36] : repricedFromPack(sourceKind, fact) ? [OFFLINE_PACK_ABUSE_CASE] : []),
+      abuseCases: cases(p, negative ? [11, 36] : repricedFromPack(sourceKind, fact) ? [OFFLINE_PACK_ABUSE_CASE] : (TILL_CONFLICT_CASES[String(fact['stockExceptionKind'])] ?? [])),
       actorId: str(p, 'cashierId'),
       subject,
       amountPesewas: int(p, 'amountPesewas'),
@@ -196,6 +214,18 @@ function posFinding(event: SourceEvent, subject: SubjectRef): Item[] {
 type Classifier = (event: SourceEvent) => Item[];
 
 const p = (event: SourceEvent) => event.payload;
+
+/** INV's posting events whose movements a person may reverse by hand (`reverseMovement`), beside the adjustments'. */
+const MANUALLY_REVERSIBLE_EVENTS = [
+  'inv.GoodsReceived',
+  'inv.ProductionReceived',
+  'inv.CostCapitalised',
+  'inv.StockConsumedInProcessing',
+  'inv.ProcessingOutputReceived',
+  'inv.StockIssuedForSale',
+  'inv.SaleReturnReceived',
+  'inv.SupplierReturnIssued',
+] as const;
 
 const CLASSIFIERS: Readonly<Record<string, Classifier>> = {
   // ORD: voids, overrides, returns, consents and backorders (abuse cases 1, 3, 12, 42, 53, 56, 67).
@@ -412,7 +442,8 @@ const CLASSIFIERS: Readonly<Record<string, Classifier>> = {
       severity: 'REVIEW',
       abuseCases: [33],
       actorId: str(p(e), 'requestedBy'),
-      subject: null,
+      // The resolution waiting for its checker is the document to read (B13 continued).
+      subject: ref(str(p(e), 'resolutionId'), 'BREAK_RESOLUTION'),
       amountPesewas: int(p(e), 'amountPesewas'),
       summary: `A resolution of a ${str(p(e), 'kind') ?? ''} break asked for (${str(p(e), 'posting') ?? ''})`,
       details: pick(p(e), ['resolutionId', 'breakId', 'kind', 'posting', 'approvalRequestId']),
@@ -449,7 +480,8 @@ const CLASSIFIERS: Readonly<Record<string, Classifier>> = {
       severity: 'URGENT',
       abuseCases: cases(p(e), [5]),
       actorId: null,
-      subject: null,
+      // The logged request is the forgery's one document: its row in pay.webhook_event (B13 continued).
+      subject: ref(str(p(e), 'webhookEventId'), 'WEBHOOK_EVENT'),
       amountPesewas: null,
       summary: `A ${str(p(e), 'provider') ?? 'provider'} webhook was refused (${str(p(e), 'outcome') ?? ''})`,
       details: pick(p(e), ['webhookEventId', 'provider', 'outcome']),
@@ -525,7 +557,8 @@ const CLASSIFIERS: Readonly<Record<string, Classifier>> = {
       sourceKind: str(p(e), 'reasonCode'),
       severity: 'REVIEW',
       abuseCases: cases(p(e), [31]),
-      actorId: e.actorId,
+      // The maker, when an approver's decision issued it (B13 continued).
+      actorId: str(p(e), 'createdBy') ?? e.actorId,
       subject: ref(str(p(e), 'billingDocumentId'), 'CREDIT_NOTE'),
       amountPesewas: int(p(e), 'grossPesewas'),
       summary: `Credit note ${str(p(e), 'documentNo') ?? ''} for ${cedis(int(p(e), 'grossPesewas'))} (${str(p(e), 'reasonCode') ?? ''})`,
@@ -549,6 +582,9 @@ const CLASSIFIERS: Readonly<Record<string, Classifier>> = {
   // INV: adjustments, receipts without an order, opening stock, releases (abuse cases 7, 19, 21, 24, 26, 55).
   'inv.StockWrittenOff': (e) => stockAdjustment(e, 'down'),
   'inv.StockGainRecorded': (e) => stockAdjustment(e, 'up'),
+  // Case 21: any other movement reversed by hand, with its reason, through INV's reversal (B13 continued); a
+  // document's own correction (a processing reversal, a credit note) carries no reason and its own case.
+  ...Object.fromEntries(MANUALLY_REVERSIBLE_EVENTS.map((type) => [type, manualReversal])),
   'inv.OpeningStockLoaded': (e) => [
     {
       kind: 'STOCK_ADJUSTMENT',
@@ -571,7 +607,7 @@ const CLASSIFIERS: Readonly<Record<string, Classifier>> = {
         abuseCases: [19],
         actorId: e.actorId,
         subject: ref(str(p(e), 'goodsReceiptId'), 'GOODS_RECEIPT'),
-        amountPesewas: null,
+        amountPesewas: int(p(e), 'totalValuePesewas'),
         summary: 'A purchase receipt posted without a purchase order',
         details: pick(p(e), ['supplierId', 'locationId', 'receivedAt']),
       },
@@ -665,7 +701,7 @@ const CLASSIFIERS: Readonly<Record<string, Classifier>> = {
       kind: 'SUPPLIER_CREDIT_NOTE',
       severity: 'REVIEW',
       abuseCases: [28],
-      actorId: e.actorId,
+      actorId: str(p(e), 'requestedBy') ?? e.actorId,
       subject: ref(str(p(e), 'creditNoteId'), 'SUPPLIER_CREDIT_NOTE'),
       amountPesewas: int(p(e), 'grossPesewas'),
       summary: `A supplier credit note of ${cedis(int(p(e), 'grossPesewas'))} against ${str(p(e), 'supplierInvoiceNo') ?? 'an invoice'} approved`,
@@ -709,7 +745,8 @@ const CLASSIFIERS: Readonly<Record<string, Classifier>> = {
       severity: 'URGENT',
       abuseCases: [15],
       actorId: null,
-      subject: null,
+      // The first entry that does not balance is the one to look at first (B13 continued).
+      subject: ref(firstEntryOf(p(e)['unbalancedEntries']), 'JOURNAL_ENTRY'),
       amountPesewas: abs(int(p(e), 'signedSumPesewas')),
       summary: 'The nightly ledger check found the trial balance or a control account out of line',
       details: pick(p(e), ['signedSumPesewas', 'unbalancedEntries', 'controlBreaks', 'seriesGaps']),
@@ -1084,7 +1121,7 @@ const CLASSIFIERS: Readonly<Record<string, Classifier>> = {
       severity: str(p(e), 'reason') === 'RATE_LIMITED' ? 'REVIEW' : 'INFO',
       abuseCases: cases(p(e), []),
       actorId: null,
-      subject: ref(str(p(e), 'salesOrderId'), 'SALES_ORDER'),
+      subject: messageRef(p(e)),
       amountPesewas: null,
       summary: `A ${str(p(e), 'channel') ?? ''} message ${str(p(e), 'templateCode') ?? ''} held back (${str(p(e), 'reason') ?? ''})`,
       details: pick(p(e), ['messageId', 'templateCode', 'channel', 'reason', 'sourceEventType']),
@@ -1096,7 +1133,7 @@ const CLASSIFIERS: Readonly<Record<string, Classifier>> = {
       severity: 'REVIEW',
       abuseCases: [58, 62, 63],
       actorId: null,
-      subject: ref(str(p(e), 'salesOrderId'), 'SALES_ORDER'),
+      subject: messageRef(p(e)),
       amountPesewas: null,
       summary: `A ${str(p(e), 'channel') ?? ''} message ${str(p(e), 'templateCode') ?? ''} failed after ${String(p(e)['attempts'] ?? '')} attempt(s)`,
       details: pick(p(e), ['messageId', 'templateCode', 'channel', 'attempts', 'reason', 'failedAt']),
@@ -1109,7 +1146,8 @@ const CLASSIFIERS: Readonly<Record<string, Classifier>> = {
       severity: 'URGENT',
       abuseCases: cases(p(e), [57]),
       actorId: null,
-      subject: null,
+      // The logged request is the forgery's document (B13 continued).
+      subject: ref(str(p(e), 'reportId'), 'DELIVERY_REPORT'),
       amountPesewas: null,
       summary: `A ${str(p(e), 'provider') ?? 'provider'} delivery report was refused (${str(p(e), 'outcome') ?? ''})`,
       details: pick(p(e), ['reportId', 'provider', 'outcome']),
@@ -1213,6 +1251,12 @@ export function breakFromView(row: BreakRow): ExceptionDraft {
   return { ...draft!, details: { ...draft!.details, sourceEvent: null, sourceView: 'pay.pub_reconciliation_break' } };
 }
 
+
+function manualReversal(e: SourceEvent): Item[] {
+  if (str(p(e), 'reversesMovementId') === null || str(p(e), 'reasonCode') === null) return [];
+  return stockAdjustment(e, 'down');
+}
+
 /** Case 22: a stock take's variance, posted as INV's STOCKTAKE_LOSS or STOCKTAKE_GAIN movement. */
 const STOCK_TAKE_ABUSE_CASE = 22;
 const STOCK_TAKE_MOVEMENT = 'STOCKTAKE_';
@@ -1227,11 +1271,12 @@ function stockAdjustment(e: SourceEvent, direction: 'down' | 'up'): Item[] {
       sourceKind: str(p(e), 'movementType'),
       severity: direction === 'down' ? 'REVIEW' : 'INFO',
       abuseCases: [...new Set([7, ...(reason === 'BREAKAGE' ? [55] : []), ...(reversal ? [21] : []), ...(counted ? [STOCK_TAKE_ABUSE_CASE] : [])])].sort((a, b) => a - b),
-      actorId: e.actorId,
+      // The person who asked, when another let it post (B13 continued): the maker hid the shortage, not the checker.
+      actorId: str(p(e), 'requestedBy') ?? e.actorId,
       subject: ref(str(p(e), 'sourceDocumentId'), 'STOCK_ADJUSTMENT'),
       amountPesewas: abs(int(p(e), 'valuePesewas')),
       summary: `Stock ${direction === 'down' ? 'written off' : 'gained'} by ${str(p(e), 'movementType') ?? 'a movement'} at ${cedis(int(p(e), 'valuePesewas'))}${reason === null ? '' : ` (${reason})`}`,
-      details: pick(p(e), ['movementId', 'movementType', 'productId', 'stockUnitId', 'fromLocationId', 'toLocationId', 'qty', 'reasonCode', 'reversesMovementId']),
+      details: { ...pick(p(e), ['movementId', 'movementType', 'productId', 'stockUnitId', 'fromLocationId', 'toLocationId', 'qty', 'reasonCode', 'reversesMovementId']), postedBy: e.actorId },
     },
   ];
 }
@@ -1260,7 +1305,8 @@ function supplierVariance(e: SourceEvent): Item[] {
       sourceKind: e.type === 'pur.ExpenseInvoiceApproved' ? 'EXPENSE_INVOICE' : 'SUPPLIER_INVOICE',
       severity: 'REVIEW',
       abuseCases: [28],
-      actorId: e.actorId,
+      // Who keyed the invoice, not whoever approved it (B13 continued).
+      actorId: str(p(e), 'createdBy') ?? e.actorId,
       subject: ref(str(p(e), 'supplierInvoiceId'), 'SUPPLIER_INVOICE'),
       amountPesewas: int(p(e), 'grossPesewas'),
       summary: `Supplier invoice ${str(p(e), 'supplierInvoiceNo') ?? ''} of ${cedis(int(p(e), 'grossPesewas'))} approved on a variance`,

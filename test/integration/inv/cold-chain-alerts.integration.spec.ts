@@ -9,6 +9,7 @@ import { DocumentRegistry } from '../../../src/platform/documents/document-regis
 import { runSeedUnits } from '../../../src/seed/run-seed';
 import { addDays, seedCalendar, type SeedCalendar } from '../../../src/seed/seed-calendar';
 import { seedUnits } from '../../../src/seed/seed-units';
+import { dailyReport, reported } from '../../support/daily-report';
 import { consoleGet, consolePost, createUser, enrolAndLogin, login, relaxRateLimits, SYSTEM_PRINCIPAL, testStartTime, type TestSession } from '../../support/iam';
 import { TEST_ORIGIN, startTestApp, type TestApp } from '../../support/test-app';
 import { SQLSTATE } from '../../support/sql-state';
@@ -220,6 +221,14 @@ describe('an excursion quarantines every lot in the room, in the reading\'s tran
     const shown = await get(manager, `/stock/exceptions/${recorded.body.exceptionId as string}`);
     expect(shown.body).toMatchObject({ kind: 'TEMPERATURE_EXCURSION', status: 'OPEN', location: { code: 'COLD' }, sourceDocument: { docType: 'TEMPERATURE_EXCURSION' } });
     expect(shown.body.summary).toMatch(/^-9\.5 °C at COLD, outside -25\.0 to -18\.0 °C; \d+\.000 quarantined$/);
+  });
+
+  it('puts each excursion on the Owner’s daily exception report as STOCK_EXCEPTION, abuse case 25, naming the storekeeper whose reading found it and the excursion (B13 continued)', async () => {
+    const reading = (await admin().query<{ actor_id: string; document: string }>('SELECT actor_id, excursion_document_id AS document FROM inv.temperature_reading WHERE id = $1', [readingId])).rows[0]!;
+    const items = await dailyReport(api, database, { clock, branchId: id('branch:DDW') });
+    const found = items.filter((i) => i.kind === 'STOCK_EXCEPTION' && i.sourceKind === 'TEMPERATURE_EXCURSION');
+    expect(found).toHaveLength(exceptionIds.length);
+    expect(reported(items, { kind: 'STOCK_EXCEPTION', abuseCase: 25, actorId: reading.actor_id, amountPesewas: null, subjectId: reading.document, sourceKind: 'TEMPERATURE_EXCURSION' })).toMatchObject({ severity: 'URGENT' });
   });
 
   it('refuses a sale of a quarantined lot with STOCK_UNIT_ON_HOLD, and leaves its pen moves alone', async () => {

@@ -4,6 +4,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { totpAt } from '../../../src/modules/iam/domain/totp';
 import { runSeedUnits } from '../../../src/seed/run-seed';
 import { seedUnits } from '../../../src/seed/seed-units';
+import { dailyReport, reported } from '../../support/daily-report';
 import { consoleGet, consolePost, createBranch, createUser, enrolAndLogin, login, relaxRateLimits, testStartTime, type TestSession } from '../../support/iam';
 import { startTestApp, type TestApp } from '../../support/test-app';
 import { createTestDatabase, type TestDatabase } from '../../support/test-database';
@@ -192,6 +193,13 @@ describe('a claim raised from a crate at 4,751 with 7 of 30 eggs cracked, the in
       lines: [{ rejectionReasonCode: 'CRACKED', qtyAcceptedBase: '23.000', qtyRejectedBase: '7.000', claimedValuePesewas: 1_109 }],
     });
     expect(events[0]!.payload['receivedBy']).not.toBe(events[0]!.payload['raisedBy']);
+  });
+
+  it('puts the claim on the Owner’s daily exception report as RECEIPT_CLAIM, abuse case 34, with the person who raised it, the 1,109 and the receipt (B13 continued)', async () => {
+    const raisedBy = (await admin().query<{ raised: string }>("SELECT payload->>'raisedBy' AS raised FROM platform.outbox_message WHERE event_type = 'pur.SupplierClaimRaised' AND subject_id = $1", [claim])).rows[0]!.raised;
+    expect(raisedBy).toBe((await admin().query<{ actor_id: string }>("SELECT actor_id FROM platform.outbox_message WHERE event_type = 'pur.SupplierClaimRaised' AND subject_id = $1", [claim])).rows[0]!.actor_id);
+    const items = await dailyReport(api, database, { clock, branchId: id('branch:DDW'), owner });
+    expect(reported(items, { kind: 'RECEIPT_CLAIM', abuseCase: 34, actorId: raisedBy, amountPesewas: 1_109, subjectId: receipt })).toBeDefined();
   });
 
   it('is answered by its receipt and listed on the supplier account while open', async () => {

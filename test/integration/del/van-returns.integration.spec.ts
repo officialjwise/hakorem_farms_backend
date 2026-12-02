@@ -6,6 +6,7 @@ import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { runSeedUnits } from '../../../src/seed/run-seed';
 import { seedUnits } from '../../../src/seed/seed-units';
+import { eachEventReported, field, pesewasOf } from '../../support/daily-report';
 import { PAYSTACK_MTN_TEST_PHONE, paystackEnvironment, startFakePaystack, type FakePaystack } from '../../support/fake-paystack';
 import { stepUp, type TotpSession } from '../../support/fin';
 import { consoleGet, consolePost, createBranch, createUser, enrolAndLogin, login, relaxRateLimits, testStartTime, type RoleCode, type TestSession } from '../../support/iam';
@@ -732,5 +733,20 @@ describe("the driver's offline queue: each proof and failure once by its client 
     expect(outcomes(await sync('otherDriver', { proofs: [batch.proofs[0]], failures: [] }))).toEqual([[full.deliveryId, 'REJECTED', 'FORBIDDEN', null]]);
     expect(await written()).toBe(before);
     expect(await count('SELECT count(*)::text AS n FROM del.proof_of_delivery WHERE delivery_id = ANY($1::uuid[])', [[full.deliveryId, short.deliveryId]])).toBe(2);
+  });
+});
+
+describe('each van attempt on the Owner’s daily exception report with its driver or maker, value and delivery (B13 continued, abuse cases 44, 48, 49, 51)', () => {
+  it('shows every failure, write-off, return, cancellation, part delivery and reused photograph of these tests, read back from what DEL published', async () => {
+    const checked = await eachEventReported(api, database, { clock, branchId }, [
+      { type: 'del.DeliveryFailed', kind: 'DELIVERY_FAILURE', abuseCases: [48], actor: field('driverId'), subject: field('deliveryId'), amount: () => null },
+      { type: 'del.DeliveryWrittenOff', kind: 'DELIVERY_WRITE_OFF', abuseCases: [49], actor: field('driverId'), subject: field('deliveryId'), amount: pesewasOf('valuePesewas') },
+      { type: 'del.DeliveryWrittenOff', kind: 'DELIVERY_WRITE_OFF', abuseCases: [48], actor: field('driverId'), subject: field('deliveryId'), where: (r) => r.payload['unaccounted'] === true },
+      { type: 'del.DeliveryReturned', kind: 'DELIVERY_RETURN', abuseCases: [49], actor: field('driverId'), subject: field('deliveryId'), amount: () => null },
+      { type: 'del.DeliveryCancelled', kind: 'DELIVERY_CANCELLED', abuseCases: [51], actor: (r) => r.actorId, subject: field('deliveryId'), amount: () => null },
+      { type: 'del.DeliveryCompleted', kind: 'PART_DELIVERY', abuseCases: [51], actor: field('driverId'), subject: field('deliveryId'), amount: pesewasOf('returnedCreditPesewas'), where: (r) => Array.isArray(r.payload['returnedLines']) && (r.payload['returnedLines'] as unknown[]).length > 0 },
+      { type: 'del.ProofFileReused', kind: 'DELIVERY_PHOTO_REUSED', abuseCases: [44], actor: field('driverId'), subject: field('deliveryId'), amount: () => null },
+    ]);
+    expect(checked).toBeGreaterThanOrEqual(7);
   });
 });

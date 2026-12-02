@@ -137,6 +137,8 @@ Each opener follows the pattern B0 set in `docs/sessions/B00-architecture.md` ("
 | B12 continued 15 | `B12c15-accounting-export.md` | `b12c15-accounting-export` | B4 to B12 | The accounting export (FR-API-012): a period's journals exported through the accounting export port in a neutral format, read from FIN's published views only, whose debit and credit totals are equal and equal the trial balance for the period to the pesewa; idempotent by period and version (running it twice returns the same export); audited with its row count, a step-up permission, on the daily exception report as an export (inserted by B12 continued 14, A-441) |
 | B13 | `B13-hardening-deploy.md` | `b13-hardening-deploy` | B13 — Hardening, smoke suite and deploy | The repository part (the owner, 2026-12-02): R16 closed by scoped price lookups, every investor on a second factor, the investor portal on its own host with its own cookie; every abuse case with its two tests, indexed; k6 and the smoke suite against the local stack, figures marked local; runbooks, data migration dry run, retention and data-subject requests, the local restore drill timed, BL-134, the release checklist and the branch protection steps (split after (a), A-449: the owner's security decisions built, R16 closed, the investor's second factor and the portal's own host; (b) to (d) are B13 continued's) |
 | B13 continued | `B13c-hardening-ops.md` | `b13c-hardening-ops` | B13 — Hardening, smoke suite and deploy | Every abuse case 1 to 84 with its two tests, indexed (blocked or visible, and on the daily exception report under its kind with actor, amount, subject document and case number); k6 for every target and the smoke suite under 60 s against the local stack, figures marked local; the ZAP baseline locally or its exact command; one runbook per failure mode, data migration with a dry run, retention and data-subject requests, the local restore drill timed, BL-134, the purge step, the release checklist with the owner's review order and the branch protection steps (inserted by B13, A-449) |
+| B13 continued 2 | `B13c2-hardening-ops.md` | `b13c2-hardening-ops` | B13 — Hardening, smoke suite and deploy | k6 for every target in the non-functional table and the smoke suite under 60 seconds against the local Compose stack, the figures marked local; the ZAP baseline locally or the exact command for B13 deploy; one runbook per failure mode; data migration with a dry run; retention and data-subject requests; the local restore drill, timed; BL-134 tested; the purge step; the release checklist and review order; the branch protection steps; `caddy validate` of `infra/caddy/Caddyfile` in CI with a pinned Caddy, under an ADR |
+| B13 decisions | `B13e-owner-decisions.md` | `b13e-owner-decisions` | B13 — Hardening, smoke suite and deploy | The owner's decisions 2 to 4 and 6 of 2026-12-02 built test-first: an export's bulk judged by its content (personal data above 100 rows needs step-up and an audit entry; figures only never bulk), each new control with its wrong-role test; mortality as deaths over opening head count plus animals added, a percentage with head-days beside it, checked against a hand-worked figure; webhook retries back off for up to 24 hours, the end checked on the application clock, the failed delivery on the daily exception report and resent by hand, audited, with its wrong-role test; the three public API manage permissions narrowed to the Owner (decision 6): grants in a migration and the role list, the seed, the Manager refused and the Owner allowed on each of the 11 operations, an ADR-0112 amendment naming that the Manager can no longer revoke a leaked key; the contract changelog entries, (6) LOUD |
 | B13 deploy | `B13d-deploy.md` | `b13d-deploy` | B13 — Hardening, smoke suite and deploy | Every non-functional target met and evidenced on the live server; the smoke suite's real Paystack sandbox payment delivered by webhook to the deployed endpoint posts exactly once; the hand-paid sandbox card cases; ZAP baseline on staging; the restore drill on the real server timed; the seven UAT scenarios on staging driven by someone non-technical; the owner's release sign-off; branch protection after launch (inserted by the owner, 2026-12-02, A-445) |
 | B09r | `B09r-reconciliation-real-files.md` | `b09r-reconciliation-real-files` | B4 to B12 | Settlements read from Paystack's Settlements API and the bank parser written against the bank's real export; every matching rule names its source file; no real file committed; runs once the live key has produced a real Paystack settlement and the owner has provided the bank's statement export, after B13 deploy (the owner, 2026-12-02); until then matching stays on the provisional rules |
 
@@ -5362,7 +5364,7 @@ is green.
 
 ## B13 continued — The abuse-case sweep, local performance and smoke, and operations
 
-Branch `b13c-hardening-ops`, from `main`. Report `docs/sessions/B13c-hardening-ops.md`. Inserted by B13 (A-449, ADR-0026 Amendments): B13 split after (a), the owner's security decisions (ADR-0115). This phase carries (b) to (d) of B13 unchanged; nothing here calls a real server, DNS, Paystack's live API or a live key. Gate: every abuse case of the threat model (1 to 84, and any added) has two tests, one that the control blocks it or makes it visible and one that the attempt appears on `GET /exceptions/daily-report` under the kind the threat model names with the actor, amount, subject document and case number in `abuseCases` (a case stated "prevented, never reported" keeps that statement, tested), with an index of the case and its two test files; k6 scripts for every target in the non-functional table and the smoke suite under 60 seconds run against the local Compose stack, the figures in `docs/OPERATIONS.md` marked "local, not the live server"; the ZAP baseline against the local stack, or the exact command for B13 deploy; one runbook per failure mode; data migration with a dry-run mode; retention jobs and data-subject requests as ADR-0026 proposes; the restore drill against local Docker, timed; BL-134 in the repository's config (`infra/caddy/Caddyfile` writes no access log until then), tested where it can be; the runbook step for B13 deploy to purge or restrict logs and traces from before B12g's token fix and revoke the links they name; the release checklist and the owner's release review order in `docs/DEPLOYMENT.md`; the exact branch protection steps.
+Branch `b13c-hardening-ops`, from `main`. Report `docs/sessions/B13c-hardening-ops.md`. **Split after (b) by B13 continued (A-453): (b) built and merged; (c) and (d) are B13 continued 2's, below.** Inserted by B13 (A-449, ADR-0026 Amendments): B13 split after (a), the owner's security decisions (ADR-0115). This phase carries (b) to (d) of B13 unchanged; nothing here calls a real server, DNS, Paystack's live API or a live key. Gate: every abuse case of the threat model (1 to 84, and any added) has two tests, one that the control blocks it or makes it visible and one that the attempt appears on `GET /exceptions/daily-report` under the kind the threat model names with the actor, amount, subject document and case number in `abuseCases` (a case stated "prevented, never reported" keeps that statement, tested), with an index of the case and its two test files; k6 scripts for every target in the non-functional table and the smoke suite under 60 seconds run against the local Compose stack, the figures in `docs/OPERATIONS.md` marked "local, not the live server"; the ZAP baseline against the local stack, or the exact command for B13 deploy; one runbook per failure mode; data migration with a dry-run mode; retention jobs and data-subject requests as ADR-0026 proposes; the restore drill against local Docker, timed; BL-134 in the repository's config (`infra/caddy/Caddyfile` writes no access log until then), tested where it can be; the runbook step for B13 deploy to purge or restrict logs and traces from before B12g's token fix and revoke the links they name; the release checklist and the owner's release review order in `docs/DEPLOYMENT.md`; the exact branch protection steps.
 
 ```text
 Read CLAUDE.md, docs/SHARED_BRIEF.md and the B13 section of docs/BUILD_PROMPT.md.
@@ -5393,6 +5395,75 @@ Then execute B13 continued only: nothing here calls a real server, DNS, Paystack
     review (what to review, in what order) in docs/DEPLOYMENT.md; the exact steps for branch protection after launch.
 Split at the first of (b) to (d) your context will not carry to a merged green gate ("If a session cannot finish").
 Stop at the gate, write docs/sessions/B13c-hardening-ops.md, and merge into main when every run on the pull request
+is green.
+```
+
+## B13 continued 2 — Local performance and smoke, and operations
+
+Branch `b13c2-hardening-ops`, from `main`. Report `docs/sessions/B13c2-hardening-ops.md`. Inserted by B13 continued (A-453, ADR-0026 Amendments): B13 continued built (b), the abuse-case sweep, and split; this phase carries (c) and (d) unchanged, with the owner's decision 5 of 2026-12-02 (the Caddy configuration validated before B13 deploy; validated by hand in B13 continued, A-454; the CI check is this phase's). Nothing here calls a real server, DNS, Paystack's live API or a live key. Gate: k6 scripts for every target in the non-functional table and the smoke suite under 60 seconds run against the local Compose stack, the figures in `docs/OPERATIONS.md` marked "local, not the live server"; the ZAP baseline against the local stack, or the exact command for B13 deploy; one runbook per failure mode; data migration with a dry-run mode; retention jobs and data-subject requests as ADR-0026 proposes; the restore drill against local Docker, timed; BL-134 in the repository's config (`infra/caddy/Caddyfile` writes no access log until then), tested where it can be; the runbook step for B13 deploy to purge or restrict logs and traces from before B12g's token fix and revoke the links they name; the release checklist and the owner's release review order in `docs/DEPLOYMENT.md`; the exact branch protection steps; `caddy validate` on `infra/caddy/Caddyfile` in CI with a Caddy pinned by exact version and checksum (or digest), under an ADR (ADR-0116 onward), inside the shard time limits and raising no timeout.
+
+```text
+Read CLAUDE.md, docs/SHARED_BRIEF.md and the B13 section of docs/BUILD_PROMPT.md.
+List docs/sessions/ and read only the most recent report (docs/sessions/B13c-hardening-ops.md).
+Read ../frontend/docs/CONTRACT_REQUESTS.md as committed on the frontend's main (CLAUDE.md).
+For this phase, also read the non-functional requirements table in docs/SHARED_BRIEF.md, docs/OPERATIONS.md,
+docs/DEPLOYMENT.md, docs/TEST_STRATEGY.md sections 3.5 and 13, ADR-0025, A-454 and docs/security/COMPLIANCE.md. Do not
+read any other document unless this phase needs it. Load hakorem-tests, hakorem-runbook, hakorem-release,
+hakorem-security-review and hakorem-adr as each part needs.
+
+Confirm in three lines: the phase, its scope, and its gate.
+Then execute B13 continued 2 only: nothing here calls a real server, DNS, Paystack's live API or a live key.
+(c) Performance and smoke, locally: k6 scripts for every target in the non-functional table run against the local
+    Compose stack, the figures recorded in docs/OPERATIONS.md marked "local, not the live server"; the smoke suite
+    under 60 seconds against the local stack, ready to point at staging; a ZAP baseline against the local stack if the
+    image can be pulled, otherwise the exact command for B13 deploy.
+(d) Operations: one runbook per failure mode; data migration with a dry-run mode; retention jobs and data-subject
+    requests, as ADR-0026 proposes; the restore drill against local Docker with the time taken; BL-134 (the Caddy
+    access log, which infra/caddy/Caddyfile does not write yet, and Sentry filtering of customer tokens and API keys,
+    in the repository's config, tested where it can be); a runbook step for B13 deploy to purge or restrict logs and
+    traces from before B12g's token fix and revoke the links they name; the release checklist and the owner's release
+    review (what to review, in what order) in docs/DEPLOYMENT.md; the exact steps for branch protection after launch;
+    caddy validate on infra/caddy/Caddyfile in CI with a Caddy pinned by exact version and checksum (the owner's
+    decision 5 of 2026-12-02; A-454 records the route that worked here), under an ADR, inside the shard time limits.
+Split at the first of (c) and (d) your context will not carry to a merged green gate ("If a session cannot finish").
+Stop at the gate, write docs/sessions/B13c2-hardening-ops.md, and merge into main when every run on the pull request
+is green.
+```
+
+## B13 decisions — Bulk exports by content, the mortality measure, webhook retries, the public API to the Owner
+
+Branch `b13e-owner-decisions`, from `main`. Report `docs/sessions/B13e-owner-decisions.md`. Inserted by B13 continued on the owner's decisions 2 to 4 of 2026-12-02 (relayed by the parent session; A-406, A-413 and A-437 decided; ADR-0026 Amendments), with the owner's decision 6 of the same day, raised by the frontend's F10s (A-455). It runs after B13 continued (and after any "B13 continued 2"), immediately before B13 deploy. Each decision changes behaviour already built (RPT's and API's exports, the mortality report, the outbound webhook retries, who manages the public API), so each is a loud contract change. Gate: test-first for each decision; (2) an export's bulk is judged by its content: one containing personal data (customers' phones or addresses, investor details, staff details) is bulk above 100 rows, needing step-up and an audit entry, and one of figures only (profit and loss, the egg reports) is never bulk, each new control with its wrong-role test; (3) mortality is deaths in the period divided by (opening head count plus animals added in the period), as a percentage, with head-days shown beside it, checked against a hand-worked figure; (4) webhook retries back off for up to 24 hours, not 6, the end checked on the application clock (ADR-0067); after the last try the delivery is marked failed and raised on the daily exception report, and it can be resent by hand, the resend audited and refused to the wrong role; (6) the three public API manage permissions (`api.integration.manage`, `iam.api_credential.manage`, `api.webhook.manage`) narrowed to the Owner only, the Manager losing them: the role grants narrowed in a new migration (0406 and 0409 granted them) and in every role list that names them (`iam/authentication`'s included), the seed updated, one test per operation under the three (11: `createIntegration`, `updateIntegration`, `suspendIntegration`, `resumeIntegration`, `createApiCredential`, `rotateApiCredential`, `revokeApiCredential`, `createWebhookEndpoint`, `updateWebhookEndpoint`, `redeliverWebhook`, `testWebhookEndpoint`) refusing the Manager (403) and allowing the Owner, an ADR-0112 amendment stating the known consequence (ADR-0112 lets the Owner or the Manager revoke a leaked key with one fresh code; revoking is under `iam.api_credential.manage`, so the Manager loses it too, as decided, and the hand resend of (4) under `api.webhook.manage` is the Owner's alone), and the threat model rows 78 and 81 updated; the contract changelog entries for each, (6) flagged LOUD (the permission codes are unchanged, the Manager loses them).
+
+```text
+Read CLAUDE.md, docs/SHARED_BRIEF.md and the B13 section of docs/BUILD_PROMPT.md.
+List docs/sessions/ and read only the most recent report.
+Read ../frontend/docs/CONTRACT_REQUESTS.md as committed on the frontend's main (CLAUDE.md).
+For this phase, also read A-406, A-413, A-437 and A-455 in docs/ASSUMPTIONS.md (the owner's decisions of 2026-12-02
+are recorded there), ADR-0112, ADR-0113, docs/data-model/rpt.md and docs/data-model/api.md. Do not read any other document unless
+this phase needs it. Load hakorem-endpoint, hakorem-security-review, hakorem-tests and hakorem-migration as each part
+needs.
+
+Confirm in three lines: the phase, its scope, and its gate.
+Then execute B13 decisions only, test-first:
+(2) An export's bulk is decided by its content, not only its row count: an export containing personal data
+    (customers' phones or addresses, investor details, staff details) is bulk above 100 rows and needs step-up and an
+    audit entry; an export of figures only (profit and loss, the egg reports) is never bulk. A wrong-role test for each
+    new control; the daily exception report's BULK_EXPORT follows the same rule.
+(3) Mortality = deaths in the period / (opening head count + animals added in the period), as a percentage, with
+    head-days shown beside it; checked against a hand-worked figure.
+(4) Outbound webhook retries back off for up to 24 hours, not 6; the end is judged on the application clock. After
+    the last try the delivery is marked failed, raised on GET /exceptions/daily-report, and can be resent by hand: the
+    resend audited and refused to the wrong role.
+(6) The three public API manage permissions, api.integration.manage, iam.api_credential.manage and api.webhook.manage,
+    narrow to the Owner only; the Manager loses them (a key acts without a second factor, so creating one is the
+    Owner's decision; A-455). Narrow the role grants in a new migration and in iam/authentication's role list, update
+    the seed, and test each of the 11 operations under the three: the Manager refused (403), the Owner allowed. Amend
+    ADR-0112 and state its known consequence there and in the report: revoking a leaked key is under
+    iam.api_credential.manage, so the Manager can no longer revoke one; only the Owner can. The read permissions are
+    not part of the decision: leave them as they are and ask the owner in the report.
+Each is a behaviour change: bump the contract, write each in docs/CONTRACT_CHANGELOG.md (6 flagged LOUD: the
+permission codes are unchanged, the Manager loses them), and name it in the report.
+Stop at the gate, write docs/sessions/B13e-owner-decisions.md, and merge into main when every run on the pull request
 is green.
 ```
 

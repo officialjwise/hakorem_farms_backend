@@ -6,6 +6,7 @@ import { runWithRequestContext, type Actor } from '../../../src/platform/context
 import { UnitOfWork } from '../../../src/platform/database/unit-of-work';
 import { runSeedUnits } from '../../../src/seed/run-seed';
 import { seedUnits } from '../../../src/seed/seed-units';
+import { dailyReport, reported } from '../../support/daily-report';
 import { paystackEnvironment, startFakePaystack, type FakePaystack } from '../../support/fake-paystack';
 import { stepUp, type TotpSession } from '../../support/fin';
 import { consoleGet, consolePost, createBranch, createUser, enrolAndLogin, login, relaxRateLimits, SYSTEM_PRINCIPAL, testStartTime, type RoleCode, type TestSession } from '../../support/iam';
@@ -27,6 +28,8 @@ let clock: ManualClock;
 let fake: FakePaystack;
 let branchId: string;
 const ids = new Map<string, string>();
+/** The attempts the daily exception report is read for (B13 continued). */
+const attempts = new Map<string, string>();
 const id = (name: string) => ids.get(name)!;
 const sessions = new Map<string, TestSession>();
 const as = (name: string) => sessions.get(name)!;
@@ -372,6 +375,7 @@ describe('an approved return credits the sale, takes the goods back and asks for
     const shelf = await onHand('yam', 'SHOP');
     const done = await completedReturn('manager', sale, [['yam', 2, 'RESTOCK']]);
     const view = await get('cashier', `/returns/${done.id}`);
+    attempts.set('sale', sale.id).set('refund', view.body.refund.id as string);
     expect(view.body).toMatchObject({
       status: 'COMPLETED',
       approvalRequestId: done.approvalId,
@@ -381,6 +385,7 @@ describe('an approved return credits the sale, takes the goods back and asks for
       totalRefundPesewas: 4_000,
     });
     const [creditId] = await creditNotesOf(sale.receiptId);
+    attempts.set('creditNote', creditId!);
     expect(view.body.creditNote.id).toBe(creditId);
     const credit = await admin().query<{ gross: string; reason_code: string; created_by: string }>('SELECT gross_pesewas::text AS gross, reason_code, created_by FROM bil.billing_document WHERE id = $1', [creditId]);
     expect(credit.rows[0]).toEqual({ gross: '4000', reason_code: 'RETURN_UNWANTED', created_by: id('user:manager') });
@@ -426,6 +431,14 @@ describe('an approved return credits the sale, takes the goods back and asks for
     expect(await creditNotesOf(sale.receiptId)).toHaveLength(2);
     expect((await createReturn('manager', sale, [['yam', 1, 'RESTOCK']])).status).toBe(422);
     expect(await trialBalanceSum(database)).toBe('0');
+  });
+
+  it('puts the return, its refund and its credit note on the Owner’s daily exception report under SALE_RETURN (cases 12 and 56), REFUND (12) and CREDIT_NOTE (31), each with the manager who made it and the 4,000 (B13 continued)', async () => {
+    const items = await dailyReport(api, database, { clock, branchId, owner: as('owner') });
+    for (const abuseCase of [12, 56]) expect(reported(items, { kind: 'SALE_RETURN', abuseCase, actorId: id('user:manager'), amountPesewas: 4_000, subjectId: attempts.get('sale')!, sourceKind: 'RETURN_COMPLETED' })).toBeDefined();
+    const refunded = (await admin().query<{ payment_id: string }>('SELECT original_payment_id AS payment_id FROM pay.refund WHERE id = $1', [attempts.get('refund')!])).rows[0]!.payment_id;
+    expect(reported(items, { kind: 'REFUND', abuseCase: 12, actorId: id('user:manager'), amountPesewas: 4_000, subjectId: refunded })).toBeDefined();
+    expect(reported(items, { kind: 'CREDIT_NOTE', abuseCase: 31, actorId: id('user:manager'), amountPesewas: 4_000, subjectId: attempts.get('creditNote')! })).toBeDefined();
   });
 
   it('takes each part of an issue back at its share, the parts summing exactly to the issue, to the shelf or the holding area', async () => {

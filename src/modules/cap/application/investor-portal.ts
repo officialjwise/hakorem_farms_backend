@@ -129,7 +129,12 @@ export class InvestorPortal {
   download(actor: Actor | undefined, documentId: string): Promise<{ readonly url: string; readonly expiresAt: string }> {
     return this.read(actor, async (tx, investor) => {
       const document = await this.profiles.documentOfIn(tx, investor.id, documentId);
-      if (document === null) throw new NotFoundError(`no document ${documentId} of this investor`);
+      if (document === null) {
+        // Another investor's document, or a made-up id: answered alike, and audited as a probe so the attempt reaches
+        // the daily exception report (abuse case 8, B13 continued). Only the id asked for is kept.
+        await this.audit.recordDetached({ module: 'cap', action: 'AUTHORISATION_FAILURE', entityType: 'InvestorDocument', entityId: documentId, metadata: { realm: actor!.realm, reason: 'NOT_OWN_DOCUMENT' } });
+        throw new NotFoundError(`no document ${documentId} of this investor`);
+      }
       const file = await this.files.find(tx, document.fileId);
       if (file === null || file.scanStatus !== 'CLEAN') throw new NotFoundError(`document ${documentId} cannot be served`);
       const link = await this.files.signedLink(tx, file, 'INVESTOR_DOCUMENT', DOCUMENT_LINK_SECONDS);

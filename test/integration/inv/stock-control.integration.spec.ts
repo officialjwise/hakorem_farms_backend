@@ -4,6 +4,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { totpAt } from '../../../src/modules/iam/domain/totp';
 import { runSeedUnits } from '../../../src/seed/run-seed';
 import { seedUnits } from '../../../src/seed/seed-units';
+import { dailyReport, reported } from '../../support/daily-report';
 import { consoleGet, consolePost, createUser, enrolAndLogin, login, relaxRateLimits, testStartTime, type TestSession } from '../../support/iam';
 import { sqlStateOf, SQLSTATE } from '../../support/sql-state';
 import { startTestApp, type TestApp } from '../../support/test-app';
@@ -29,6 +30,8 @@ let sales: TestSession;
 let driver: TestSession;
 let farmHand: TestSession;
 const ids = new Map<string, string>();
+/** The attempts the daily exception report is read for (B13 continued). */
+const attempts = new Map<string, string>();
 
 const id = (code: string) => ids.get(code)!;
 const post = (session: TestSession, path: string, body: object = {}, key: string = randomUUID()) => consolePost(api.server, session, `/v1${path}`, key).send(body);
@@ -198,6 +201,7 @@ describe('a transfer through in-transit, received with a variance (FR-INV-010, F
     const valueBefore = BigInt(await stockValue());
     const shopBefore = await onHand('SHOP', 'LOT-BEEF-2026-1110', 'MEAT-0005');
     const received = await post(shopStorekeeper, `/stock-transfers/${transfer.id}/receive`, { lines: [{ lineId: transfer.lines[0]!.id, qtyReceived: '9.800', varianceReasonCode: 'DAMAGED' }] });
+    attempts.set('transfer', transfer.id);
     expect(received.status, JSON.stringify(received.body)).toBe(200);
     expect(received.body).toMatchObject({ status: 'RECEIVED', lines: [{ qtyDispatched: '10.000', qtyReceived: '9.800', varianceQty: '0.200', varianceReasonCode: 'DAMAGED' }] });
     expect(await onHand('TRANSIT', 'LOT-BEEF-2026-1110', 'MEAT-0005')).toBe('0.200');
@@ -252,6 +256,7 @@ describe('an adjustment needs approval at or above the threshold, by someone els
   it('a loss of 15 crates (450 eggs, 52,500) returns 202 and leaves stock unchanged; the maker cannot approve it; a different manager approves and it posts', async () => {
     const before = await onHand('SHOP', 'EGG-BIG-2026-1110', 'EGG-0003');
     const created = await post(manager, '/stock-adjustments', eggLoss('450.000', 'THEFT_SUSPECTED', 'Crates missing after the night shift'));
+    attempts.set('adjustment', created.body.id as string);
     expect(created.body.totalValuePesewas).toBe(52_500);
     const submitted = await post(manager, `/stock-adjustments/${created.body.id as string}/submit`);
     expect(submitted.status, JSON.stringify(submitted.body)).toBe(202);
@@ -317,6 +322,7 @@ describe('reversing a movement (FR-INV-004)', () => {
     const before = await onHand('SHOP', 'EGG-BIG-2026-1110', 'EGG-0003');
     const reversed = await post(shopStorekeeper, `/stock/movements/${lossId}/reverse`, { reasonCode: 'COUNT_ERROR', note: 'The crate was found intact' });
     expect(reversed.status, JSON.stringify(reversed.body)).toBe(201);
+    attempts.set('reversal', reversed.body.sourceDocument.id as string);
     expect(reversed.body).toMatchObject({ movementType: 'ADJUST_LOSS', reversesMovementId: lossId, valuePesewas: 3_500, qty: '30.000', reasonCode: 'COUNT_ERROR', sourceDocument: { docType: 'STOCK_REVERSAL' } });
     expect(await onHand('SHOP', 'EGG-BIG-2026-1110', 'EGG-0003')).toBe((Number(before) + 30).toFixed(3));
     expect((await get(manager, `/stock/movements/${lossId}`)).body.reversedByMovementId).toBe(reversed.body.id);
@@ -338,6 +344,7 @@ describe('reversing a movement (FR-INV-004)', () => {
     expect(receipt).toMatchObject({ movementType: 'RECEIPT_PURCHASE', valuePesewas: 75_001 });
     const asked = await post(manager, `/stock/movements/${receipt.id as string}/reverse`, { reasonCode: 'RECEIPT_ERROR', note: 'The supplier took the sheep back at the gate' });
     expect(asked.status, JSON.stringify(asked.body)).toBe(202);
+    attempts.set('approvedReversal', asked.body.subject.id as string);
     expect(asked.body).toMatchObject({ kind: 'STOCK_REVERSAL', subject: { docType: 'STOCK_REVERSAL' } });
     expect(await onHand('PENS', 'S-0031', 'LIV-0005')).toBe('1.000');
     expect((await post(manager, `/stock/movements/${receipt.id as string}/reverse`, { reasonCode: 'RECEIPT_ERROR', note: 'Twice' })).body.error.code).toBe('STOCK_MOVEMENT_ALREADY_REVERSED');
@@ -368,5 +375,37 @@ describe('the movement ledger over HTTP (FR-INV-001, FR-INV-002)', () => {
     expect(shop.length).toBeGreaterThan(0);
     expect(shop.every((m) => m.from.code === 'SHOP' || m.to.code === 'SHOP')).toBe(true);
     expect((await get(shopStorekeeper, `/stock-units/${id('unit:G-0142')}/movements`)).status).toBe(403);
+  });
+});
+
+describe('each attempt is on the Owner’s daily exception report with its maker, value and document (B13 continued, abuse cases 7, 20 and 21)', () => {
+  let items: Awaited<ReturnType<typeof dailyReport>>;
+  const makerOf = async (table: string, documentId: string) => (await admin().query<{ created_by: string }>(`SELECT created_by FROM inv.${table} WHERE id = $1`, [documentId])).rows[0]!.created_by;
+
+  beforeAll(async () => {
+    items = await dailyReport(api, database, { clock, branchId: id('branch:DDW'), owner });
+  });
+
+  it('shows the 52,500 written off on approval as STOCK_ADJUSTMENT, case 7, naming the manager who made it, not the Owner who approved it', async () => {
+    const adjustment = attempts.get('adjustment')!;
+    expect(reported(items, { kind: 'STOCK_ADJUSTMENT', abuseCase: 7, actorId: await makerOf('stock_adjustment', adjustment), amountPesewas: 52_500, subjectId: adjustment, sourceKind: 'ADJUST_LOSS' })).toBeDefined();
+  });
+
+  it('shows the 0.200 kg short on the transfer as STOCK_EXCEPTION, case 20, with the receiving storekeeper and the transfer', async () => {
+    const transfer = attempts.get('transfer')!;
+    const receiver = (await admin().query<{ received_by: string }>('SELECT received_by FROM inv.stock_transfer WHERE id = $1', [transfer])).rows[0]!.received_by;
+    expect(reported(items, { kind: 'STOCK_EXCEPTION', abuseCase: 20, actorId: receiver, subjectId: transfer, sourceKind: 'TRANSFER_VARIANCE' })).toBeDefined();
+  });
+
+  it('shows the loss reversed by hand as STOCK_ADJUSTMENT, cases 7 and 21, with the storekeeper, the 3,500 and the reversal', async () => {
+    const reversal = attempts.get('reversal')!;
+    const storekeeper = (await admin().query<{ actor_id: string }>('SELECT actor_id FROM inv.stock_movement WHERE source_document_id = $1', [reversal])).rows[0]!.actor_id;
+    for (const abuseCase of [7, 21]) expect(reported(items, { kind: 'STOCK_ADJUSTMENT', abuseCase, actorId: storekeeper, amountPesewas: 3_500, subjectId: reversal })).toBeDefined();
+  });
+
+  it('shows the receipt reversed on approval as STOCK_ADJUSTMENT, cases 7 and 21, naming the manager who asked, not the Owner who approved', async () => {
+    const reversal = attempts.get('approvedReversal')!;
+    const asker = (await admin().query<{ requested_by: string }>('SELECT requested_by FROM iam.approval_request WHERE subject_document_id = $1', [reversal])).rows[0]!.requested_by;
+    for (const abuseCase of [7, 21]) expect(reported(items, { kind: 'STOCK_ADJUSTMENT', abuseCase, actorId: asker, amountPesewas: 75_001, subjectId: reversal })).toBeDefined();
   });
 });

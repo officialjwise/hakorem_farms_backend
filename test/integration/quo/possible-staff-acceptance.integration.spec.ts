@@ -6,6 +6,7 @@ import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { runSeedUnits } from '../../../src/seed/run-seed';
 import { seedUnits } from '../../../src/seed/seed-units';
+import { dailyReport, reported } from '../../support/daily-report';
 import { consolePost, createUser, login, relaxRateLimits, testStartTime, type TestSession, type TestUser } from '../../support/iam';
 import { SQLSTATE, sqlStateOf } from '../../support/sql-state';
 import { startTestApp, TEST_ORIGIN, type TestApp } from '../../support/test-app';
@@ -17,6 +18,8 @@ import { createTestDatabase, type TestDatabase } from '../../support/test-databa
  * application clock, is flagged naming the staff, with whether the browser was the same; it is never blocked, and no
  * staff cookie is read anywhere in QUO. Each case decides from its own address so the cases never see each other's staff.
  */
+/** The attempts the daily exception report is read for (B13 continued). */
+const attempts = new Map<string, string>();
 let database: TestDatabase;
 let api: TestApp;
 let clock: ManualClock;
@@ -96,6 +99,7 @@ afterAll(async () => {
 describe('a possible staff acceptance is found by address and browser, never by a cookie, and never blocks (abuse case 40)', () => {
   it('flags an acceptance from the address and browser of a staff session seen an hour before, naming the staff member', async () => {
     const q = await issued();
+    attempts.set('quote', q.quoteId);
     const accepted = await decide(q.token, 'accept', '198.51.100.31', PHONE);
     expect([accepted.status, accepted.body.status], JSON.stringify(accepted.body)).toEqual([200, 'ACCEPTED']);
     expect((await matches(q.versionId)).rows).toEqual([{ staff: users.get('insider')!.principalId, session: sessionOf.get('insider'), sameBrowser: true, hours: 24, cookieStaff: null }]);
@@ -106,6 +110,14 @@ describe('a possible staff acceptance is found by address and browser, never by 
     // The flag carries no address, user agent, session or token: those stay in QUO's own tables.
     expect(JSON.stringify(raised)).not.toMatch(/198\.51|Mozilla|quo_|Android/);
     expect(JSON.stringify(raised)).not.toContain(sessionOf.get('insider'));
+  });
+
+  it('puts the acceptance on the Owner’s daily exception report as QUOTE_ACCEPTED_BY_STAFF, URGENT, abuse case 40, with the quote’s salesperson, the quote and the staff member it matched (B13 continued)', async () => {
+    const branchId = (await one("SELECT id FROM mdm.branch WHERE code = 'DDW'"))['id'] as string;
+    const items = await dailyReport(api, database, { clock, branchId });
+    const item = reported(items, { kind: 'QUOTE_ACCEPTED_BY_STAFF', abuseCase: 40, actorId: users.get('sales')!.principalId, subjectId: attempts.get('quote')! });
+    expect(item.severity).toBe('URGENT');
+    expect(JSON.stringify(item.details)).toContain(users.get('insider')!.principalId);
   });
 
   it('flags a decline from the same address in another browser too, marked not the same browser (A-343 (c))', async () => {

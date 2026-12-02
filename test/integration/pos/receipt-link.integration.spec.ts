@@ -5,6 +5,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { SEED_BUSINESS_PROFILE } from '../../../src/seed/farm-aud';
 import { runSeedUnits } from '../../../src/seed/run-seed';
 import { seedUnits } from '../../../src/seed/seed-units';
+import { dailyReport, reported } from '../../support/daily-report';
 import { stepUp, type TotpSession } from '../../support/fin';
 import { consoleGet, consolePost, createUser, enrolAndLogin, login, relaxRateLimits, testStartTime, type TestSession } from '../../support/iam';
 import { syncBatch, tillSale, type TillSale } from '../../support/offline';
@@ -249,6 +250,13 @@ describe('a token sent again with another sale (the owner, 2026-11-17, ADR-0074 
       fact: { reason: 'TOKEN_ALREADY_BOUND', saleId: reused.id, boundSale: { saleId: bound.sale.id, shiftId: shift.id, deviceId: id('device') }, needsServerLink: true, customerPhoneGiven: false },
     });
     expect(await writtenAnywhere(bound.token)).toEqual([]);
+  });
+
+  it('puts the reused token on the Owner’s daily exception report as RECEIPT_TOKEN_REFUSED, URGENT, abuse case 37, with the cashier and the sale, and never the token (B13 continued)', async () => {
+    const items = await dailyReport(api, database, { clock, branchId: id('branch') });
+    const item = reported(items, { kind: 'RECEIPT_TOKEN_REFUSED', abuseCase: 37, actorId: id('kwame'), subjectId: reused.id });
+    expect(item.severity).toBe('URGENT');
+    expect(JSON.stringify(item)).not.toContain(bound.token);
   });
 
   it('a replayed sync adds no second entry and no second refusal', async () => {

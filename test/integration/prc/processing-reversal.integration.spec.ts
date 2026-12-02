@@ -8,6 +8,7 @@ import { DocumentRegistry } from '../../../src/platform/documents/document-regis
 import { runSeedUnits } from '../../../src/seed/run-seed';
 import { seedUnits } from '../../../src/seed/seed-units';
 import { contractSchema } from '../../support/contract-schemas';
+import { dailyReport, reported } from '../../support/daily-report';
 import { consoleGet, consolePost, consolePut, createUser, enrolAndLogin, login, relaxRateLimits, SYSTEM_PRINCIPAL, testStartTime, type RoleCode, type TestSession } from '../../support/iam';
 import { SQLSTATE, sqlStateOf } from '../../support/sql-state';
 import { startTestApp, type TestApp } from '../../support/test-app';
@@ -266,6 +267,12 @@ describe('a completed order is frozen and reverses only while its outputs are un
     ]);
     const audit = await admin().query("SELECT 1 FROM platform.audit_event WHERE module = 'prc' AND action = 'REVERSE' AND entity_id = $1", [orderId]);
     expect(audit.rowCount).toBe(1);
+  });
+
+  it('puts the reversal on the Owner’s daily exception report as PROCESSING_REVERSAL, abuse case 29, with the manager who asked, its value and the order (B13 continued)', async () => {
+    const asker = (await admin().query<{ requested_by: string }>('SELECT requested_by FROM iam.approval_request WHERE id = $1', [requestId])).rows[0]!.requested_by;
+    const items = await dailyReport(api, database, { clock, branchId: id('branch:DDW') });
+    expect(reported(items, { kind: 'PROCESSING_REVERSAL', abuseCase: 29, actorId: asker, amountPesewas: GOAT_COST + 5_000, subjectId: orderId })).toBeDefined();
   });
 
   it('refuses a second reversal, packing the reversed order, and an edit of the reversal in the database', async () => {

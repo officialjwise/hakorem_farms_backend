@@ -10,6 +10,7 @@ import { SEED_STORE_RECEIPT } from '../../../src/seed/farm-liv';
 import { runSeedUnits } from '../../../src/seed/run-seed';
 import { seedCalendar } from '../../../src/seed/seed-calendar';
 import { seedUnits } from '../../../src/seed/seed-units';
+import { dailyReport, reported } from '../../support/daily-report';
 import { documentWorker } from '../../support/documents';
 import { stepUp, type TotpSession } from '../../support/fin';
 import { consoleGet, consolePost, createUser, enrolAndLogin, login, relaxRateLimits, SYSTEM_PRINCIPAL, testStartTime, type RoleCode, type TestSession } from '../../support/iam';
@@ -33,6 +34,8 @@ let accountant: TotpSession;
 let otherOwner: TestSession;
 const wrong = new Map<string, TestSession>();
 let branchId: string;
+/** The attempts the daily exception report is read for (B13 continued). */
+const attempts = new Map<string, string>();
 let period: { from: string; to: string };
 const admin = () => database.pool('admin');
 
@@ -272,13 +275,26 @@ describe('exports', () => {
     await stepUp(api.server, owner, clock);
     const queued = await run(owner, 'CUSTOMER_LIST', { parameters: {}, format: 'XLSX' });
     expect(queued.status, JSON.stringify(queued.body)).toBe(202);
+    attempts.set('bulk', queued.body.id as string);
     expect(await exports()).toEqual({ ready: 1, failed: 0 });
     const live = (await admin().query<{ n: number }>("SELECT count(*)::int AS n FROM mdm.customer WHERE deleted_at IS NULL AND status <> 'ANONYMISED'")).rows[0]!.n;
     const audit = (await admin().query("SELECT convert_from(after, 'UTF8')::jsonb AS after FROM platform.audit_event WHERE action = 'EXPORT' AND entity_id = $1", [queued.body.id])).rows[0];
     expect(audit.after).toMatchObject({ entity: 'CUSTOMER_LIST', rowCount: live, bulk: true });
     await runAsSystem({ principalId: SYSTEM_PRINCIPAL, displayName: 'Scheduler' }, randomUUID(), () => api.app.get(ExceptionSweep).run());
     const item = (await admin().query("SELECT kind, source_kind, severity, abuse_cases, subject_doc_type FROM rpt.exception_item WHERE subject_document_ref = $1", [queued.body.id])).rows;
-    expect(item).toEqual([{ kind: 'BULK_EXPORT', source_kind: 'BULK', severity: 'REVIEW', abuse_cases: [9], subject_doc_type: 'REPORT_RUN' }]);
+    expect(item).toEqual([{ kind: 'BULK_EXPORT', source_kind: 'BULK', severity: 'REVIEW', abuse_cases: [9, 76], subject_doc_type: 'REPORT_RUN' }]);
+  });
+
+  it('puts the customer list export and the refused asks on the Owner’s daily exception report under abuse case 76: BULK_EXPORT with the Owner and the run, AUTHORISATION_FAILURE with the Manager and the other branch’s Owner (B13 continued)', async () => {
+    const people = new Map((await admin().query<{ id: string; name: string }>('SELECT id, display_name AS name FROM iam.principal')).rows.map((r) => [r.id, r.name]));
+    const asker = (await admin().query<{ actor_id: string }>("SELECT actor_id FROM platform.audit_event WHERE action = 'EXPORT' AND entity_id = $1", [attempts.get('bulk')!])).rows[0]!.actor_id;
+    const items = await dailyReport(api, database, { clock, branchId, owner });
+    expect(reported(items, { kind: 'BULK_EXPORT', abuseCase: 76, actorId: asker, amountPesewas: null, subjectId: attempts.get('bulk')! })).toMatchObject({ abuseCases: [9, 76] });
+    const refused = items.filter((i) => i.kind === 'AUTHORISATION_FAILURE' && String(i.details['permission'] ?? '').startsWith('rpt.report.'));
+    expect(refused.length, 'the report asks refused').toBeGreaterThan(0);
+    for (const item of refused) {
+      expect(item.abuseCases, `${String(item.details['permission'])} refused to ${people.get(item.actor!.id)!}`).toEqual([8, 76]);
+    }
   });
 
   it('fails an export whose asker lost the export permission before the worker made it', async () => {

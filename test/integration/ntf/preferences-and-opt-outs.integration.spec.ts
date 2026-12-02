@@ -11,6 +11,7 @@ import { consoleGet, consolePatch, consolePost, consolePut, createUser, enrolAnd
 import { FakeSms, ntfHarness, SCHEDULER, signReport, type NtfHarness } from '../../support/ntf';
 import { issueInvoice } from '../../support/pay';
 import { SQLSTATE, sqlStateOf } from '../../support/sql-state';
+import { eachEventReported, field } from '../../support/daily-report';
 import { startTestApp, type TestApp } from '../../support/test-app';
 import { createTestDatabase, type TestDatabase } from '../../support/test-database';
 
@@ -377,5 +378,14 @@ describe('the database holds the new rules (migration 0338)', () => {
       );
     expect(await sqlStateOf(preference('TRANSACTIONAL', true, null))).toBe(SQLSTATE.checkViolation);
     expect(await sqlStateOf(preference('REMINDER', false, SYSTEM_PRINCIPAL))).toBe(SQLSTATE.checkViolation);
+  });
+});
+
+describe('each forged reply on the Owner’s daily exception report (B13 continued, abuse case 59)', () => {
+  it('shows every refused delivery report or reply these tests made, read back from what NTF published', async () => {
+    const checked = await eachEventReported(api, database, { clock, branchId }, [
+      { type: 'ntf.DeliveryReportRejected', kind: 'MESSAGE_REPORT_REJECTED', abuseCases: [57, 59], actor: () => null, subject: field('reportId'), amount: () => null },
+    ]);
+    expect(checked).toBeGreaterThanOrEqual(2);
   });
 });

@@ -316,11 +316,100 @@ Every abuse case in `docs/security/THREAT_MODEL.md` section 4 becomes **two test
 1. **The control test.** The attempt is made through the real API as the malicious actor. The test asserts the primary control blocks it, or, where the control only makes it visible, that the record exists with its evidence.
 2. **The exception-report test.** After the attempt, blocked or not, the test advances the worker until the outbox is drained, then calls `GET /exceptions/daily-report?date=<business date>&branchId=<branch>` as the Owner and asserts the `items` array contains an item with: the case's `kind`, an `abuseCases` array containing the case number, the `actor.id` of the attacker, the `amountPesewas` where the case has an amount, and the `subjectDocument.id` of the sale, adjustment or payment involved. `counts` for that kind is at least 1. A case that is blocked but leaves no trace on the report is a failing test.
 
-A third, global test, `every abuse case appears on at least one exception kind`, builds the set of case numbers from every `abuseCases` array in the report across the 18 attempts and asserts it equals {1 to 18}.
+A third, global test (`test/integration/rpt/exception-report.integration.spec.ts`) asserts that every case 1 to 73 is named on at least one kind's items, from each source event as its module publishes it.
 
-The report is read by the owner, not by the approvers (THREAT_MODEL R1), so the test authenticates as the Owner and also asserts that an approver's session is refused `rpt.exceptions.read` where the roles differ.
+The report is read by the owner, not by the approvers (THREAT_MODEL R1), so the test authenticates as the Owner; an item about the investor books is checked as hidden from the Manager.
 
-Files are `test/e2e/security/abuse-case-NN-<slug>.e2e.spec.ts`, each with `describe('abuse case NN: <name>')` containing the two tests as `it('is blocked or made visible by its control')` and `it('appears on the daily exception report as <KIND>')`.
+**As built (B13 continued, A-450).** The two tests live in the integration layer, not in `test/e2e/security/`: the in-process application on real PostgreSQL in Testcontainers, the attempt made through the real HTTP API as the malicious actor, then `test/support/daily-report.ts` drains the outbox to the exception projector alone (no other consumer acts in the middle of a spec), runs the quarter-hourly sweep for the day and reads `GET /exceptions/daily-report` as the Owner. `reported` asserts one item of the kind carrying the case, the actor (or none, for a provider or the system), the amount where the case has one and the subject document; `eachEventReported` does it for every message of a type a spec's attempts published, on the report of its own business day. The control test is usually in the same file. A case stated "prevented, never reported" keeps that statement and names the test that holds the prevention. The index (the case, then its control test, then its report test; files under `test/integration/` without the suffix):
+
+| # | Control test | Report test |
+| --- | --- | --- |
+| 1 | ord/order-reversals | same |
+| 2 | liv/farm-hand-death-reports, liv/livestock | farm-hand-death-reports |
+| 3 | ord/price-override | same |
+| 4 | pos/offline-sync (+offline-queue, unverified-clearing) | offline-sync |
+| 5 | pay/payment-edge-cases | same (fix: subject) |
+| 6 | ord/dispatch-delivery (COD short), del/driver-cash-hand-in | both |
+| 7 | inv/stock-control | same (fix: maker named) |
+| 8 | iam/authorisation (deny by default, realms), cap/investor-books (another investor's document 404) | cap/investor-books (fix: probe audited), rpt/exception-report (staff refusal) |
+| 9 | mdm/master-data-export, api/accounting-export | both |
+| 10 | pos/offline-sync | same (SYNC_REJECTED, DEVICE_COUNTER_GAP) |
+| 11 | pos/offline-conflicts, pos/negative-stock | offline-conflicts (serial, hold, negative) |
+| 12 | ord/order-return, pay/refunds | order-return (SALE_RETURN, REFUND) |
+| 13 | pur/supplier-register | same |
+| 14 | whl/credit-control | same |
+| 15 | platform/audit-sealing (the verifier names the altered seq), fin/trial-balance (drift reported, never corrected) | trial-balance (fix: the entry named); exception-report (the verifier's DRIFT run as audit-sealing writes it, AUDIT_INTEGRITY; a break, RECONCILIATION_BREAK) |
+| 16 | iam/access-admin | same (fix: the refused self-grant is case 16) |
+| 17 | pos/shift-close, pos/cash-drop-witness, pos/force-close | shift-close (SHIFT_OVER_SHORT), cash-drop-witness (CASH_DROP) |
+| 18 | prc/processing-orders | same |
+| 19 | inv/goods-receipts, pur/purchase-to-pay | goods-receipts (fix: value) |
+| 20 | inv/stock-control | same (fix: receiver, value; migration 0415) |
+| 21 | inv/stock-control | same (fix: every manual reversal) |
+| 22 | inv/stock-takes | same (fix: the submitter named) |
+| 23 | inv/stock-holds (release refused; sale and dispatch refused while held), pos/offline-conflicts | offline-conflicts (fix: HOLD_CONFLICT case 23); online refusal prevented, never reported (A-451) |
+| 24 | inv/reservations | same |
+| 25 | inv/cold-chain-alerts | same (fix: reader named, migration 0415); a room with no reading not detected (BL-132) |
+| 26 | inv/opening-stock | same |
+| 27 | pur/purchase-to-pay (the approval limit per order) | rpt/exception-report (three orders through PUR's own API, then the sweep: ORDER_SPLITTING with the maker, the total and the orders) |
+| 28 | pur/supplier-credit-variance | same (fix: maker named) |
+| 29 | prc/processing-reversal | same |
+| 30 | fin/fixed-assets, fin/depreciation-runs | fixed-assets |
+| 31 | bil/billing-documents | order-return (fix: maker named) |
+| 32 | pay/receipts-reversals | same |
+| 33 | pay/settlement-reconciliation | same (fix: the resolution named) |
+| 34 | pur/receipt-claims | same |
+| 35 | pos/till-pin | same |
+| 36 | pos/negative-stock, pos/offline-conflicts | offline-conflicts (NEGATIVE_STOCK) |
+| 37 | pos/receipt-link, pos/live-receipt-link | receipt-link |
+| 38 | pos/till-invoice, pos/buyer-tin | prevented, never reported (B12 continued 4); the residue on shift-close (SHIFT_OVER_SHORT) |
+| 39 | pos/offline-animal-price | same |
+| 40 | quo/possible-staff-acceptance, quo/quote-links | possible-staff-acceptance |
+| 41 | whl/bad-debt | same |
+| 42 | ord/fulfilment | same |
+| 43 | ord/dispatch-delivery, del/driver-cash-hand-in | both |
+| 44 | del/van-returns | same (every reused proof file) |
+| 45 | pay/card-payments | same |
+| 46 | pay/refunds, pay/card-payments | refunds (REFUND_FAILED) |
+| 47 | del/driver-cash-hand-in | same |
+| 48 | del/van-returns, del/driver-run | van-returns (every failure; an unaccounted write-off) |
+| 49 | del/van-returns | same (write-offs and returns) |
+| 50 | del/scheduling | same |
+| 51 | del/van-returns | same (cancellations and part deliveries) |
+| 52 | del/van-returns (the driver's offline queue: a resend answers the first outcome; another delivery's id refused) | prevented, never reported (B12 continued 4) |
+| 53 | ord/order-on-account (a backorder judged again), quo/uat-scenario-2-rest | uat-scenario-2-rest (BACKORDER_HELD) |
+| 54 | ord/order-on-account | same |
+| 55 | ord/pick-breakage | same |
+| 56 | ord/order-return (a crate returned as eggs; the cap on what was sold) | order-return |
+| 57 | ntf/templates-and-reports | same (fix: the report named) |
+| 58 | ntf/customer-messages (rate limit), ntf/templates-and-reports | both |
+| 59 | ntf/preferences-and-opt-outs | same |
+| 60 | ntf/link-messages, pos/receipt-link | link-messages (the count line) |
+| 61 | shp/abandoned-cart | same (fix: the message named) |
+| 62 | ntf/document-sends | document-sends (DOCUMENT_SENT), templates-and-reports (MESSAGE_FAILED) |
+| 63 | ntf/reminder-deliveries, ntf/templates-and-reports | templates-and-reports (MESSAGE_FAILED) |
+| 64 | quo/uat-scenario-2-corrections | same |
+| 65 | quo/uat-scenario-2-corrections | same |
+| 66 | quo/uat-scenario-2-rest | same |
+| 67 | quo/uat-scenario-2-rest | same |
+| 68 | cap/capital-and-distribution, cap/uat-scenario-4 | capital-and-distribution |
+| 69 | cap/capital-and-distribution | same |
+| 70 | cap/investor-books | same |
+| 71 | cap/investor-books | same |
+| 72 | cst/costing, cst/margins | costing |
+| 73 | pay/payment-edge-cases | same (BL-108: the break read from the report) |
+| 74 | rpt/checkout-holding-setting | prevented, never reported (B12 continued 4): the setting is the Owner's alone, audited, tested there |
+| 75 | platform/token-routes-log, pay/card-payments, src/platform/logging/safe-path.spec.ts | prevented, never reported (B12g): no token reaches a log line or a span, tested there |
+| 76 | rpt/report-runs | same (fix: case 76 named) |
+| 77 | api/api-keys | same (each refusal by source kind; the cases on the Owner's report) |
+| 78 | api/api-keys | same |
+| 79 | api/api-keys | same |
+| 80 | api/webhooks | same |
+| 81 | api/webhooks | same |
+| 82 | api/webhooks | same |
+| 83 | api/accounting-export | same |
+| 84 | mdm/price-lookup-scope | same |
+
+The planned table below (B0) is kept for the attempts it names.
 
 | # | Abuse case | The attempt | Control asserted | Exception kind on the report |
 | --- | --- | --- | --- | --- |

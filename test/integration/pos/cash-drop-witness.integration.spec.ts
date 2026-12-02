@@ -3,6 +3,7 @@ import { createUuidV7Generator, ManualClock } from '@hakorem/kernel';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { runSeedUnits } from '../../../src/seed/run-seed';
 import { seedUnits } from '../../../src/seed/seed-units';
+import { dailyReport, reported } from '../../support/daily-report';
 import { consoleGet, consolePost, createUser, enrolAndLogin, login, relaxRateLimits, testStartTime, type TestSession, type TestUser } from '../../support/iam';
 import { setTillPin, tillVerifier } from '../../support/till-pin';
 import { startTestApp, type TestApp } from '../../support/test-app';
@@ -22,6 +23,8 @@ let cashier: TestSession;
 let cashierUser: TestUser;
 let managerUser: TestUser;
 let branchId: string;
+/** The unwitnessed drop the daily exception report is read for at the end (B13 continued). */
+let unwitnessedDrop = '';
 let shopId: string;
 let tillId: string;
 let shiftId: string;
@@ -83,6 +86,7 @@ describe('a drop with no supervisor signed in at the branch (a one-person shop)'
     );
     expect(live).toEqual({ n: 0 });
     const { movementId, send } = drop(15_000);
+    unwitnessedDrop = movementId;
     const response = await send();
     expect(response.status, JSON.stringify(response.body)).toBe(201);
     expect(response.body).toMatchObject({ id: movementId, kind: 'CASH_DROP', amountPesewas: 15_000, witness: null, unwitnessed: true });
@@ -171,5 +175,14 @@ describe('a drop while a supervisor is signed in at the branch', () => {
     expect(response.body).toMatchObject({ unwitnessed: true });
     const total = await one<{ n: number; p: string }>("SELECT count(*)::int AS n, sum(amount_pesewas)::text AS p FROM pos.cash_movement WHERE shift_id = $1 AND unwitnessed", [shiftId]);
     expect(total).toEqual({ n: 2, p: '16000' });
+  });
+});
+
+describe('the unwitnessed drop on the Owner’s daily exception report (B13 continued, abuse case 17)', () => {
+  // Read last: the Owner the report is read by would be a supervisor signed in at the branch.
+  it('shows it as CASH_DROP, case 17, with the cashier, the 15,000 and the shift', async () => {
+    const shift = (await one<{ shift_id: string }>('SELECT shift_id FROM pos.cash_movement WHERE id = $1', [unwitnessedDrop])).shift_id;
+    const items = await dailyReport(api, database, { clock, branchId });
+    expect(reported(items, { kind: 'CASH_DROP', abuseCase: 17, actorId: cashierUser.principalId, amountPesewas: 15_000, subjectId: shift })).toMatchObject({ severity: 'REVIEW' });
   });
 });

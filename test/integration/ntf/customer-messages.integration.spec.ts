@@ -8,6 +8,7 @@ import { seedUnits } from '../../../src/seed/seed-units';
 import { consoleGet, consolePost, createUser, enrolAndLogin, login, relaxRateLimits, testStartTime, type RoleCode, type TestSession } from '../../support/iam';
 import { FakeSms, ntfHarness, SCHEDULER, type NtfHarness } from '../../support/ntf';
 import { SQLSTATE, sqlStateOf } from '../../support/sql-state';
+import { eachEventReported, messageSubject, suppressed } from '../../support/daily-report';
 import { startTestApp, TEST_ORIGIN, type TestApp } from '../../support/test-app';
 import { createTestDatabase, type TestDatabase } from '../../support/test-database';
 
@@ -403,5 +404,14 @@ describe('the database holds the message log', () => {
     expect(await refused('DELETE FROM ntf.message_attempt WHERE message_id = $1', [sent])).toBe(SQLSTATE.insufficientPrivilege);
     expect(await refused('DELETE FROM ntf.message WHERE id = $1', [sent])).toBe(SQLSTATE.insufficientPrivilege);
     expect(await refused("INSERT INTO ntf.message (id, idempotency_key, source_event_ref, source_event_type, template_id, channel, category, recipient_kind, address_masked, status, attempts, created_at, created_by, updated_at, updated_by) SELECT $1, 'k-sent', id, 'ord.OrderDispatched', template_id, 'SMS', 'TRANSACTIONAL', 'CONTACT', '', 'SENT', 0, now(), created_by, now(), created_by FROM ntf.message WHERE id = $2", [randomUUID(), sent])).toBe(SQLSTATE.documentFrozen);
+  });
+});
+
+describe('each message held back for a storm, a missing link or no consent on the Owner’s daily exception report (B13 continued, abuse cases 58, 60, 61)', () => {
+  it('shows every suppression these tests made, read back from what NTF published, with the order or the message', async () => {
+    const checked = await eachEventReported(api, database, { clock, branchId }, [
+      { type: 'ntf.MessageSuppressed', kind: 'MESSAGE_SUPPRESSED', abuseCases: [58], actor: () => null, subject: messageSubject, amount: () => null, where: suppressed('RATE_LIMITED') },
+    ]);
+    expect(checked).toBeGreaterThanOrEqual(1);
   });
 });

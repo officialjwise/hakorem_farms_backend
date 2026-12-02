@@ -8,6 +8,7 @@ import { UnitOfWork } from '../../../src/platform/database/unit-of-work';
 import { runSeedUnits } from '../../../src/seed/run-seed';
 import { addDays } from '../../../src/seed/seed-calendar';
 import { seedUnits } from '../../../src/seed/seed-units';
+import { dailyReport, reported } from '../../support/daily-report';
 import { consoleGet, consolePost, createUser, enrolAndLogin, login, relaxRateLimits, testStartTime, type TestSession } from '../../support/iam';
 import { SQLSTATE, sqlStateOf } from '../../support/sql-state';
 import { startTestApp, TEST_ORIGIN, type TestApp } from '../../support/test-app';
@@ -20,6 +21,8 @@ import { createTestDatabase, type TestDatabase } from '../../support/test-databa
  * a rejected requisition cannot be converted and a converted one links its order; every write refuses the wrong role.
  * Account numbers are examples only and obviously not real accounts.
  */
+/** The attempts the daily exception report is read for (B13 continued). */
+const attempts = new Map<string, string>();
 let database: TestDatabase;
 let api: TestApp;
 let clock: ManualClock;
@@ -241,6 +244,7 @@ describe('payout details are encrypted and a change needs a second person (FR-PU
 
     const asked = await put(owner, `/suppliers/${awutu}/profile`, { version: await profileVersion(awutu), paymentTermsDays: 7, payoutDetails: NEW_WALLET });
     expect(asked.status).toBe(202);
+    attempts.set('payoutChange', asked.body.subject.id as string).set('payoutApproval', asked.body.approvalRequestId as string);
     expect(asked.body).toMatchObject({ status: 'PENDING_APPROVAL', kind: 'SUPPLIER_PAYOUT_CHANGE', subject: { docType: 'SUPPLIER_PAYOUT_CHANGE' } });
     const waiting = await get(accountant, `/suppliers/${awutu}/profile`);
     expect(waiting.body).toMatchObject({ payoutDetailsMasked: 'MTN MoMo, ****0014', paymentTermsDays: 0, pendingPayoutChangeApprovalId: asked.body.approvalRequestId });
@@ -274,6 +278,14 @@ describe('payout details are encrypted and a change needs a second person (FR-PU
         asked.body.subject.id,
       ]),
     ).toBe(2);
+  });
+
+  it('puts the change asked for and the change made on the Owner’s daily exception report as PAYOUT_DETAIL_CHANGE, abuse case 13, with the Owner who asked and the change (B13 continued)', async () => {
+    const asker = (await admin().query<{ requested_by: string }>('SELECT requested_by FROM iam.approval_request WHERE id = $1', [attempts.get('payoutApproval')!])).rows[0]!.requested_by;
+    const items = await dailyReport(api, database, { clock, branchId: id('branch:DDW'), owner });
+    for (const sourceKind of ['SUPPLIER_REQUESTED', 'SUPPLIER_CHANGED']) {
+      expect(reported(items, { kind: 'PAYOUT_DETAIL_CHANGE', abuseCase: 13, actorId: asker, amountPesewas: null, subjectId: attempts.get('payoutChange')!, sourceKind })).toBeDefined();
+    }
   });
 
   it('stores only ciphertext: no number appears in the table, the audit trail or the outbox', async () => {

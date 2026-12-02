@@ -282,7 +282,7 @@ export class StockMovements implements ApprovalHandler {
     const reversal = (await this.store.lockReversal(tx, request.subjectDocumentId))!;
     if (reversal.status !== 'PENDING_APPROVAL') throw new InvalidStateTransitionError(`stock reversal ${reversal.id} is ${reversal.status}`);
     const movement = (await this.store.movement(tx, reversal.movementId))!;
-    const reversing = await this.postReversal(tx, request.decidedBy!, movement, reversal.id, reversal.reasonCode);
+    const reversing = await this.postReversal(tx, request.decidedBy!, movement, reversal.id, reversal.reasonCode, request.requestedBy);
     await this.store.markReversalDecided(tx, reversal.id, { status: 'POSTED', reversalMovementId: reversing, at: this.clock.now() }, request.decidedBy!);
     await this.audit.record(tx, {
       module: 'inv',
@@ -311,7 +311,7 @@ export class StockMovements implements ApprovalHandler {
   }
 
   /** The exact opposite of a movement, through `Stock.postIn`: the trigger checks it and gives it the original's value. */
-  private async postReversal(tx: Transaction, actorId: string, movement: MovementRecord, reversalId: string, reasonCode: string | null): Promise<string> {
+  private async postReversal(tx: Transaction, actorId: string, movement: MovementRecord, reversalId: string, reasonCode: string | null, requestedBy: string | null = null): Promise<string> {
     try {
       const posted = await this.stock.postIn(tx, actorId, {
         movementType: movement.movementType,
@@ -329,6 +329,7 @@ export class StockMovements implements ApprovalHandler {
         sourceDocumentId: reversalId,
         reversesMovementId: movement.id,
         occurredAt: this.clock.now(),
+        requestedBy,
       });
       return posted.id;
     } catch (error) {

@@ -1,6 +1,6 @@
 import { formatCedis } from '@hakorem/kernel';
 import type { ExceptionDraft } from './classify';
-import type { ExceptionKind } from './exception-kinds';
+import { INVESTOR_ITEM_PERMISSION, type ExceptionKind } from './exception-kinds';
 
 /**
  * The exception items whose source is a record rather than an event (ADR-0103): the audit trail's refusals and
@@ -99,6 +99,15 @@ function webhookFinding(row: AuditFindingRow, base: Pick<ExceptionDraft, 'source
 /** The document an audited export names, by the audit row's entity type; a report run otherwise. */
 const EXPORT_DOC_TYPES: Readonly<Record<string, string>> = { ImportJob: 'IMPORT_JOB', AccountingExport: 'ACCOUNTING_EXPORT' };
 
+/** The permissions that change who may do what: a refusal of one is an attempt at a higher role (abuse case 16). */
+const ACCESS_ADMINISTRATION: readonly string[] = ['iam.grant.manage', 'iam.role.manage'];
+
+/** A refused report permission is also abuse case 76: a report asked beyond what its reader may see (B13 continued). */
+const REPORT_PERMISSIONS = 'rpt.report.';
+
+/** The record kinds CAP names when it refuses an investor's request for another investor's record. */
+const CAP_REFUSED_DOC_TYPES: Readonly<Record<string, string>> = { InvestorDocument: 'INVESTOR_DOCUMENT' };
+
 export function auditFinding(row: AuditFindingRow): ExceptionDraft | null {
   const base = { sourceKey: `audit:${row.id}`, branchId: row.branchId, actorId: row.actorId, raisedAt: row.occurredAt, restrictedTo: null } as const;
   if (row.action === 'AUTHORISATION_FAILURE') {
@@ -112,8 +121,11 @@ export function auditFinding(row: AuditFindingRow): ExceptionDraft | null {
       severity: 'REVIEW',
       // A refusal of an integration's key is also abuse case 79: a key used beyond its scope (ADR-0112); a price lookup
       // refused outside the channels the caller sells on is also abuse case 84 (R16 closed, ADR-0115).
-      abuseCases: m['actorKind'] === 'API_KEY' ? [8, 79] : permission === PRICE_LOOKUP ? [8, 84] : [8],
-      subject: null,
+      // A refused grant or role change is also abuse case 16: someone reaching for a higher role (B13 continued).
+      abuseCases:
+        m['actorKind'] === 'API_KEY' ? [8, 79] : permission === PRICE_LOOKUP ? [8, 84] : ACCESS_ADMINISTRATION.includes(permission) ? [8, 16] : permission.startsWith(REPORT_PERMISSIONS) ? [8, 76] : [8],
+      // CAP's refusal of an investor's probe names the record asked for, for the investor books' readers only (case 8).
+      ...(row.module === 'cap' && row.entityId !== null ? { subject: { id: row.entityId, docType: CAP_REFUSED_DOC_TYPES[row.entityType] ?? 'INVESTOR_RECORD' }, restrictedTo: INVESTOR_ITEM_PERMISSION } : { subject: null }),
       amountPesewas: null,
       summary: `A request needing ${permission} was refused (${reason})${text(m['channel']) === null ? '' : ` on channel ${text(m['channel'])!}`}`,
       details: { auditEventId: row.id, permission, reason, locationId: m['locationId'] ?? null, ...(m['channel'] === undefined ? {} : { channel: m['channel'], sellingPermission: m['sellingPermission'] ?? null }) },
@@ -172,7 +184,8 @@ export function auditFinding(row: AuditFindingRow): ExceptionDraft | null {
       sourceKind: bulk ? 'BULK' : 'SMALL',
       severity: bulk ? 'REVIEW' : 'INFO',
       // An accounting export is a period's whole ledger leaving the system: abuse case 83 as well (ADR-0114).
-      abuseCases: row.entityType === 'AccountingExport' ? [9, 83] : [9],
+      // A report's export is also abuse case 76: a report used to take data out (B13 continued).
+      abuseCases: row.entityType === 'AccountingExport' ? [9, 83] : row.entityType === 'ReportRun' ? [9, 76] : [9],
       subject: row.entityId === null ? null : { id: row.entityId, docType: EXPORT_DOC_TYPES[row.entityType] ?? 'REPORT_RUN' },
       amountPesewas: null,
       summary: `${String(what).toLowerCase().replaceAll('_', ' ')} exported${rows === null ? '' : `: ${rows} rows`}`,
@@ -222,6 +235,13 @@ export interface StockExceptionRow {
   readonly raisedAt: Date;
   readonly status: string;
   readonly actorId: string | null;
+  /**
+   * The person behind an exception no movement raised (migration 0415): a transfer's receiver, a temperature
+   * reading's maker. Absent from rows read before it.
+   */
+  readonly raisedBy?: string | null;
+  /** The value a transfer's shortfall holds in transit (ADR-0048). */
+  readonly heldValuePesewas?: bigint | null;
 }
 
 const STOCK_EXCEPTION_KIND: Readonly<Record<string, { readonly kind: ExceptionKind; readonly cases: readonly number[]; readonly severity: 'REVIEW' | 'URGENT' }>> = {
@@ -243,9 +263,9 @@ export function stockException(row: StockExceptionRow): ExceptionDraft {
     severity: known.severity,
     abuseCases: [...known.cases],
     branchId: row.branchId,
-    actorId: row.actorId,
+    actorId: row.actorId ?? row.raisedBy ?? null,
     subject: row.sourceDocumentId === null ? { id: row.id, docType: 'STOCK_EXCEPTION' } : { id: row.sourceDocumentId, docType: 'STOCK_EXCEPTION' },
-    amountPesewas: null,
+    amountPesewas: row.heldValuePesewas ?? null,
     summary: `${row.kind.toLowerCase().replaceAll('_', ' ')} raised${row.qty === null ? '' : ` for ${row.qty}`}${row.status === 'RESOLVED' ? ', since resolved' : ''}`,
     details: { stockExceptionId: row.id, productId: row.productId, stockUnitId: row.stockUnitId, locationId: row.locationId, movementId: row.movementId, qty: row.qty, status: row.status },
     raisedAt: row.raisedAt,

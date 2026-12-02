@@ -7,6 +7,7 @@ import { seedUnits } from '../../../src/seed/seed-units';
 import { stepUp, type TotpSession } from '../../support/fin';
 import { consolePost, createUser, enrolAndLogin, login, relaxRateLimits, testStartTime, type RoleCode, type TestSession } from '../../support/iam';
 import { SQLSTATE, sqlStateOf } from '../../support/sql-state';
+import { eachEventReported, field } from '../../support/daily-report';
 import { startTestApp, TEST_ORIGIN, type TestApp } from '../../support/test-app';
 import { createTestDatabase, type TestDatabase } from '../../support/test-database';
 
@@ -158,5 +159,22 @@ describe('eggs found broken on the pick are written off from the pick location i
     const rows = (report.body.result.rows as Record<string, unknown>[]).filter((r) => r['stage'] === 'Cracked at picking');
     expect(rows).toEqual([expect.objectContaining({ reasonCode: 'BREAKAGE', eggs: 7, valueAtCostPesewas: Number(picked.value) })]);
     expect((report.body.result.rows as Record<string, unknown>[]).filter((r) => r['stage'] === 'Broken in store')).toEqual([]);
+  });
+});
+
+describe('each breakage on the pick on the Owner’s daily exception report (B13 continued, abuse cases 7 and 55)', () => {
+  it('shows every write-off these tests posted as STOCK_ADJUSTMENT with the picker who asked, its value and its adjustment', async () => {
+    const checked = await eachEventReported(api, database, { clock, branchId }, [
+      {
+        type: 'inv.StockWrittenOff',
+        kind: 'STOCK_ADJUSTMENT',
+        abuseCases: [7, 55],
+        actor: (r) => (r.payload['requestedBy'] as string | undefined) ?? r.actorId,
+        subject: field('sourceDocumentId'),
+        amount: (r) => Math.abs(Number(r.payload['valuePesewas'])),
+        where: (r) => r.payload['reasonCode'] === 'BREAKAGE',
+      },
+    ]);
+    expect(checked).toBeGreaterThanOrEqual(4);
   });
 });

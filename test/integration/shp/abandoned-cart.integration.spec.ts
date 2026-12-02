@@ -9,6 +9,7 @@ import { seedUnits } from '../../../src/seed/seed-units';
 import { consolePost, createUser, enrolAndLogin, relaxRateLimits, testStartTime, type TestSession } from '../../support/iam';
 import { FakeSms, ntfHarness, SCHEDULER, signReport, type NtfHarness } from '../../support/ntf';
 import { SQLSTATE, sqlStateOf } from '../../support/sql-state';
+import { eachEventReported, messageSubject, suppressed } from '../../support/daily-report';
 import { startTestApp, TEST_ORIGIN, type TestApp } from '../../support/test-app';
 import { createTestDatabase, type TestDatabase } from '../../support/test-database';
 
@@ -178,5 +179,14 @@ describe('abandoned carts: one reminder, only with consent, as marketing, naming
     expect(await sqlStateOf(insert(carts.get('guest')!, 1))).toBe('HK010');
     expect(await sqlStateOf(database.pool('app').query('UPDATE shp.abandoned_cart_notice SET idle_since = idle_since WHERE id = $1', [notice.id]))).toBe(SQLSTATE.insufficientPrivilege);
     expect(await sqlStateOf(admin().query('DELETE FROM shp.abandoned_cart_notice WHERE id = $1', [notice.id]))).toBe(SQLSTATE.ledgerImmutable);
+  });
+});
+
+describe('each abandoned-cart reminder held back for want of consent on the Owner’s daily exception report (B13 continued, abuse case 61)', () => {
+  it('shows every one these tests made, read back from what NTF published', async () => {
+    const checked = await eachEventReported(api, database, { clock, branchId }, [
+      { type: 'ntf.MessageSuppressed', kind: 'MESSAGE_SUPPRESSED', abuseCases: [61], actor: () => null, subject: messageSubject, amount: () => null, where: suppressed('NO_CONSENT') },
+    ]);
+    expect(checked).toBeGreaterThanOrEqual(1);
   });
 });

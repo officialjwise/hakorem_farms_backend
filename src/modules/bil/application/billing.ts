@@ -1158,7 +1158,7 @@ export class Billing {
     const type = draft.kind === 'CREDIT_NOTE' ? CREDIT_NOTE_ISSUED : draft.kind === 'DEBIT_NOTE' ? DEBIT_NOTE_ISSUED : draft.kind === 'PROFORMA' ? PROFORMA_ISSUED : INVOICE_ISSUED;
     const extra =
       draft.kind === 'CREDIT_NOTE'
-        ? ({ reasonCode: draft.reasonCode!, approvalRequestId, abuseCases: [CREDIT_NOTE_ABUSE_CASE] } satisfies Pick<CreditNoteIssued, 'reasonCode' | 'approvalRequestId' | 'abuseCases'>)
+        ? ({ reasonCode: draft.reasonCode!, approvalRequestId, abuseCases: [CREDIT_NOTE_ABUSE_CASE], createdBy: draft.createdBy } satisfies Pick<CreditNoteIssued, 'reasonCode' | 'approvalRequestId' | 'abuseCases' | 'createdBy'>)
         : draft.kind === 'DEBIT_NOTE'
           ? ({ reasonCode: draft.reasonCode! } satisfies Pick<DebitNoteIssued, 'reasonCode'>)
           : {};

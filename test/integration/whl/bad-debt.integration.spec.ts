@@ -6,6 +6,7 @@ import { runAsSystem, type Actor } from '../../../src/platform/context/request-c
 import { runSeedUnits } from '../../../src/seed/run-seed';
 import { addDays } from '../../../src/seed/seed-calendar';
 import { seedUnits } from '../../../src/seed/seed-units';
+import { dailyReport, reported } from '../../support/daily-report';
 import { documentWorker } from '../../support/documents';
 import { stepUp, type TotpSession } from '../../support/fin';
 import { consoleGet, consolePatch, consolePost, createBranch, createUser, enrolAndLogin, login, relaxRateLimits, SYSTEM_PRINCIPAL, testStartTime, type TestSession, type TestUser } from '../../support/iam';
@@ -26,6 +27,8 @@ let database: TestDatabase;
 let api: TestApp;
 let clock: ManualClock;
 let branchId: string;
+/** The attempts the daily exception report is read for (B13 continued). */
+const attempts = new Map<string, string>();
 const sessions = new Map<string, TestSession>();
 const users = new Map<string, TestUser>();
 const ids = new Map<string, string>();
@@ -354,6 +357,7 @@ describe('after a write-off (ADR-0090)', () => {
   it('raises money the customer pays afterwards for review, posts no recovery, and never releases a system hold by itself', async () => {
     const customerId = await account('Recovery Hotel (TEST)');
     const old = await invoice(customerId, 40_000);
+    attempts.set('writtenOff', old.id).set('customer', customerId);
     clock.set(new Date(clock.now().getTime() + 60 * DAY));
     // The overdue job holds the account (the system's hold).
     await runAsSystem({ principalId: SYSTEM_PRINCIPAL, displayName: 'Scheduler' }, randomUUID(), () => api.app.get(AccountHolds).run({ kind: 'SYSTEM', principalId: SYSTEM_PRINCIPAL }));
@@ -377,5 +381,14 @@ describe('after a write-off (ADR-0090)', () => {
     expect(await ledgerTruth(customerId)).toEqual({ receivable: 0, badDebts: 40_000 });
     expect(await settlement(old.id)).toMatchObject({ outstanding: '0', written_off: '40000', allocated: '0' });
     clock.set(new Date(clock.now().getTime() + DAY));
+  });
+
+  it('puts the write-off and the money paid afterwards on the Owner’s daily exception report as BAD_DEBT_WRITE_OFF and WRITTEN_OFF_CUSTOMER_PAID, abuse case 41, with the Accountant, the amounts and the documents (B13 continued)', async () => {
+    const paid = (await admin().query<{ payment: string }>("SELECT payload->>'paymentId' AS payment FROM platform.outbox_message WHERE event_type = 'whl.WrittenOffCustomerPaid' AND subject_id = $1", [attempts.get('customer')!])).rows[0]!.payment;
+    // The test before moved the clock on a day after both happened.
+    const items = await dailyReport(api, database, { clock, branchId, owner: as('owner'), date: toBusinessDate(new Date(clock.now().getTime() - DAY)) });
+    expect(reported(items, { kind: 'BAD_DEBT_WRITE_OFF', abuseCase: 41, actorId: users.get('accountant')!.principalId, amountPesewas: 40_000, subjectId: attempts.get('writtenOff')! })).toBeDefined();
+    // The money comes from the customer through the till or the bank, so no person of the farm is named.
+    expect(reported(items, { kind: 'WRITTEN_OFF_CUSTOMER_PAID', abuseCase: 41, actorId: null, amountPesewas: 5_000, subjectId: paid })).toBeDefined();
   });
 });

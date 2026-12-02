@@ -6,6 +6,7 @@ import { LedgerReconciliation } from '../../../src/modules/fin';
 import { runAsSystem } from '../../../src/platform/context/request-context';
 import { runSeedUnits } from '../../../src/seed/run-seed';
 import { seedUnits } from '../../../src/seed/seed-units';
+import { dailyReport, reported } from '../../support/daily-report';
 import { ledgerIds, postManualJournal, type TotpSession } from '../../support/fin';
 import { SYSTEM_PRINCIPAL, consoleGet, consolePost, createUser, enrolAndLogin, login, relaxRateLimits, testStartTime, type TestSession } from '../../support/iam';
 import { startTestApp, TEST_ORIGIN, type TestApp } from '../../support/test-app';
@@ -212,6 +213,13 @@ describe('disposal posts its exact gain or loss through the balanced-entry path 
     expect([again.status, again.body.error.details[0].code]).toEqual([422, 'ASSET_DISPOSED']);
     const renamed = await patch('accountant', `/finance/fixed-assets/${scaleId}`, { version: disposed.body.version as number, name: 'Renamed' });
     expect([renamed.status, renamed.body.error.details[0].code]).toEqual([422, 'ASSET_DISPOSED']);
+  });
+
+  it('puts the sale at a loss on the Owner’s daily exception report as ASSET_DISPOSAL, abuse case 30, with the Accountant who sold it, the 153,330 lost and the disposal (B13 continued)', async () => {
+    const disposal = await disposalDocumentOf(scaleId);
+    const seller = (await admin().query<{ actor_id: string }>("SELECT actor_id FROM platform.outbox_message WHERE event_type = 'fin.FixedAssetDisposed' AND payload->>'fixedAssetId' = $1", [scaleId])).rows[0]!.actor_id;
+    const items = await dailyReport(api, database, { clock, branchId });
+    expect(reported(items, { kind: 'ASSET_DISPOSAL', abuseCase: 30, actorId: seller, amountPesewas: 153_330, subjectId: disposal })).toBeDefined();
   });
 
   it('posts a gain of 50,001 when the fully depreciated generator is sold for cash, into the safe', async () => {

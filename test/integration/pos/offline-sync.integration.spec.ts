@@ -3,6 +3,7 @@ import { createUuidV7Generator, ManualClock, toBusinessDate } from '@hakorem/ker
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { runSeedUnits } from '../../../src/seed/run-seed';
 import { seedUnits } from '../../../src/seed/seed-units';
+import { dailyReport, reported } from '../../support/daily-report';
 import { stepUp, type TotpSession } from '../../support/fin';
 import { consoleGet, consolePost, createUser, enrolAndLogin, login, relaxRateLimits, testStartTime, type TestSession, type TestUser } from '../../support/iam';
 import { syncBatch, tillHash, tillSale, type TillLine, type TillSale, type TillTender } from '../../support/offline';
@@ -25,6 +26,8 @@ let nextId: () => string;
 const sessions = new Map<string, TestSession>();
 const users = new Map<string, TestUser>();
 const ids = new Map<string, string>();
+/** The attempts the daily exception report is read for at the end (B13 continued). */
+const attempts = new Map<string, string>();
 const id = (code: string) => ids.get(code)!;
 const credentials = new Map<string, string>();
 const shifts = new Map<string, { readonly id: string; readonly seq: number; readonly openedAt: Date }>();
@@ -383,6 +386,7 @@ describe('nothing in sync refuses a sale that passes integrity: each finding rec
   it('records a sale with a mobile money tender, takes no unverified money, and leaves the receipt outstanding (abuse case 4)', async () => {
     const at = new Date(clock.now().getTime() - 10 * MINUTE);
     const momo = sale('S1', 16, at, [eggs('1.000', 'CRATE', crate)], [{ paymentMethodId: id('MOMO'), amountPesewas: crate }]);
+    attempts.set('momo', momo.id);
     const answer = await sync('kofi', 'S1', [momo]);
     expect(answer.body.results[0]).toMatchObject({ outcome: 'APPLIED_WITH_EXCEPTION', grossPesewas: crate, exceptions: [expect.objectContaining({ kind: 'UNMATCHED_PAYMENT' })] });
     expect(await num('SELECT count(*)::text AS n FROM pay.payment WHERE order_document_id = $1', [momo.id])).toBe(0);
@@ -444,5 +448,25 @@ describe('who may sync, and the batch refused whole (OFFLINE_SYNC 6.3 and 7 step
     expect(answer.body.cashMovementResults).toEqual([{ clientId: movement.id, outcome: 'REJECTED', reason: 'NOTE_REQUIRED' }]);
     expect(await num('SELECT count(*)::text AS n FROM pos.cash_movement WHERE id = $1', [movement.id])).toBe(0);
     expect((await outbox('pos.OfflineCashMovementFlagged', movement.id)).map((r) => [r.payload['exceptionKind'], r.payload['severity']])).toEqual([['CASH_MOVEMENT_REJECTED', 'URGENT']]);
+  });
+});
+
+describe('each attempt is on the Owner’s daily exception report with its cashier, amount and document (B13 continued, abuse cases 4 and 10)', () => {
+  let items: Awaited<ReturnType<typeof dailyReport>>;
+
+  beforeAll(async () => {
+    items = await dailyReport(api, database, { clock, branchId: id('branch'), owner: as('owner') });
+  });
+
+  it('shows the edited payload refused at sync as SYNC_REJECTED, case 10, with the cashier, the egg and the shift', () => {
+    expect(reported(items, { kind: 'SYNC_REJECTED', abuseCase: 10, actorId: users.get('kofi')!.principalId, amountPesewas: egg, subjectId: shifts.get('S1')!.id, sourceKind: 'PAYLOAD_HASH_MISMATCH' })).toBeDefined();
+  });
+
+  it('shows the sale that never arrived as DEVICE_COUNTER_GAP, case 10, with the cashier and the shift', () => {
+    expect(reported(items, { kind: 'DEVICE_COUNTER_GAP', abuseCase: 10, actorId: users.get('kofi')!.principalId, amountPesewas: null, subjectId: shifts.get('S1')!.id })).toBeDefined();
+  });
+
+  it('shows the unverified mobile money tender as UNMATCHED_PAYMENT, case 4, with the cashier, the crate and the sale', () => {
+    expect(reported(items, { kind: 'UNMATCHED_PAYMENT', abuseCase: 4, actorId: users.get('kofi')!.principalId, amountPesewas: crate, subjectId: attempts.get('momo')! })).toBeDefined();
   });
 });

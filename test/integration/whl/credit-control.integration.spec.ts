@@ -6,6 +6,7 @@ import { runAsSystem, type Actor } from '../../../src/platform/context/request-c
 import { runSeedUnits } from '../../../src/seed/run-seed';
 import { addDays } from '../../../src/seed/seed-calendar';
 import { seedUnits } from '../../../src/seed/seed-units';
+import { dailyReport, reported } from '../../support/daily-report';
 import { stepUp, type TotpSession } from '../../support/fin';
 import { consoleGet, consolePatch, consolePost, createBranch, createUser, enrolAndLogin, login, relaxRateLimits, SYSTEM_PRINCIPAL, testStartTime, type TestSession, type TestUser } from '../../support/iam';
 import { issueInvoice } from '../../support/pay';
@@ -256,6 +257,11 @@ describe('the credit limit at confirmation (FR-WHL-006, CR-046: exact pesewas)',
     expect(event.rows).toHaveLength(1);
     // For the daily exception report (B12): abuse case 14, with who asked, who approved and the two figures.
     expect(event.rows[0]!.payload).toMatchObject({ abuseCases: [14], exceptionKind: 'CREDIT_OVERRIDE', limitPesewas: 500_000, exposurePesewas: 500_001, overLimitPesewas: 1, requestedBy: users.get('sales')!.principalId, approvedBy: users.get('manager')!.principalId });
+  });
+
+  it('puts the override on the Owner’s daily exception report as CREDIT_OVERRIDE, abuse cases 14 and 54, with the salesperson who asked, the 1 pesewa over the limit and the order (B13 continued)', async () => {
+    const items = await dailyReport(api, database, { clock, branchId, owner: as('owner') });
+    for (const abuseCase of [14, 54]) expect(reported(items, { kind: 'CREDIT_OVERRIDE', abuseCase, actorId: users.get('sales')!.principalId, amountPesewas: 1, subjectId: id('overOrder') })).toBeDefined();
   });
 
   it('covers only what was approved: once the customer is one pesewa further over, the order needs a new override', async () => {

@@ -7,6 +7,7 @@ import { UnitOfWork } from '../../../src/platform/database/unit-of-work';
 import { DocumentRegistry } from '../../../src/platform/documents/document-registry';
 import { runSeedUnits } from '../../../src/seed/run-seed';
 import { seedUnits } from '../../../src/seed/seed-units';
+import { dailyReport, reported } from '../../support/daily-report';
 import { consoleGet, consolePost, createUser, enrolAndLogin, login, relaxRateLimits, SYSTEM_PRINCIPAL, testStartTime, type TestSession } from '../../support/iam';
 import { startTestApp, type TestApp } from '../../support/test-app';
 import { createTestDatabase, type TestDatabase } from '../../support/test-database';
@@ -204,6 +205,14 @@ describe('reservations over HTTP: listed, and released once by a manager with a 
     const again = await post(manager, `/stock/reservations/${reservationId}/release`, { reason: 'Again' });
     expect(again.status).toBe(422);
     expect(again.body.error.code).toBe('INVALID_STATE_TRANSITION');
+  });
+
+  it('puts the release on the Owner’s daily exception report as STOCK_EXCEPTION, abuse case 24, with the manager who released it and the document it was promised to (B13 continued)', async () => {
+    const holderDocument = (await admin().query<{ holder: string }>('SELECT holder_document_id AS holder FROM inv.stock_reservation WHERE id = $1', [reservationId])).rows[0]!.holder;
+    // The manager's session released it: the event's actor, the person the item names.
+    const releasedBy = (await admin().query<{ actor_id: string }>("SELECT actor_id FROM platform.outbox_message WHERE event_type = 'inv.ReservationReleased' AND subject_id = $1", [reservationId])).rows[0]!.actor_id;
+    const items = await dailyReport(api, database, { clock, branchId: id('branch:DDW') });
+    expect(reported(items, { kind: 'STOCK_EXCEPTION', abuseCase: 24, actorId: releasedBy, amountPesewas: null, subjectId: holderDocument })).toBeDefined();
   });
 
   it('the cold room storekeeper sees only reservations at the cold room', async () => {

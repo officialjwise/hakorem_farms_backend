@@ -8,6 +8,7 @@ import { SharpImageRenderer } from '../../../src/platform/storage/image-renderer
 import { OBJECT_STORAGE, type ObjectStorage } from '../../../src/platform/storage/object-storage';
 import { runSeedUnits } from '../../../src/seed/run-seed';
 import { seedUnits } from '../../../src/seed/seed-units';
+import { dailyReport, reported } from '../../support/daily-report';
 import { paystackEnvironment, startFakePaystack, type FakePaystack } from '../../support/fake-paystack';
 import { stepUp, type TotpSession } from '../../support/fin';
 import { consoleGet, consolePost, createUser, enrolAndLogin, login, relaxRateLimits, testStartTime, type TestSession, type TestUser } from '../../support/iam';
@@ -361,6 +362,7 @@ describe('a break resolves only through a different person’s approved posting 
     expect(one.body).toMatchObject({ kind: 'SETTLEMENT_NOT_FOUND', branchId, amountPesewas: 2_000, currency: 'GHS', status: 'OPEN', sourceDocument: { id: id('report'), docType: 'SETTLEMENT_REPORT' }, resolvedBy: null });
     const asked = await post('accountant', `/reconciliation/breaks/${id('extraBreak')}/resolve`, { note: 'Not in the Paystack dashboard under any customer; held until the payer comes forward', posting: 'UNIDENTIFIED_RECEIPT' });
     expect(asked.status, JSON.stringify(asked.body)).toBe(202);
+    ids.set('resolution', asked.body.subject.id as string);
     expect(asked.body).toMatchObject({ status: 'PENDING_APPROVAL', kind: 'RECONCILIATION_BREAK', subject: { docType: 'BREAK_RESOLUTION' } });
     expect(await journalOf(database, id('report'), 'pay.UnidentifiedReceiptHeld')).toEqual([]);
     const again = await post('owner', `/reconciliation/breaks/${id('extraBreak')}/resolve`, { note: 'A second ask' });
@@ -382,6 +384,11 @@ describe('a break resolves only through a different person’s approved posting 
     expect(resolved.body).toMatchObject({ status: 'RESOLVED', resolvedBy: { id: users.get('manager')!.principalId }, resolutionNote: 'Not in the Paystack dashboard under any customer; held until the payer comes forward' });
     const closed = await post('accountant', `/reconciliation/breaks/${id('extraBreak')}/resolve`, { note: 'Again', posting: 'UNIDENTIFIED_RECEIPT' });
     expect(codes(closed.body)).toEqual(['BREAK_NOT_OPEN']);
+  });
+
+  it('puts the resolution asked for on the Owner’s daily exception report as RECONCILIATION_BREAK, abuse case 33, with the Accountant who asked, the 2,000 and the resolution (B13 continued)', async () => {
+    const items = await dailyReport(api, database, { clock, branchId });
+    expect(reported(items, { kind: 'RECONCILIATION_BREAK', abuseCase: 33, actorId: users.get('accountant')!.principalId, amountPesewas: 2_000, subjectId: id('resolution'), sourceKind: 'RESOLUTION_REQUESTED' })).toBeDefined();
   });
 
   it('holds the 2,000 deposited by an unknown payer in 2290, and resolves money going out with a note and no posting', async () => {

@@ -3,6 +3,7 @@ import { createUuidV7Generator, ManualClock } from '@hakorem/kernel';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { runSeedUnits } from '../../../src/seed/run-seed';
 import { seedUnits } from '../../../src/seed/seed-units';
+import { dailyReport, reported } from '../../support/daily-report';
 import { stepUp, type TotpSession } from '../../support/fin';
 import { consolePost, createUser, enrolAndLogin, login, relaxRateLimits, testStartTime, type TestSession, type TestUser } from '../../support/iam';
 import { syncBatch, tillSale, type TillLine, type TillSale, type TillTender } from '../../support/offline';
@@ -24,6 +25,8 @@ let nextId: () => string;
 const sessions = new Map<string, TestSession>();
 const users = new Map<string, TestUser>();
 const ids = new Map<string, string>();
+/** The attempts the daily exception report is read for at the end (B13 continued). */
+const attempts = new Map<string, { readonly id: string; readonly amount: number }>();
 const id = (code: string) => ids.get(code)!;
 const credentials = new Map<string, string>();
 const shifts = new Map<string, { readonly id: string; readonly seq: number }>();
@@ -169,6 +172,7 @@ describe("ADR-0027's conflicts: the sale and its money are recorded, the stock c
     const line = await goatLine('G-0142');
     const total = lineTotal(line);
     const offline = sale('P1', 1, later(10), [line], [cash(total, total + 5_000)]);
+    attempts.set('serial', { id: offline.id, amount: total });
     // Meanwhile the same goat is sold at the counter while the server is reachable.
     clock.advanceBy(20 * MINUTE);
     const onlineId = nextId();
@@ -210,6 +214,7 @@ describe("ADR-0027's conflicts: the sale and its money are recorded, the stock c
     const held = await post('manager', '/stock/holds', { stockUnitId: id('G-0143'), kind: 'QUARANTINE', note: 'Coughing, kept apart for the vet' });
     expect(held.status, JSON.stringify(held.body)).toBe(201);
     const offline = sale('P1', 2, later(10), [line], [cash(total)]);
+    attempts.set('hold', { id: offline.id, amount: total });
     clock.advanceBy(40 * MINUTE);
     const synced = await sync('ama', 'P1', [offline]);
     expect(synced.body.results[0]).toMatchObject({ outcome: 'APPLIED_WITH_EXCEPTION', grossPesewas: total, exceptions: [expect.objectContaining({ kind: 'HOLD_CONFLICT' })] });
@@ -228,6 +233,7 @@ describe("ADR-0027's conflicts: the sale and its money are recorded, the stock c
   it('countable stock gone negative where the location allows it: the movement posts, the stall goes to -6 cabbages, a NEGATIVE_STOCK names it (9.3)', async () => {
     const price = await cabbagePrice();
     const offline = sale('M1', 1, later(5), [{ productId: id('PRD-0002'), quantity: '6.000', agreedUnitPricePesewas: price }], [cash(6 * price, 6 * price)]);
+    attempts.set('negative', { id: offline.id, amount: 6 * price });
     clock.advanceBy(20 * MINUTE);
     const synced = await sync('abena', 'M1', [offline]);
     expect(synced.status, JSON.stringify(synced.body)).toBe(200);
@@ -387,5 +393,28 @@ describe('a price beyond the cashier limit or out of the band is re-checked at s
       ['PRICE_OVERRIDE', 'URGENT', 200, 'BEYOND_ROLE_LIMIT', 'NO_SUPERVISOR_PIN', { listPricePesewas: 1_000, floorPricePesewas: 800, ceilingPricePesewas: 1_200 }],
       ['PRICE_OVERRIDE', 'URGENT', 200, 'OUTSIDE_BAND', 'OUTSIDE_BAND', { listPricePesewas: 6_000, floorPricePesewas: 6_000, ceilingPricePesewas: 6_000 }],
     ]);
+  });
+});
+
+describe('each stock conflict is on the Owner’s daily exception report with its cashier, amount and sale (B13 continued, abuse cases 11, 23 and 36)', () => {
+  let items: Awaited<ReturnType<typeof dailyReport>>;
+
+  beforeAll(async () => {
+    items = await dailyReport(api, database, { clock, branchId: id('branch') });
+  });
+
+  it('shows the goat sold twice as STOCK_EXCEPTION, case 11, with the cashier, the sale’s amount and the offline sale', () => {
+    const serial = attempts.get('serial')!;
+    expect(reported(items, { kind: 'STOCK_EXCEPTION', abuseCase: 11, actorId: users.get('ama')!.principalId, amountPesewas: serial.amount, subjectId: serial.id })).toBeDefined();
+  });
+
+  it('shows the goat sold while on hold as STOCK_EXCEPTION, cases 11 and 23, with the cashier, the amount and the sale', () => {
+    const hold = attempts.get('hold')!;
+    for (const abuseCase of [11, 23]) expect(reported(items, { kind: 'STOCK_EXCEPTION', abuseCase, actorId: users.get('ama')!.principalId, amountPesewas: hold.amount, subjectId: hold.id })).toBeDefined();
+  });
+
+  it('shows the stall taken below zero as NEGATIVE_STOCK, cases 11 and 36, with the cashier, the amount and the sale', () => {
+    const negative = attempts.get('negative')!;
+    for (const abuseCase of [11, 36]) expect(reported(items, { kind: 'NEGATIVE_STOCK', abuseCase, actorId: users.get('abena')!.principalId, amountPesewas: negative.amount, subjectId: negative.id })).toBeDefined();
   });
 });

@@ -5,6 +5,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { totpAt } from '../../../src/modules/iam/domain/totp';
 import { runSeedUnits } from '../../../src/seed/run-seed';
 import { seedUnits } from '../../../src/seed/seed-units';
+import { dailyReport, reported } from '../../support/daily-report';
 import { consoleGet, consolePost, createUser, enrolAndLogin, login, relaxRateLimits, testStartTime, type TestSession } from '../../support/iam';
 import { databaseErrorOf } from '../../../src/platform/database/unit-of-work';
 import { startTestApp, TEST_ORIGIN, type TestApp } from '../../support/test-app';
@@ -17,6 +18,8 @@ import { createTestDatabase, type TestDatabase } from '../../support/test-databa
  * remittance data is fixed once (scores are `supplier-scores.integration.spec.ts`). Farm terms: broilers from Awutu Poultry Farm
  * at GHS 55.00 a head into the pens.
  */
+/** The attempts the daily exception report is read for (B13 continued). */
+const attempts = new Map<string, string>();
 let database: TestDatabase;
 let api: TestApp;
 let clock: ManualClock;
@@ -314,6 +317,12 @@ describe('a supplier credit note cannot exceed its invoice (FR-PUR-011: the gate
     expect(await count("SELECT count(*)::int AS n FROM platform.outbox_message WHERE event_type = 'inv.SupplierReturnIssued' AND payload->>'sourceDocumentId' = $1", [credit])).toBe(1);
   });
 
+  it('puts the approved credit note on the Owner’s daily exception report as SUPPLIER_CREDIT_NOTE, abuse case 28, with the Accountant who raised it, the 11,000 and the note (B13 continued)', async () => {
+    const maker = (await admin().query<{ created_by: string }>('SELECT created_by FROM pur.supplier_invoice WHERE id = $1', [credit])).rows[0]!.created_by;
+    const items = await dailyReport(api, database, { clock, branchId: id('branch:DDW'), owner });
+    expect(reported(items, { kind: 'SUPPLIER_CREDIT_NOTE', abuseCase: 28, actorId: maker, amountPesewas: 11_000, subjectId: credit })).toBeDefined();
+  });
+
   it('pays the 99,000 left exactly, which settles the invoice, and fixes its remittance data once (FR-PUR-013)', async () => {
     const reference = `CASH-${randomUUID().slice(0, 6)}`;
     const payment = await paidInCash('Awutu Poultry Farm', [{ supplierInvoiceId: invoice, amountPesewas: 99_000 }], reference);
@@ -403,6 +412,7 @@ describe('an approved variance lets a mismatched invoice be paid, never by its m
     const order = await sentOrder('Awutu Poultry Farm', '20.000', 5_500);
     await receive('Awutu Poultry Farm', order, '20.000');
     const invoice = await invoiceFor(accountant, 'Awutu Poultry Farm', order, '20.000', 5_600, false);
+    attempts.set('variance', invoice);
     expect((await get(accountant, `/supplier-invoices/${invoice}`)).body).toMatchObject({ status: 'MISMATCH', grossPesewas: 112_000 });
     const blocked = await post(accountant, '/supplier-payments', { supplierId: supplier('Awutu Poultry Farm'), method: 'CASH', allocations: [{ supplierInvoiceId: invoice, amountPesewas: 112_000 }] });
     expect(blocked.body.error.code).toBe('THREE_WAY_MATCH_FAILED');
@@ -421,6 +431,13 @@ describe('an approved variance lets a mismatched invoice be paid, never by its m
     expect(event.map((e) => e.payload.varianceApprovalRequestId)).toEqual([asked.body.approvalRequestId]);
     const payment = await post(accountant, '/supplier-payments', { supplierId: supplier('Awutu Poultry Farm'), method: 'CASH', allocations: [{ supplierInvoiceId: invoice, amountPesewas: 112_000 }] });
     expect(payment.status).toBe(201);
+  });
+
+  it('puts the invoice paid on an approved variance on the Owner’s daily exception report as SUPPLIER_VARIANCE, abuse case 28, with the Accountant who keyed it, the 112,000 and the invoice (B13 continued)', async () => {
+    const invoice = attempts.get('variance')!;
+    const maker = (await admin().query<{ created_by: string }>('SELECT created_by FROM pur.supplier_invoice WHERE id = $1', [invoice])).rows[0]!.created_by;
+    const items = await dailyReport(api, database, { clock, branchId: id('branch:DDW'), owner });
+    expect(reported(items, { kind: 'SUPPLIER_VARIANCE', abuseCase: 28, actorId: maker, amountPesewas: 112_000, subjectId: invoice })).toBeDefined();
   });
 
   it('refuses the person who asked, and the person who entered the invoice, as approver', async () => {

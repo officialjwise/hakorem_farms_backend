@@ -11,6 +11,7 @@ import { readSheet } from '../../../src/platform/spreadsheet/spreadsheet';
 import { runSeedUnits } from '../../../src/seed/run-seed';
 import { addDays } from '../../../src/seed/seed-calendar';
 import { seedUnits } from '../../../src/seed/seed-units';
+import { dailyReport, reported } from '../../support/daily-report';
 import { consoleGet, consolePost, createUser, enrolAndLogin, login, relaxRateLimits, testStartTime, type TestSession } from '../../support/iam';
 import { CleanScanner } from '../../support/imports';
 import { startTestApp, TEST_PUBLIC_BUCKET, type TestApp } from '../../support/test-app';
@@ -172,6 +173,16 @@ describe('applying opening stock (A-147, ADR-0050)', () => {
     expect(pool.rows[0]!.value).toBe('760001');
     const pork = await admin().query<{ expires_on: string; status: string }>("SELECT to_char(expires_on, 'YYYY-MM-DD') AS expires_on, status FROM inv.stock_unit WHERE identifier = 'PORK-2026-1101'");
     expect(pork.rows).toEqual([{ expires_on: porkExpiresOn, status: 'ACTIVE' }]);
+  });
+
+  it('puts each opening row on the Owner’s daily exception report as STOCK_ADJUSTMENT, abuse case 26, with the Owner who loaded it, its value and its receipt (B13 continued)', async () => {
+    const loaded = (
+      await admin().query<{ value: string; source: string; actor: string }>("SELECT value_pesewas::text AS value, source_document_id AS source, actor_id AS actor FROM inv.stock_movement WHERE movement_type = 'OPENING_BALANCE' ORDER BY value_pesewas")
+    ).rows;
+    expect(loaded).toHaveLength(4);
+    const branchId = (await admin().query<{ id: string }>("SELECT id FROM mdm.branch WHERE code = 'DDW'")).rows[0]!.id;
+    const items = await dailyReport(api, database, { clock, branchId, owner });
+    for (const row of loaded) expect(reported(items, { kind: 'STOCK_ADJUSTMENT', abuseCase: 26, actorId: row.actor, amountPesewas: Number(row.value), subjectId: row.source })).toBeDefined();
   });
 
   it('refuses the same opening stock a second time: each product now has stock history at Dodowa', async () => {
