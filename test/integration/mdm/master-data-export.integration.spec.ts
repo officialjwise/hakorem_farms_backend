@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { XLSX } from '../../../src/platform/storage/content-sniffer';
 import { readSheet } from '../../../src/platform/spreadsheet/spreadsheet';
+import { dailyReport, reported } from '../../support/daily-report';
 import { count, customerCsv, get, importFile, post, refreshAll, REFUSED_ROLES, startImportWorld, stepUp, type ImportWorld } from '../../support/imports';
 
 /**
@@ -10,6 +11,8 @@ import { count, customerCsv, get, importFile, post, refreshAll, REFUSED_ROLES, s
  * EXPORT file whose signed link expires after five minutes.
  */
 let world: ImportWorld;
+/** The attempts the daily exception report is read for (B13 continued). */
+const attempts = new Map<string, string>();
 const SIX_MINUTES = 6 * 60 * 1_000;
 const failures = () => count(world, "SELECT count(*)::int AS n FROM platform.audit_event WHERE action = 'AUTHORISATION_FAILURE'");
 const exportsAudited = () => count(world, "SELECT count(*)::int AS n FROM platform.audit_event WHERE action = 'EXPORT'");
@@ -59,6 +62,7 @@ describe('FR-MDM-020: audits row counts and demands step-up above 100 rows', () 
     const key = randomUUID();
     const exported = await post(world, world.manager, '/exports', { entity: 'CUSTOMER', format: 'CSV' }, key);
     expect(exported.status, JSON.stringify(exported.body)).toBe(202);
+    attempts.set('export', exported.body.id as string);
     expect(exported.body).toMatchObject({ entity: 'CUSTOMER', direction: 'EXPORT', status: 'APPLIED', rowsTotal: 150, rowsApplied: 150, rowsToCreate: null, file: { contentType: 'text/csv' } });
     expect(exported.body.file.originalName).toMatch(/^customers-export-\d{4}-\d{2}-\d{2}\.csv$/);
     expect(exported.body.createdBy.displayName).toBe('Kwabena Owusu');
@@ -90,6 +94,15 @@ describe('FR-MDM-020: audits row counts and demands step-up above 100 rows', () 
     expect(content.toString('utf8')).toContain(",'+233240005000,");
     // The export is the customers' own file: the cashier cannot read it.
     expect((await get(world, world.refused['CASHIER']!, `/files/${fileId}`)).status).toBe(403);
+  });
+
+  it('puts the 150-row export on the Owner’s daily exception report as BULK_EXPORT, abuse case 9, with the manager, the row count and the export (B13 continued)', async () => {
+    const branchId = (await world.database.pool('admin').query<{ id: string }>("SELECT id FROM mdm.branch WHERE code = 'DDW'")).rows[0]!.id;
+    const exportId = attempts.get('export')!;
+    const maker = (await world.database.pool('admin').query<{ created_by: string }>('SELECT created_by FROM mdm.import_job WHERE id = $1', [exportId])).rows[0]!.created_by;
+    const items = await dailyReport(world.api, world.database, { clock: world.clock, branchId, owner: world.owner });
+    const item = reported(items, { kind: 'BULK_EXPORT', abuseCase: 9, actorId: maker, amountPesewas: null, subjectId: exportId });
+    expect(item).toMatchObject({ severity: 'REVIEW', summary: 'customer exported: 150 rows' });
   });
 
   it('lets the accountant export to XLSX with a step-up, and lists only exports when asked', async () => {
