@@ -175,6 +175,12 @@ function firstEntryOf(entries: unknown): string | null {
   return first === undefined || first === null ? null : str(first, 'entryId');
 }
 
+/** A message's document: the order it is about, else the message itself (B13 continued), so every item names one. */
+function messageRef(payload: Payload): SubjectRef | null {
+  const order = str(payload, 'salesOrderId');
+  return order !== null ? { id: order, docType: 'SALES_ORDER' } : ref(str(payload, 'messageId'), 'MESSAGE');
+}
+
 /** A finding a till raised (`pos.OfflineSaleFlagged`, `OfflineShiftFlagged`, `OfflineCashMovementFlagged`, `CounterSaleFlagged`). */
 function posFinding(event: SourceEvent, subject: SubjectRef): Item[] {
   const p = event.payload;
@@ -1115,7 +1121,7 @@ const CLASSIFIERS: Readonly<Record<string, Classifier>> = {
       severity: str(p(e), 'reason') === 'RATE_LIMITED' ? 'REVIEW' : 'INFO',
       abuseCases: cases(p(e), []),
       actorId: null,
-      subject: ref(str(p(e), 'salesOrderId'), 'SALES_ORDER'),
+      subject: messageRef(p(e)),
       amountPesewas: null,
       summary: `A ${str(p(e), 'channel') ?? ''} message ${str(p(e), 'templateCode') ?? ''} held back (${str(p(e), 'reason') ?? ''})`,
       details: pick(p(e), ['messageId', 'templateCode', 'channel', 'reason', 'sourceEventType']),
@@ -1127,7 +1133,7 @@ const CLASSIFIERS: Readonly<Record<string, Classifier>> = {
       severity: 'REVIEW',
       abuseCases: [58, 62, 63],
       actorId: null,
-      subject: ref(str(p(e), 'salesOrderId'), 'SALES_ORDER'),
+      subject: messageRef(p(e)),
       amountPesewas: null,
       summary: `A ${str(p(e), 'channel') ?? ''} message ${str(p(e), 'templateCode') ?? ''} failed after ${String(p(e)['attempts'] ?? '')} attempt(s)`,
       details: pick(p(e), ['messageId', 'templateCode', 'channel', 'attempts', 'reason', 'failedAt']),
@@ -1140,7 +1146,8 @@ const CLASSIFIERS: Readonly<Record<string, Classifier>> = {
       severity: 'URGENT',
       abuseCases: cases(p(e), [57]),
       actorId: null,
-      subject: null,
+      // The logged request is the forgery's document (B13 continued).
+      subject: ref(str(p(e), 'reportId'), 'DELIVERY_REPORT'),
       amountPesewas: null,
       summary: `A ${str(p(e), 'provider') ?? 'provider'} delivery report was refused (${str(p(e), 'outcome') ?? ''})`,
       details: pick(p(e), ['reportId', 'provider', 'outcome']),

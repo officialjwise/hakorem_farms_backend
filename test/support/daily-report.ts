@@ -54,6 +54,15 @@ const owners = new WeakMap<TestApp, Map<string, TestSession>>();
 
 /** Drains the outbox to the projector, sweeps the day, and answers the day's report items as the Owner reads them. */
 export async function dailyReport(api: TestApp, database: TestDatabase, options: DailyReportOptions): Promise<ReportedItem[]> {
+  return (await dailyReportBody(api, database, options)).items;
+}
+
+/** The day's whole report as the Owner reads it: its items and its count lines (A-400). */
+export async function dailyReportBody(
+  api: TestApp,
+  database: TestDatabase,
+  options: DailyReportOptions,
+): Promise<{ readonly items: ReportedItem[]; readonly countLines: { readonly code: string; readonly branchId: string; readonly count: number; readonly abuseCases: number[] }[] }> {
   const events = api.app.get(DomainEvents);
   const only = options.everyConsumer === true ? events : ({ consumerNames: () => [EXCEPTION_PROJECTOR], consumer: (name: string) => events.consumer(name) } as unknown as DomainEvents);
   const dispatcher = new OutboxDispatcher(api.app.get(UnitOfWork), only, options.clock, api.logger, DISPATCH_SETTINGS, () => 0.5);
@@ -66,7 +75,7 @@ export async function dailyReport(api: TestApp, database: TestDatabase, options:
   const owner = options.owner ?? (await ownerOf(api, database, options));
   const response = await consoleGet(api.server, owner, `/v1/exceptions/daily-report?date=${date}&branchId=${options.branchId}`);
   expect(response.status, JSON.stringify(response.body)).toBe(200);
-  return response.body.items as ReportedItem[];
+  return response.body;
 }
 
 async function ownerOf(api: TestApp, database: TestDatabase, options: DailyReportOptions): Promise<TestSession> {
@@ -160,3 +169,8 @@ export async function eachEventReported(api: TestApp, database: TestDatabase, op
 export const field = (name: string) => (row: PublishedRow): string => row.payload[name] as string;
 /** A payload field as a number of pesewas, for an expectation's amount. */
 export const pesewasOf = (name: string) => (row: PublishedRow): number => Number(row.payload[name]);
+
+/** NTF's messages: what a suppressed or failed message names, its order where it has one, else the message itself. */
+export const messageSubject = (row: PublishedRow): string => (row.payload['salesOrderId'] as string | null | undefined) ?? (row.payload['messageId'] as string);
+/** A suppression of one reason, as NTF publishes it with the abuse case that reason answers. */
+export const suppressed = (reason: string) => (row: PublishedRow): boolean => row.payload['reason'] === reason;

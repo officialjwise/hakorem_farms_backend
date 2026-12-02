@@ -133,6 +133,14 @@ describe('classify: every event the projector reads raises its kind with abuse c
     expect(classify(event('ord.OrderPlaced', {}))).toEqual([]);
   });
 
+  it('NTF names a document on every item: the order, else the message; a refused report its logged request (B13 continued, cases 57 to 63)', () => {
+    const failed = (salesOrderId: string | null) => classify(event('ntf.MessageFailed', { ...FULL['ntf.MessageFailed'], salesOrderId, messageId: OTHER }))[0]!.subject;
+    expect(failed(DOC)).toEqual({ id: DOC, docType: 'SALES_ORDER' });
+    expect(failed(null)).toEqual({ id: OTHER, docType: 'MESSAGE' });
+    expect(classify(event('ntf.MessageSuppressed', { ...FULL['ntf.MessageSuppressed'], salesOrderId: null, messageId: OTHER }))[0]!.subject).toEqual({ id: OTHER, docType: 'MESSAGE' });
+    expect(classify(event('ntf.DeliveryReportRejected', { ...FULL['ntf.DeliveryReportRejected'], reportId: OTHER }))[0]).toMatchObject({ abuseCases: [57, 59], subject: { id: OTHER, docType: 'DELIVERY_REPORT' } });
+  });
+
   it('a break resolution asked for names the resolution as its document (B13 continued, case 33)', () => {
     expect(classify(event('pay.BreakResolutionRequested', FULL['pay.BreakResolutionRequested']!))[0]).toMatchObject({ kind: 'RECONCILIATION_BREAK', abuseCases: [33], actorId: ACTOR, amountPesewas: 100n, subject: { id: DOC, docType: 'BREAK_RESOLUTION' } });
   });

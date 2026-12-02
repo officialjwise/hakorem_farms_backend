@@ -7,6 +7,7 @@ import { seedUnits } from '../../../src/seed/seed-units';
 import { consoleGet, consolePost, createUser, enrolAndLogin, login, relaxRateLimits, testStartTime, type RoleCode, type TestSession } from '../../support/iam';
 import { FakeSms, ntfHarness, SCHEDULER, signReport, type NtfHarness } from '../../support/ntf';
 import { SQLSTATE, sqlStateOf } from '../../support/sql-state';
+import { eachEventReported, field, messageSubject } from '../../support/daily-report';
 import { startTestApp, type TestApp } from '../../support/test-app';
 import { createTestDatabase, type TestDatabase } from '../../support/test-database';
 
@@ -238,5 +239,15 @@ describe("the provider's delivery reports: signed, applied once, changing nothin
   it('the report log is insert only', async () => {
     expect(await sqlStateOf(database.pool('app').query("UPDATE ntf.provider_report SET outcome = 'APPLIED'"))).toBe(SQLSTATE.insufficientPrivilege);
     expect(await sqlStateOf(admin().query("UPDATE ntf.provider_report SET outcome = 'APPLIED'"))).toBe(SQLSTATE.ledgerImmutable);
+  });
+});
+
+describe('each refused delivery report and failed message on the Owner’s daily exception report (B13 continued, abuse cases 57, 59, 58, 62, 63)', () => {
+  it('shows every one these tests made, read back from what NTF published: no person, the report or the message as its document', async () => {
+    const checked = await eachEventReported(api, database, { clock, branchId }, [
+      { type: 'ntf.DeliveryReportRejected', kind: 'MESSAGE_REPORT_REJECTED', abuseCases: [57, 59], actor: () => null, subject: field('reportId'), amount: () => null },
+      { type: 'ntf.MessageFailed', kind: 'MESSAGE_FAILED', abuseCases: [58, 62, 63], actor: () => null, subject: messageSubject, amount: () => null },
+    ]);
+    expect(checked).toBeGreaterThanOrEqual(5);
   });
 });

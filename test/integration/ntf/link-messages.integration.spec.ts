@@ -1,5 +1,5 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
-import { createUuidV7Generator, ManualClock } from '@hakorem/kernel';
+import { createUuidV7Generator, ManualClock, toBusinessDate } from '@hakorem/kernel';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { runSeedUnits } from '../../../src/seed/run-seed';
@@ -9,6 +9,7 @@ import { consolePost, createUser, enrolAndLogin, login, relaxRateLimits, testSta
 import { FakeSms, ntfHarness, SCHEDULER, signReport, type NtfHarness } from '../../support/ntf';
 import { syncBatch, tillSale, type TillSale } from '../../support/offline';
 import { SQLSTATE, sqlStateOf } from '../../support/sql-state';
+import { dailyReportBody } from '../../support/daily-report';
 import { startTestApp, TEST_ORIGIN, type TestApp } from '../../support/test-app';
 import { createTestDatabase, type TestDatabase } from '../../support/test-database';
 
@@ -403,5 +404,25 @@ describe("the receipt SMS (CR-033 point 3): once per synced sale, to the buyer's
     expect(await sqlStateOf(admin().query('UPDATE ntf.message SET link_record_id = $2 WHERE id = $1', [message.id, randomUUID()]))).toBe('HK004');
     expect(await sqlStateOf(admin().query("UPDATE ntf.message SET rendered_body = 'no placeholder' WHERE id = $1", [message.id]))).toBe('HK004');
     expect(await sqlStateOf(admin().query("UPDATE ntf.message SET link_kind = NULL, link_record_id = NULL WHERE id = $1", [message.id]))).toBe('HK004');
+  });
+});
+
+describe('till sales whose receipt text was held back for want of a link, counted on the Owner’s daily exception report (B13 continued, abuse case 60)', () => {
+  it('shows one count line naming case 60 with as many sales as NTF held back on that day, less those whose token was refused, and no item for each (the owner, A-400)', async () => {
+    const { rows } = await database.pool('admin').query<{ day: Date; sale: string }>(
+      `SELECT min(recorded_at) AS day, payload->>'salesOrderId' AS sale FROM platform.outbox_message
+        WHERE event_type = 'ntf.MessageSuppressed' AND payload->>'reason' = 'NO_LINK' AND payload->>'templateCode' = 'SALE_RECEIPT' GROUP BY payload->>'salesOrderId'`,
+    );
+    const refused = new Set(
+      (await database.pool('admin').query<{ sale: string }>("SELECT payload->>'saleId' AS sale FROM platform.outbox_message WHERE event_type LIKE 'pos.%Flagged' AND payload->>'exceptionKind' = 'RECEIPT_TOKEN_REFUSED'")).rows.map((r) => r.sale),
+    );
+    const counted = new Map<string, number>();
+    for (const row of rows.filter((r) => !refused.has(r.sale))) counted.set(toBusinessDate(row.day), (counted.get(toBusinessDate(row.day)) ?? 0) + 1);
+    expect(counted.size, 'a sale whose till sent no token').toBeGreaterThan(0);
+    for (const [date, count] of counted) {
+      const report = await dailyReportBody(api, database, { clock, branchId: id('branch'), date });
+      expect(report.countLines).toContainEqual(expect.objectContaining({ code: 'TILL_SALES_WITHOUT_RECEIPT_TOKEN', branchId: id('branch'), count, abuseCases: [60] }));
+      expect(report.items.filter((i) => i.kind === 'MESSAGE_SUPPRESSED' && i.sourceKind === 'NO_LINK')).toEqual([]);
+    }
   });
 });

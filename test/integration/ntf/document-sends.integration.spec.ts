@@ -15,6 +15,7 @@ import { documentWorker, type DocumentWorker } from '../../support/documents';
 import { consoleGet, consolePost, createUser, enrolAndLogin, login, relaxRateLimits, testStartTime, type TestSession, type TestUser } from '../../support/iam';
 import { FakeEmail, FakeSms, ntfHarness, SCHEDULER, type NtfHarness } from '../../support/ntf';
 import { SQLSTATE, sqlStateOf } from '../../support/sql-state';
+import { eachEventReported, field } from '../../support/daily-report';
 import { startTestApp, type TestApp } from '../../support/test-app';
 import { createTestDatabase, type TestDatabase } from '../../support/test-database';
 
@@ -500,5 +501,15 @@ describe('a document link expires', () => {
     clock.advanceBy(31 * 24 * 3_600_000);
     const expired = bare(await shared(ids.get('lastToken')!));
     expect(expired).toEqual(bare(await shared(`doc_${randomBytes(32).toString('base64url')}`)));
+  });
+});
+
+describe('each document and statement sent on the Owner’s daily exception report (B13 continued, abuse case 62)', () => {
+  it('shows every send these tests asked for, read back from what BIL and WHL published, with the person who sent it and the document', async () => {
+    const checked = await eachEventReported(api, database, { clock, branchId }, [
+      { type: 'bil.DocumentSendRequested', kind: 'DOCUMENT_SENT', abuseCases: [62], actor: (r) => r.actorId, subject: field('billingDocumentId'), amount: () => null },
+      { type: 'whl.StatementSendRequested', kind: 'DOCUMENT_SENT', abuseCases: [62], actor: (r) => r.actorId, subject: field('statementId'), amount: () => null },
+    ]);
+    expect(checked).toBeGreaterThanOrEqual(2);
   });
 });
