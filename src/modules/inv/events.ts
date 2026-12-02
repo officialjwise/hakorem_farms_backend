@@ -88,6 +88,11 @@ export interface GoodsReceiptPosted {
     /** The GOODS_RECEIPT_REJECTION reason of `qtyRejected`; null when nothing was rejected (B09e continued 2, A-260). */
     readonly rejectionReasonCode: string | null;
   }[];
+  /**
+   * The receipt's value, the sum of its lines' (B13 continued): the daily exception report names it on a purchase
+   * receipt that names no order (abuse case 19). Absent from events published before it.
+   */
+  readonly totalValuePesewas?: number;
 }
 
 /**

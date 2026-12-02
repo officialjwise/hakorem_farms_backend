@@ -496,6 +496,7 @@ export class GoodsReceipts {
         purchaseOrderId: receipt.orderDocumentId,
         receivedAt: receipt.receivedAt.toISOString(),
         lines: receipt.lines.map((l) => ({ goodsReceiptLineId: l.id, productId: l.productId, purchaseOrderLineId: l.orderLineRef, qtyReceived: l.qtyReceived, qtyRejected: l.qtyRejected, rejectionReasonCode: l.rejectionReasonCode })),
+        totalValuePesewas: receipt.lines.reduce((sum, l) => sum.plus(Money.ofPesewas(l.valuePesewas)), Money.zero()).toJsonInteger(),
       },
     });
     await this.store.markPosted(tx, id, now, actor.principalId);

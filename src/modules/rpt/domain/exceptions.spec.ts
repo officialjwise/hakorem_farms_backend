@@ -272,6 +272,10 @@ describe('classify: every event the projector reads raises its kind with abuse c
     expect(classify(event('inv.GoodsReceiptPosted', FULL['inv.GoodsReceiptPosted']!))[0]).toMatchObject({ kind: 'GOODS_RECEIPT_UNMATCHED', abuseCases: [19] });
   });
 
+  it('a purchase receipt naming no order carries its value (B13 continued, case 19)', () => {
+    expect(classify(event('inv.GoodsReceiptPosted', { ...FULL['inv.GoodsReceiptPosted'], totalValuePesewas: 110_000 }))[0]).toMatchObject({ kind: 'GOODS_RECEIPT_UNMATCHED', abuseCases: [19], amountPesewas: 110_000n });
+  });
+
   it('any other movement reversed by hand with its reason is STOCK_ADJUSTMENT, cases 7 and 21, naming who asked; a document’s own correction, with no reason, is not (B13 continued)', () => {
     expect(classify(event('inv.GoodsReceived', FULL['inv.GoodsReceived']!))).toEqual([
       expect.objectContaining({ kind: 'STOCK_ADJUSTMENT', sourceKind: 'RECEIPT_PURCHASE', severity: 'REVIEW', abuseCases: [7, 21], actorId: OTHER, amountPesewas: 75001n, subject: { id: DOC, docType: 'STOCK_ADJUSTMENT' } }),

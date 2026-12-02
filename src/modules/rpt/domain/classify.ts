@@ -600,7 +600,7 @@ const CLASSIFIERS: Readonly<Record<string, Classifier>> = {
         abuseCases: [19],
         actorId: e.actorId,
         subject: ref(str(p(e), 'goodsReceiptId'), 'GOODS_RECEIPT'),
-        amountPesewas: null,
+        amountPesewas: int(p(e), 'totalValuePesewas'),
         summary: 'A purchase receipt posted without a purchase order',
         details: pick(p(e), ['supplierId', 'locationId', 'receivedAt']),
       },
