@@ -5,6 +5,7 @@ import { createUuidV7Generator, ManualClock } from '@hakorem/kernel';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { runSeedUnits } from '../../../src/seed/run-seed';
 import { seedUnits } from '../../../src/seed/seed-units';
+import { dailyReport, reported } from '../../support/daily-report';
 import { stepUp, type TotpSession } from '../../support/fin';
 import { consoleGet, consolePost, createUser, enrolAndLogin, login, relaxRateLimits, testStartTime, type TestSession, type TestUser } from '../../support/iam';
 import { setTillPin, tillVerifier, type TillPinBody } from '../../support/till-pin';
@@ -445,5 +446,13 @@ describe('a cash drop witnessed only by a supervisor\'s PIN, offered from who is
     const { r, movementId } = await drop('abena', shiftId, {});
     expect(r.status, JSON.stringify(r.body)).toBe(201);
     expect(await one('SELECT witness_id, witness_pin_version, unwitnessed FROM pos.cash_movement WHERE id = $1', [movementId])).toEqual({ witness_id: null, witness_pin_version: null, unwitnessed: true });
+  });
+});
+
+describe('the PIN locked on the Owner’s daily exception report (B13 continued, abuse case 35)', () => {
+  // Read last: the Owner the report is read by would be one more supervisor at the branch.
+  it('shows it as AUTHORISATION_FAILURE, URGENT, naming the person whose PIN was tried', async () => {
+    const items = await dailyReport(api, database, { clock, branchId: id('branch') });
+    expect(reported(items, { kind: 'AUTHORISATION_FAILURE', abuseCase: 35, actorId: who('kofi'), amountPesewas: null, sourceKind: 'TILL_PIN_LOCKED' })).toMatchObject({ severity: 'URGENT' });
   });
 });

@@ -3,6 +3,7 @@ import { createUuidV7Generator, ManualClock } from '@hakorem/kernel';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { runSeedUnits } from '../../../src/seed/run-seed';
 import { seedUnits } from '../../../src/seed/seed-units';
+import { dailyReport, reported } from '../../support/daily-report';
 import { stepUp, type TotpSession } from '../../support/fin';
 import { consoleGet, consolePatch, consolePost, createUser, enrolAndLogin, login, relaxRateLimits, testStartTime, type TestSession } from '../../support/iam';
 import { syncBatch, tillSale, type TillLine } from '../../support/offline';
@@ -149,6 +150,7 @@ beforeAll(async () => {
   const manager = await createUser(database, { name: 'Kwabena Owusu', grants: [{ role: 'MANAGER', branchId: id('branch') }] });
   sessions.set('manager', await enrolAndLogin(api.server, manager, () => clock.now()));
   const ama = await createUser(database, { name: 'Ama Asante', grants: [{ role: 'CASHIER', branchId: id('branch'), locationId: id('pens') }] });
+  ids.set('ama', ama.principalId);
   sessions.set('ama', await login(api.server, ama));
   await stepUp(api.server, as('manager') as TotpSession, clock);
   const till = await post('manager', '/registers', { branchId: id('branch'), locationId: id('pens'), code: 'P1', name: 'Pens till P1' });
@@ -252,6 +254,7 @@ describe('an animal whose weight changed between the pack and the sale posts the
   it('a goat sold at the pack price after it moved to a dearer band posts 72,000 charged, 58,000 on 4210, URGENT outside the band', async () => {
     const goatLA = await entry('LIV-0004', 'GOAT-L', 'A');
     const { saleId, result } = await sellOffline(animal('G-0144', 'LIV-0004', packed.get('G-0144')!.priceBand!.listPricePesewas));
+    ids.set('packPriceSale', saleId);
     expect(result).toMatchObject({ outcome: 'APPLIED_WITH_EXCEPTION', grossPesewas: 72_000 });
     expect(await orderLine(saleId)).toEqual({
       resolved: '130000', floor: '72000', ceiling: '150000', agreed: '72000', variance: '58000', direction: 'BELOW', reason: 'OFFLINE_PACK_PRICE', total: '72000', entry: goatLA.id, weight: null, source: null,
@@ -264,6 +267,11 @@ describe('an animal whose weight changed between the pack and the sale posts the
         fact: expect.objectContaining({ listUnitPricePesewas: 130_000, agreedUnitPricePesewas: 72_000, varianceReasonCode: 'OFFLINE_PACK_PRICE', beyondCashier: 'OUTSIDE_BAND', basis: 'OUTSIDE_RULES', pricedFrom: { weightKg: '30.500', gradeId: id('grade:A'), weightSource: 'SCALE' } }),
       }),
     ]);
+  });
+
+  it('puts the pack price on the Owner’s daily exception report as PRICE_OVERRIDE, abuse case 39, with the cashier, the 58,000 below and the sale (B13 continued)', async () => {
+    const items = await dailyReport(api, database, { clock, branchId: id('branch') });
+    expect(reported(items, { kind: 'PRICE_OVERRIDE', abuseCase: 39, actorId: id('ama'), amountPesewas: 58_000, subjectId: id('packPriceSale') })).toBeDefined();
   });
 
   it('a goat that lost weight, sold at a price agreed within the pack band, posts 90,000 charged, 25,000 above the server price, REVIEW', async () => {
