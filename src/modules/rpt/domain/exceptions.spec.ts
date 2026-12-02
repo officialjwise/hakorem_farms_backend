@@ -125,6 +125,11 @@ describe('classify: every event the projector reads raises its kind with abuse c
     expect(classify(event('ord.OrderPlaced', {}))).toEqual([]);
   });
 
+  it('a refused webhook: WEBHOOK_REJECTED, URGENT, case 5, no person and no amount, its logged request as its document (B13 continued)', () => {
+    const [refused] = classify(event('pay.WebhookRejected', FULL['pay.WebhookRejected']!));
+    expect(refused).toMatchObject({ kind: 'WEBHOOK_REJECTED', sourceKind: 'REJECTED_SIGNATURE', severity: 'URGENT', abuseCases: [5], actorId: null, amountPesewas: null, subject: { id: DOC, docType: 'WEBHOOK_EVENT' } });
+  });
+
   it('a void request and a void: SALE_VOID, abuse case 1, the cashier, GHS 1,275.00 and the sales order', () => {
     const [request] = classify(event('ord.SaleVoidRequested', FULL['ord.SaleVoidRequested']!));
     expect(request).toMatchObject({ kind: 'SALE_VOID', sourceKind: 'VOID_REQUESTED', abuseCases: [1], actorId: ACTOR, amountPesewas: 127500n, subject: { id: DOC, docType: 'SALES_ORDER' }, branchId: BRANCH, sourceKey: '019a7b12-0000-7000-8000-000000000001:SALE_VOID' });

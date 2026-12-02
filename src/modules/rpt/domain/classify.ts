@@ -449,7 +449,8 @@ const CLASSIFIERS: Readonly<Record<string, Classifier>> = {
       severity: 'URGENT',
       abuseCases: cases(p(e), [5]),
       actorId: null,
-      subject: null,
+      // The logged request is the forgery's one document: its row in pay.webhook_event (B13 continued).
+      subject: ref(str(p(e), 'webhookEventId'), 'WEBHOOK_EVENT'),
       amountPesewas: null,
       summary: `A ${str(p(e), 'provider') ?? 'provider'} webhook was refused (${str(p(e), 'outcome') ?? ''})`,
       details: pick(p(e), ['webhookEventId', 'provider', 'outcome']),

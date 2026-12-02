@@ -7,6 +7,7 @@ import { DocumentRegistry } from '../../../src/platform/documents/document-regis
 import { UnitOfWork } from '../../../src/platform/database/unit-of-work';
 import { runSeedUnits } from '../../../src/seed/run-seed';
 import { seedUnits } from '../../../src/seed/seed-units';
+import { dailyReport, reported } from '../../support/daily-report';
 import { documentWorker } from '../../support/documents';
 import { PAYSTACK_MTN_TEST_PHONE, paystackEnvironment, startFakePaystack, type FakePaystack } from '../../support/fake-paystack';
 import { consoleGet, consolePost, createUser, enrolAndLogin, login, relaxRateLimits, testStartTime, type TestSession, type TestUser } from '../../support/iam';
@@ -139,6 +140,16 @@ describe('a webhook is accepted only signed, in its window, unseen and with its 
     const audited = await admin().query<{ n: string }>("SELECT count(*)::text AS n FROM platform.audit_event WHERE action = 'WEBHOOK_REJECTED'");
     expect(audited.rows[0]!.n).toBe('5');
     expect((await paymentRow(id('signed'))).status).toBe('PENDING');
+  });
+
+  it('puts each forgery on the Owner’s daily exception report as WEBHOOK_REJECTED, abuse case 5, naming the logged webhook it can be traced by (B13 continued)', async () => {
+    const forged = (await admin().query<{ id: string }>("SELECT id FROM pay.webhook_event WHERE outcome = 'REJECTED_SIGNATURE' ORDER BY id")).rows.map((r) => r.id);
+    expect(forged.length).toBe(5);
+    const items = await dailyReport(api, database, { clock, branchId, owner: as('owner') });
+    for (const webhookEventId of forged) {
+      // A forgery has no person behind it in the system and no amount the farm trusts: the logged request is its document.
+      expect(reported(items, { kind: 'WEBHOOK_REJECTED', abuseCase: 5, actorId: null, amountPesewas: null, subjectId: webhookEventId, sourceKind: 'REJECTED_SIGNATURE' })).toBeDefined();
+    }
   });
 
   it('rejects a signed event timestamped six minutes ago as stale, with no state change', async () => {
