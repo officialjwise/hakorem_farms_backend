@@ -13,6 +13,7 @@ import {
   type PriceResolution,
   type QuoteRequiredReason,
 } from '../domain/pricing/pricing-engine';
+import { lookupRefusal, SELLING_PERMISSION } from '../domain/pricing/lookup-scope';
 import { applyLinePromotions, judgeCoupon } from '../domain/pricing/promotions';
 import { sellingUnits } from '../domain/pricing/selling-units';
 import { toBase } from '../domain/unit-conversion';
@@ -22,6 +23,7 @@ import { promotionRule } from './promotions';
 import type { BandRow, GradeRow, ListInForce, PricingStore } from './pricing-store';
 
 export const RESOLVE_PRICES = 'resolvePrices';
+const LOOKUP_PERMISSION = 'mdm.price.resolve';
 
 export interface ResolveLine {
   readonly lineRef: string;
@@ -158,9 +160,15 @@ export class PricingService {
 
   async resolve(actor: Actor | undefined, request: ResolveRequest): Promise<PriceResolveResultView> {
     return this.uow.run({ isolation: 'read committed' }, async (tx) => {
-      // Permission only, no branch or location scope (ADR-0036): prices are INTERNAL, a cashier's grant is scoped to
-      // the shop floor, and every operation that sells at a price checks its own location scope.
-      await this.authoriser.authorise(tx, actor, 'mdm.price.resolve');
+      await this.authoriser.authorise(tx, actor, LOOKUP_PERMISSION);
+      // Only on a channel the caller sells on at the branch (the owner, 2026-12-02, R16 closed, A-446): a lookup answers
+      // only the lists the caller may sell from. A grant at any place in the branch is enough (a cashier's names the
+      // shop floor). The selling modules price through `resolveIn`, which takes no actor and is unchanged.
+      const selling = SELLING_PERMISSION[request.channel];
+      const refusal = lookupRefusal(await this.authoriser.scopes(tx, actor!, selling), request.branchId);
+      if (refusal !== null) {
+        throw await this.authoriser.refused(actor!, LOOKUP_PERMISSION, refusal, { branchId: request.branchId }, { channel: request.channel, sellingPermission: selling });
+      }
       return this.resolveIn(tx, request);
     });
   }

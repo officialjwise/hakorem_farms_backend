@@ -224,7 +224,9 @@ describe('a branch list comes before the all-branch list in the same slot (ADR-0
       ['BASE', 95_000],
     ]);
     const kasoa = await createBranch(database, 'KSA');
-    const atKasoa = await resolve(cashier, { channel: 'POS', branchId: kasoa.branchId, lines: [eggLine, goatLine()] });
+    // A lookup answers only where the caller sells (R16 closed, ADR-0115): the other branch's own cashier asks.
+    const cashierThere = await login(api.server, await createUser(database, { name: 'Efua Quaye', grants: [{ role: 'CASHIER', branchId: kasoa.branchId, locationId: kasoa.shopId }] }));
+    const atKasoa = await resolve(cashierThere, { channel: 'POS', branchId: kasoa.branchId, lines: [eggLine, goatLine()] });
     expect(atKasoa.body.lines[0]).toMatchObject({ outcome: 'QUOTE_REQUIRED', quoteRequiredReason: 'NO_RULE' });
     expect(atKasoa.body.lines[1].resolved).toMatchObject({ priceList: { code: 'BASE' }, listPricePesewas: 95_000 });
   });
