@@ -112,12 +112,20 @@ describe('typed configuration', () => {
       'S3_SECRET_ACCESS_KEY is required in staging and production (the file store)',
       'S3_BUCKET_PRIVATE is required in staging and production (the file store)',
       'MEDIA_PUBLIC_BASE_URL is required by the API in staging and production (the public media origin)',
+      "INVESTOR_PORTAL_HOST is required by the API in staging and production (the investor portal's own host, ADR-0115)",
     ]);
     const config = loadConfig(
-      { ...VALID, ...FILE_STORE, APP_ENV: 'staging', NODE_ENV: 'production', APP_VERSION: '1.0.0+9f3c2a1', MEDIA_PUBLIC_BASE_URL: 'https://media.staging.example.com' },
+      { ...VALID, ...FILE_STORE, APP_ENV: 'staging', NODE_ENV: 'production', APP_VERSION: '1.0.0+9f3c2a1', MEDIA_PUBLIC_BASE_URL: 'https://media.staging.example.com', INVESTOR_PORTAL_HOST: 'investors.staging.example.com' },
       '0.1.0',
     );
     expect(config.version).toBe('1.0.0+9f3c2a1');
+  });
+
+  it('takes the investor portal\'s host as a bare lower-case host name, never a URL (ADR-0115)', () => {
+    expect(loadConfig({ ...VALID, INVESTOR_PORTAL_HOST: 'investors.hakoremfarms.com' }, '0.1.0').INVESTOR_PORTAL_HOST).toBe('investors.hakoremfarms.com');
+    for (const bad of ['https://investors.hakoremfarms.com', 'Investors.HaKoremFarms.com', 'investors.hakoremfarms.com:443', 'localhost']) {
+      expect(problemsFor({ ...VALID, INVESTOR_PORTAL_HOST: bad }), bad).toEqual(['INVESTOR_PORTAL_HOST must be a lower-case host name such as investors.hakoremfarms.com, with no scheme, port or path']);
+    }
   });
 
   it('needs the SMS provider unless messaging is captured, and live messaging in production', () => {

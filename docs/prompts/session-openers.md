@@ -135,8 +135,10 @@ Each opener follows the pattern B0 set in `docs/sessions/B00-architecture.md` ("
 | B12 continued 13 | `B12c13-public-api.md` | `b12c13-public-api` | B4 to B12 | Integrations and their API keys (hashed, scoped, revocable, rotated, rate-limited per key failing closed, never in a log line) pass their abuse tests (cases 77 to 79), each reaching the daily exception report; the seeded API client has no usable secret (inserted by B12 continued 12, A-431; split by B12 continued 13 after its keys, A-436) |
 | B12 continued 14 | `B12c14-webhooks-export.md` | `b12c14-webhooks-export` | B4 to B12 | (split after the outbound webhooks, A-441: the accounting export is B12 continued 15's) Signed outbound webhooks (replay-safe, written to the outbox in the business transaction, retried with exponential backoff and a dead letter, refused to private addresses at save and at send) and the accounting export pass their abuse tests (cases 80 onward), each reaching the daily exception report (inserted by B12 continued 13, A-436) |
 | B12 continued 15 | `B12c15-accounting-export.md` | `b12c15-accounting-export` | B4 to B12 | The accounting export (FR-API-012): a period's journals exported through the accounting export port in a neutral format, read from FIN's published views only, whose debit and credit totals are equal and equal the trial balance for the period to the pesewa; idempotent by period and version (running it twice returns the same export); audited with its row count, a step-up permission, on the daily exception report as an export (inserted by B12 continued 14, A-441) |
-| B09r | `B09r-reconciliation-real-files.md` | `b09r-reconciliation-real-files` | B4 to B12 | Settlements read from Paystack's Settlements API and the bank parser written against the bank's real export; every matching rule names its source file; no real file committed; runs when both files exist, before B13 at the latest |
-| B13 | `B13-hardening-deploy.md` | `b13-hardening-deploy` | B13 — Hardening, smoke suite and deploy | Every non-functional target met and evidenced on the live server |
+| B13 | `B13-hardening-deploy.md` | `b13-hardening-deploy` | B13 — Hardening, smoke suite and deploy | The repository part (the owner, 2026-12-02): R16 closed by scoped price lookups, every investor on a second factor, the investor portal on its own host with its own cookie; every abuse case with its two tests, indexed; k6 and the smoke suite against the local stack, figures marked local; runbooks, data migration dry run, retention and data-subject requests, the local restore drill timed, BL-134, the release checklist and the branch protection steps (split after (a), A-449: the owner's security decisions built, R16 closed, the investor's second factor and the portal's own host; (b) to (d) are B13 continued's) |
+| B13 continued | `B13c-hardening-ops.md` | `b13c-hardening-ops` | B13 — Hardening, smoke suite and deploy | Every abuse case 1 to 84 with its two tests, indexed (blocked or visible, and on the daily exception report under its kind with actor, amount, subject document and case number); k6 for every target and the smoke suite under 60 s against the local stack, figures marked local; the ZAP baseline locally or its exact command; one runbook per failure mode, data migration with a dry run, retention and data-subject requests, the local restore drill timed, BL-134, the purge step, the release checklist with the owner's review order and the branch protection steps (inserted by B13, A-449) |
+| B13 deploy | `B13d-deploy.md` | `b13d-deploy` | B13 — Hardening, smoke suite and deploy | Every non-functional target met and evidenced on the live server; the smoke suite's real Paystack sandbox payment delivered by webhook to the deployed endpoint posts exactly once; the hand-paid sandbox card cases; ZAP baseline on staging; the restore drill on the real server timed; the seven UAT scenarios on staging driven by someone non-technical; the owner's release sign-off; branch protection after launch (inserted by the owner, 2026-12-02, A-445) |
+| B09r | `B09r-reconciliation-real-files.md` | `b09r-reconciliation-real-files` | B4 to B12 | Settlements read from Paystack's Settlements API and the bank parser written against the bank's real export; every matching rule names its source file; no real file committed; runs once the live key has produced a real Paystack settlement and the owner has provided the bank's statement export, after B13 deploy (the owner, 2026-12-02); until then matching stays on the provisional rules |
 
 The gates come from the amended schedule in `docs/adr/0026-session-schedule-amendment.md`. Its three further assignments were **confirmed by the owner on 2026-11-13, exactly as proposed** (A-040 in `docs/ASSUMPTIONS.md`, resolved): the online store split across B7, B9a and B11; the daily exception report in B12; retention and data-subject requests in B13. The openers below build them that way.
 
@@ -5315,9 +5317,118 @@ Every new abuse path gets a threat model row from 83 and reaches the daily excep
 Stop at the gate and write docs/sessions/B12c15-accounting-export.md.
 ```
 
+## B13 — Hardening, smoke suite and deploy
+
+Branch `b13-hardening-deploy`, from `main`. Report `docs/sessions/B13-hardening-deploy.md`. **Split after (a) by B13 (A-449): (a) built and merged; (b) to (d) are B13 continued's, below.** **The repository part (the owner, 2026-12-02):** everything that can be done and proved in this repository and on local Docker. What needs the owner's real servers, DNS and accounts is **B13 deploy**, below. Gate: the owner's security decisions of 2026-12-02 built and tested (R16 closed: a price lookup answers only on a channel the caller's role sells on at that branch, a refusal audited and on the daily exception report; every investor enrols and uses a second factor; the investor portal on its own host with its own host-only cookie, neither session's cookie accepted on the other's host); every threat model abuse case with its two tests, indexed; k6 for every target in the non-functional table and the smoke suite under 60 seconds against the local Compose stack, the figures marked local; one runbook per failure mode, data migration with a dry run, retention jobs and data-subject requests, the restore drill on local Docker timed, BL-134, the release checklist with the owner's review order, and the exact branch protection steps.
+
+```text
+Read CLAUDE.md, docs/SHARED_BRIEF.md and the B13 section of docs/BUILD_PROMPT.md.
+List docs/sessions/ and read only the most recent report.
+Read ../frontend/docs/CONTRACT_REQUESTS.md as committed on the frontend's main (CLAUDE.md).
+For this phase, also read the non-functional requirements table in docs/SHARED_BRIEF.md,
+docs/security/THREAT_MODEL.md sections 4 and 5, docs/UAT.md, docs/OPERATIONS.md, docs/DEPLOYMENT.md,
+docs/TEST_STRATEGY.md and ADR-0025, and docs/security/COMPLIANCE.md. Do not read any other document
+unless this phase needs it. Load hakorem-pricing, hakorem-security-review, hakorem-tests, hakorem-runbook and
+hakorem-release as each part needs.
+
+Confirm in three lines: the phase, its scope, and its gate.
+Then execute B13, the repository part, only (the owner, 2026-12-02): nothing here calls a real server, DNS, Paystack's
+live API or a live key.
+(a) The owner's security decisions of 2026-12-02: R16 closed by scoping price lookups to what the caller's role may
+    sell (a cashier sees retail, a wholesale role wholesale, contract prices only for the customer named; a refused
+    lookup audited), with a wrong-role test for each list kind and a test that nothing sellable changes; every investor
+    enrols an authenticator at first login and needs its code to sign in, through IAM's existing TOTP machinery (A-385
+    closed); the investor portal on its own subdomain with its own host-only session cookie, configured in the
+    Caddyfile and the API, with a test that neither session's cookie is sent to, or accepted by, the other.
+(b) The abuse-case sweep: every abuse case of the threat model with two tests, one that the control blocks it or makes
+    it visible and one that the attempt appears on GET /exceptions/daily-report under the kind the threat model names,
+    with the actor, amount, subject document and its case number in abuseCases (a case blocked but absent from the
+    report is a failing test; a case stated "prevented, never reported" keeps that statement, tested), and an index of
+    the case and its two test files.
+(c) Performance and smoke, locally: k6 scripts for every target in the non-functional table run against the local
+    Compose stack, the figures recorded in docs/OPERATIONS.md marked "local, not the live server"; the smoke suite
+    under 60 seconds against the local stack, ready to point at staging; a ZAP baseline against the local stack if the
+    image can be pulled, otherwise the exact command for B13 deploy.
+(d) Operations: one runbook per failure mode; data migration with a dry-run mode; retention jobs and data-subject
+    requests, as ADR-0026 proposes; the restore drill against local Docker with the time taken; BL-134 (the Caddy
+    access log and Sentry filtering of customer tokens and API keys, in the repository's config, tested where it can
+    be); a runbook step for B13 deploy to purge or restrict logs and traces from before B12g's token fix and revoke the
+    links they name; the release checklist and the owner's release review (what to review, in what order) in
+    docs/DEPLOYMENT.md; the exact steps for branch protection after launch.
+Split at the first of (a) to (d) your context will not carry to a merged green gate ("If a session cannot finish").
+Stop at the gate, write docs/sessions/B13-hardening-deploy.md, and merge into main when every run on the pull request
+is green.
+```
+
+## B13 continued — The abuse-case sweep, local performance and smoke, and operations
+
+Branch `b13c-hardening-ops`, from `main`. Report `docs/sessions/B13c-hardening-ops.md`. Inserted by B13 (A-449, ADR-0026 Amendments): B13 split after (a), the owner's security decisions (ADR-0115). This phase carries (b) to (d) of B13 unchanged; nothing here calls a real server, DNS, Paystack's live API or a live key. Gate: every abuse case of the threat model (1 to 84, and any added) has two tests, one that the control blocks it or makes it visible and one that the attempt appears on `GET /exceptions/daily-report` under the kind the threat model names with the actor, amount, subject document and case number in `abuseCases` (a case stated "prevented, never reported" keeps that statement, tested), with an index of the case and its two test files; k6 scripts for every target in the non-functional table and the smoke suite under 60 seconds run against the local Compose stack, the figures in `docs/OPERATIONS.md` marked "local, not the live server"; the ZAP baseline against the local stack, or the exact command for B13 deploy; one runbook per failure mode; data migration with a dry-run mode; retention jobs and data-subject requests as ADR-0026 proposes; the restore drill against local Docker, timed; BL-134 in the repository's config (`infra/caddy/Caddyfile` writes no access log until then), tested where it can be; the runbook step for B13 deploy to purge or restrict logs and traces from before B12g's token fix and revoke the links they name; the release checklist and the owner's release review order in `docs/DEPLOYMENT.md`; the exact branch protection steps.
+
+```text
+Read CLAUDE.md, docs/SHARED_BRIEF.md and the B13 section of docs/BUILD_PROMPT.md.
+List docs/sessions/ and read only the most recent report (docs/sessions/B13-hardening-deploy.md).
+Read ../frontend/docs/CONTRACT_REQUESTS.md as committed on the frontend's main (CLAUDE.md).
+For this phase, also read the non-functional requirements table in docs/SHARED_BRIEF.md,
+docs/security/THREAT_MODEL.md sections 4 and 5, docs/OPERATIONS.md, docs/DEPLOYMENT.md, docs/TEST_STRATEGY.md,
+ADR-0025, ADR-0115 and docs/security/COMPLIANCE.md. Do not read any other document unless this phase needs it.
+Load hakorem-security-review, hakorem-tests, hakorem-runbook and hakorem-release as each part needs.
+
+Confirm in three lines: the phase, its scope, and its gate.
+Then execute B13 continued only: nothing here calls a real server, DNS, Paystack's live API or a live key.
+(b) The abuse-case sweep: every abuse case of the threat model (1 to 84, and any you add) with two tests, one that the
+    control blocks it or makes it visible and one that the attempt appears on GET /exceptions/daily-report under the
+    kind the threat model names, with the actor, amount, subject document and its case number in abuseCases (a case
+    blocked but absent from the report is a failing test; a case stated "prevented, never reported" keeps that
+    statement, tested). Most exist already: build an index (the case, then its two test files) in docs/TEST_STRATEGY.md
+    or the threat model, and add only the missing ones.
+(c) Performance and smoke, locally: k6 scripts for every target in the non-functional table run against the local
+    Compose stack, the figures recorded in docs/OPERATIONS.md marked "local, not the live server"; the smoke suite
+    under 60 seconds against the local stack, ready to point at staging; a ZAP baseline against the local stack if the
+    image can be pulled, otherwise the exact command for B13 deploy.
+(d) Operations: one runbook per failure mode; data migration with a dry-run mode; retention jobs and data-subject
+    requests, as ADR-0026 proposes; the restore drill against local Docker with the time taken; BL-134 (the Caddy
+    access log, which infra/caddy/Caddyfile does not write yet, and Sentry filtering of customer tokens and API keys,
+    in the repository's config, tested where it can be); a runbook step for B13 deploy to purge or restrict logs and
+    traces from before B12g's token fix and revoke the links they name; the release checklist and the owner's release
+    review (what to review, in what order) in docs/DEPLOYMENT.md; the exact steps for branch protection after launch.
+Split at the first of (b) to (d) your context will not carry to a merged green gate ("If a session cannot finish").
+Stop at the gate, write docs/sessions/B13c-hardening-ops.md, and merge into main when every run on the pull request
+is green.
+```
+
+## B13 deploy — Provisioning, staging, the live webhook and acceptance
+
+Branch `b13d-deploy`, from `main`. Report `docs/sessions/B13d-deploy.md`. Inserted by the owner on 2026-12-02 (ADR-0026 Amendments, A-445): the parts of B13 that need the owner's real servers, DNS and accounts. It runs once the owner has the two servers, the domain's DNS and the provider accounts ready. Gate (from the original B13 gate): every non-functional target met and evidenced on the live server (the k6 figures measured there, beside the local ones); the smoke suite on the deployed staging server, including one real Paystack sandbox payment whose webhook Paystack delivers to the live webhook endpoint and which posts exactly once (one payment, one journal, the order paid, a redelivery of the same webhook posting nothing); the hand-paid sandbox card cases (a paid card, its refund, a dispute); the OWASP ZAP baseline against staging with no high finding; the restore drill on the real server, timed; the seven UAT scenarios run on staging with someone non-technical driving; the live key configured and never used by a test; the owner's release review signed off before production; branch protection on `main` after launch and CLAUDE.md step 6 changed to match.
+
+```text
+Read CLAUDE.md, docs/SHARED_BRIEF.md and the B13 section of docs/BUILD_PROMPT.md.
+List docs/sessions/ and read only the most recent report.
+Read ../frontend/docs/CONTRACT_REQUESTS.md as committed on the frontend's main (CLAUDE.md).
+For this phase, also read the non-functional requirements table in docs/SHARED_BRIEF.md, docs/UAT.md,
+docs/OPERATIONS.md, docs/DEPLOYMENT.md (its release checklist and branch protection steps first), docs/runbooks/,
+ADR-0025 and docs/security/COMPLIANCE.md. Load hakorem-release, hakorem-runbook, hakorem-security-review and
+hakorem-tests. Do not read any other document unless this phase needs it.
+
+Confirm in three lines: the phase, its scope, and its gate.
+Then execute B13 deploy only, with the owner, on branch b13d-deploy: provision staging and production as
+docs/DEPLOYMENT.md specifies (the DNS records, the investor portal's subdomain among them); run the OWASP ZAP baseline
+against staging with the command B13 left; run the smoke suite on the deployed staging server with its one real Paystack
+sandbox payment, delivered by Paystack's webhook to the live endpoint, posting exactly once (one payment, one journal,
+the order paid, a redelivery posting nothing), with the Paystack test key from the server's environment only; pay the
+hand-paid sandbox card cases (a paid card, its refund, a dispute); run the restore drill on the real server and write
+down the time taken; run the k6 scripts against the live server and record the figures in docs/OPERATIONS.md beside the
+local ones; run the seven scenarios of docs/UAT.md against staging with someone non-technical driving (anything they
+cannot complete without a developer is not finished); configure the live key at deployment, never used by a test; walk
+the owner through the release review in docs/DEPLOYMENT.md and deploy to production only after the owner signs it off;
+after launch, set branch protection on main (or give the owner the exact steps) and change CLAUDE.md step 6 to match.
+Run the runbook step that purges or restricts logs and traces from before B12g's token fix and revokes the links they
+name. Never put a key, a secret or a real person's data in the repository.
+Stop at the gate, write docs/sessions/B13d-deploy.md, and merge into main when every run on the pull request is green.
+```
+
 ## B09r — The reconciliation rules rewritten against the real files
 
-Branch `b09r-reconciliation-real-files`, from `main`. Report `docs/sessions/B09r-reconciliation-real-files.md`. Inserted by the owner on 2026-11-16 (ADR-0065, A-214). It runs as soon as both real files exist, and before B13 at the latest: the owner supplies one real statement export from the farm's bank, and one real Paystack settlement covering real payments is available through the Settlements API. Gate: the settlement is read from Paystack's Settlements API, not a CSV export; the bank statement parser reads the bank's real export format; every format and matching rule names the file it came from, in ADR-0065 and in the test that holds it; fixtures replicate each real file's layout and quirks with invented values, and no real file or production value is committed; B09a continued 1c's database rules (a matched line posts once, ties never auto-match, idempotent import, a break resolves only through an approved posting) still hold; ADR-0065 is ready for the owner and the Accountant to accept.
+Branch `b09r-reconciliation-real-files`, from `main`. Report `docs/sessions/B09r-reconciliation-real-files.md`. Inserted by the owner on 2026-11-16 (ADR-0065, A-214). It runs after B13 deploy (the owner, 2026-12-02), once the live key has produced a real Paystack settlement covering real payments, available through the Settlements API, and the owner has provided one real statement export from the farm's bank. Until then, matching stays on today's provisional rules (A-214). Gate: the settlement is read from Paystack's Settlements API, not a CSV export; the bank statement parser reads the bank's real export format; every format and matching rule names the file it came from, in ADR-0065 and in the test that holds it; fixtures replicate each real file's layout and quirks with invented values, and no real file or production value is committed; B09a continued 1c's database rules (a matched line posts once, ties never auto-match, idempotent import, a break resolves only through an approved posting) still hold; ADR-0065 is ready for the owner and the Accountant to accept.
 
 ```text
 Read CLAUDE.md, docs/SHARED_BRIEF.md and the B4 to B12 section of docs/BUILD_PROMPT.md.
@@ -5338,54 +5449,6 @@ the files actually contain, test-first, each test naming its source file; invent
 cannot settle goes to the owner as a question, never a guess.
 Stop at the gate, write docs/sessions/B09r-reconciliation-real-files.md, and merge into main when every run on the pull
 request is green.
-```
-
-## B13 — Hardening, smoke suite and deploy
-
-Branch `b13-hardening-deploy`. Report `docs/sessions/B13-hardening-deploy.md`. Gate: every non-functional target met and evidenced on the live server, and the smoke suite's real Paystack sandbox payment delivered by webhook to the deployed endpoint posts exactly once.
-
-```text
-Read CLAUDE.md, docs/SHARED_BRIEF.md and the B13 section of docs/BUILD_PROMPT.md.
-List docs/sessions/ and read only the most recent report (docs/sessions/B12c5-rpt-reports-api.md, or the last report of its split).
-Read ../frontend/docs/CONTRACT_REQUESTS.md if it exists: implement what is reasonable, record in the
-report what you declined and why, never edit that file and never open frontend source.
-For this phase, also read the non-functional requirements table in docs/SHARED_BRIEF.md,
-docs/security/THREAT_MODEL.md sections 4 and 5, docs/UAT.md, docs/OPERATIONS.md, docs/DEPLOYMENT.md,
-docs/TEST_STRATEGY.md and ADR-0025, and docs/security/COMPLIANCE.md. Do not read any other document
-unless this phase needs it.
-
-Confirm in three lines: the phase, its scope, and its gate.
-In the security review, treat residual risk R16 in docs/security/THREAT_MODEL.md: price lookup reads
-wholesale and contract prices without branch or location scope (ADR-0036); decide with the owner between
-scoping lookups to what the caller's role may sell and auditing bulk price reads, and test the choice.
-Then execute B13 only, on branch b13-hardening-deploy: load tests with k6 against every target in the
-non-functional table, with the actual numbers recorded in docs/OPERATIONS.md; every one of the eighteen
-abuse cases turned into two tests, one that the control blocks or makes it visible and one that the
-attempt appears on GET /exceptions/daily-report under the kind the threat model names, with the actor,
-amount, subject document and its case number in abuseCases (a case that is blocked but absent from the
-report is a failing test); the OWASP ZAP baseline against staging; the smoke suite under 60 seconds;
-the smoke suite on the deployed server includes one real Paystack sandbox payment whose webhook Paystack delivers to
-the live webhook endpoint and which posts exactly once (owner, 2026-11-16): one payment, one journal, the order paid,
-and a redelivery of the same webhook posting nothing; it runs on the deployed staging server with the Paystack test
-key (never a live charge; the live key is configured at deployment and never used by a test), and it is the one
-check of real webhook delivery, which B09a continued 2's sandbox suite cannot make from a container;
-the runbooks, one per failure mode; data migration with a dry-run mode; retention jobs and data-subject
-requests, as ADR-0026 proposes; provisioning of staging and production; and the restore drill with the
-time actually taken. Then run the seven scenarios of docs/UAT.md against staging, with someone
-non-technical driving wherever that is possible: anything they cannot complete without a developer is
-not finished.
-The owner, 2026-11-23 (from the frontend's F12 and F10n): the investor portal moves to its own subdomain, with its own
-host-only session cookie, separate from the console's; provision the subdomain, scope the cookie and test that neither
-session's cookie is sent to, or accepted by, the other.
-The owner, 2026-11-23 (reviews and approvals):
-- Before launch: a release review of the whole system by the owner. Prepare it: what to review and in what order
-  (written in docs/DEPLOYMENT.md's release checklist and the report). Do not deploy to production until the owner signs
-  it off.
-- After launch: branch protection on main, so nothing merges without the owner's approval. Set it up (or, if the
-  repository settings cannot be reached, write the exact steps for the owner), and change CLAUDE.md step 6 to match
-  from that point.
-- During the build: no review per pull request, unchanged.
-Stop at the gate and write docs/sessions/B13-hardening-deploy.md.
 ```
 
 ---

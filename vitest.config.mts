@@ -128,6 +128,7 @@ export default defineConfig({
         ...fullCoverage('src/modules/iam/domain/approval.ts'), // B04e continued: deciding, withdrawing, the shown status
         ...fullCoverage('src/modules/iam/domain/self-service.ts'), // B04e continued: phone codes, attempts, reset tokens
         ...fullCoverage('src/modules/iam/domain/integration-scope.ts'), // B12 continued 13: an integration key's scope and life
+        ...fullCoverage('src/modules/iam/domain/surface.ts'), // B13: which host takes which realm's session (ADR-0115)
         ...fullCoverage('src/modules/api/domain/**/*.ts'), // B12 continued 13: integrations
         ...fullCoverage('src/modules/doc/domain/file-use.ts'), // B04e continued 2: upload allow-lists, SA-11 caps, what is served
         ...fullCoverage('src/platform/storage/content-sniffer.ts'), // B04e continued 2: the type from the bytes (SC-12)

@@ -25,6 +25,9 @@ const WEBHOOK_FINDINGS = ['WEBHOOK_URL_REFUSED', 'WEBHOOK_SCOPE_REFUSED', 'WEBHO
 
 const text = (value: unknown): string | null => (typeof value === 'string' ? value : null);
 
+/** The price lookup's permission: its refusals are also abuse case 84 (R16 closed, ADR-0115). */
+const PRICE_LOOKUP = 'mdm.price.resolve';
+
 /** An audit event the sweep reads (`platform.audit_event`): who, what, and the after image when it was not sealed. */
 export interface AuditFindingRow {
   readonly id: string;
@@ -107,12 +110,13 @@ export function auditFinding(row: AuditFindingRow): ExceptionDraft | null {
       kind: 'AUTHORISATION_FAILURE',
       sourceKind: `${row.module.toUpperCase()}_REFUSAL`,
       severity: 'REVIEW',
-      // A refusal of an integration's key is also abuse case 79: a key used beyond its scope (ADR-0112).
-      abuseCases: m['actorKind'] === 'API_KEY' ? [8, 79] : [8],
+      // A refusal of an integration's key is also abuse case 79: a key used beyond its scope (ADR-0112); a price lookup
+      // refused outside the channels the caller sells on is also abuse case 84 (R16 closed, ADR-0115).
+      abuseCases: m['actorKind'] === 'API_KEY' ? [8, 79] : permission === PRICE_LOOKUP ? [8, 84] : [8],
       subject: null,
       amountPesewas: null,
-      summary: `A request needing ${permission} was refused (${reason})`,
-      details: { auditEventId: row.id, permission, reason, locationId: m['locationId'] ?? null },
+      summary: `A request needing ${permission} was refused (${reason})${text(m['channel']) === null ? '' : ` on channel ${text(m['channel'])!}`}`,
+      details: { auditEventId: row.id, permission, reason, locationId: m['locationId'] ?? null, ...(m['channel'] === undefined ? {} : { channel: m['channel'], sellingPermission: m['sellingPermission'] ?? null }) },
     };
   }
   if ((API_KEY_REFUSALS as readonly string[]).includes(row.action)) {

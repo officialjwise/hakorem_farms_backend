@@ -268,6 +268,11 @@ export class AuthenticationService {
       if (session === null || !this.isLive(session, now) || session.principalId !== claims.principalId || session.realm !== realm) {
         return null;
       }
+      // An investor's session counts only once it has passed a second factor (A-385 closed, ADR-0115): every login with
+      // one stamps `steppedUpAt`, so a session opened by password alone, before the owner's decision, opens nothing.
+      if (realm === 'INVESTOR' && session.steppedUpAt === null) {
+        return null;
+      }
       if (now.getTime() - session.lastSeenAt.getTime() >= LAST_SEEN_RESOLUTION_MS) {
         await this.store.touchSession(tx, session.id, now, null);
       }
@@ -509,7 +514,10 @@ export class AuthenticationService {
     if (totp !== null && totp.confirmedAt !== null) {
       return this.challenge(tx, account, 'LOGIN_TOTP', deviceLabel);
     }
-    const requiresTotp = account.totpRequired || (await this.store.holdsRoleRequiringTotp(tx, account.principalId, this.clock.now()));
+    // Every investor needs a second factor (the owner's decision 4 of 2026-12-02, A-385 closed, ADR-0115), as the
+    // Owner, Manager and Accountant do: enrolled at first login through the same challenge.
+    const requiresTotp =
+      account.realm === 'INVESTOR' || account.totpRequired || (await this.store.holdsRoleRequiringTotp(tx, account.principalId, this.clock.now()));
     if (requiresTotp) {
       return this.challenge(tx, account, 'LOGIN_TOTP_ENROLMENT', deviceLabel);
     }

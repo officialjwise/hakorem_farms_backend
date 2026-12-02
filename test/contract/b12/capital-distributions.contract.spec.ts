@@ -6,7 +6,7 @@ import { seedUnits } from '../../../src/seed/seed-units';
 import { contractSchema } from '../../support/contract-schemas';
 import { documentWorker } from '../../support/documents';
 import { stepUp, type TotpSession } from '../../support/fin';
-import { consoleGet, consolePatch, consolePost, createUser, enrolAndLogin, login, relaxRateLimits, setPortalPassword, testStartTime } from '../../support/iam';
+import { consoleGet, consolePatch, consolePost, createUser, enrolAndLogin, relaxRateLimits, setPortalPassword, testStartTime } from '../../support/iam';
 import { startTestApp, type TestApp } from '../../support/test-app';
 import { createTestDatabase, type TestDatabase } from '../../support/test-database';
 
@@ -126,7 +126,7 @@ describe('the CAP operations answer in the contract shapes', () => {
     expect(refused.status).toBe(422);
     expectShape('Error', refused.body);
     const principalId = (await database.pool('admin').query<{ principal_id: string }>('SELECT principal_id FROM cap.investor WHERE id = $1', [ama.id])).rows[0]!.principal_id;
-    const investor = await login(api.server, await setPortalPassword(database, principalId));
+    const investor = await enrolAndLogin(api.server, await setPortalPassword(database, principalId), () => clock.now());
     const mine = (path: string) => consoleGet(api.server, investor, `/v1${path}`);
     expectShape('InvestorPortalSummary', (await mine('/investor/me')).body);
     expectShape('CapitalTransactionPage', (await mine('/investor/capital-transactions')).body);

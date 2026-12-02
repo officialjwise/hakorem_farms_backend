@@ -119,7 +119,17 @@ export class Authoriser {
     return this.store.holders(tx, permission, branchId, this.clock.now());
   }
 
-  private async refuse(actor: Actor, permission: string, reason: string, scope: AuthoriseScope): Promise<void> {
+  /**
+   * A refusal the caller decided from `scopes`, for a rule its own module owns (the price lookup's channel scope, R16):
+   * audited and logged exactly as `authorise` audits its own, `details` added to the audit row's metadata, and the 403
+   * returned for the caller to throw.
+   */
+  async refused(actor: Actor, permission: string, reason: string, scope: AuthoriseScope, details: Readonly<Record<string, string>> = {}): Promise<ForbiddenError> {
+    await this.refuse(actor, permission, reason, scope, details);
+    return new ForbiddenError(`${permission} refused: ${reason}`);
+  }
+
+  private async refuse(actor: Actor, permission: string, reason: string, scope: AuthoriseScope, details: Readonly<Record<string, string>> = {}): Promise<void> {
     const fields = { principalId: actor.principalId, realm: actor.realm, permission, reason };
     if (actor.realm === 'INVESTOR') {
       this.logger.error(fields, 'authorisation refused to an investor');
@@ -132,7 +142,7 @@ export class Authoriser {
         action: 'AUTHORISATION_FAILURE',
         entityType: 'Permission',
         branchId: scope.branchId ?? null,
-        metadata: { permission, reason, locationId: scope.locationId ?? null, ownerPrincipalId: scope.owner?.principalId ?? null, actorKind: actor.kind },
+        metadata: { ...details, permission, reason, locationId: scope.locationId ?? null, ownerPrincipalId: scope.owner?.principalId ?? null, actorKind: actor.kind },
       });
     } catch (error) {
       this.logger.error({ ...fields, err: error }, 'could not audit an authorisation refusal');

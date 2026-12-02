@@ -5,7 +5,9 @@ import type { Realm } from '../../../platform/context/request-context';
 import { UnauthenticatedError } from '../../../platform/errors/api-error';
 import { Operation } from '../../../platform/http/operation';
 import { zodPipe } from '../../../platform/http/validation';
+import { APP_CONFIG, type AppConfig } from '../../../platform/config/app-config';
 import { CLOCK } from '../../../platform/platform.module';
+import { realmsOnHost } from '../domain/surface';
 import { AuthenticationService, type AccountCaller, type TotpEnrolmentView } from '../application/authentication.service';
 import type { IssuedSession, LoginOutcome, SessionInfoView } from '../application/session-view';
 import { clearSessionCookies, readCookies, REALMS, refreshCookieName, setSessionCookies } from './cookies';
@@ -58,6 +60,7 @@ export class AuthController {
     @Inject(AuthenticationService) private readonly authentication: AuthenticationService,
     @Inject(CLOCK) private readonly clock: Clock,
     @Inject(SelfService) private readonly selfService: SelfService,
+    @Inject(APP_CONFIG) private readonly config: AppConfig,
   ) {}
 
   @Post('staff/login')
@@ -94,8 +97,14 @@ export class AuthController {
   @Operation({ operationId: 'refreshSession', ...PUBLIC_AUTH, originRequired: true })
   async refreshSession(@Req() req: GuardedRequest, @Res({ passthrough: true }) res: Response): Promise<SessionInfoView> {
     const cookies = readCookies(req);
-    const present = REALMS.filter((realm) => cookies.has(refreshCookieName(realm)));
-    const realm = requestedRealm(req, REALMS) ?? (present.length === 1 ? present[0] : undefined);
+    // Only a refresh cookie of a realm this host takes is read (ADR-0115): the portal's host refreshes investors only.
+    const served = realmsOnHost(req.header('Host'), this.config.INVESTOR_PORTAL_HOST);
+    const present = served.filter((realm) => cookies.has(refreshCookieName(realm)));
+    const asked = requestedRealm(req, REALMS);
+    if (asked !== undefined && !served.includes(asked)) {
+      throw new UnauthenticatedError(`no ${asked} session is accepted on this host`);
+    }
+    const realm = asked ?? (present.length === 1 ? present[0] : undefined);
     if (realm === undefined) {
       throw new UnauthenticatedError(present.length === 0 ? 'no refresh cookie' : 'refresh cookies of several realms and no realm named');
     }

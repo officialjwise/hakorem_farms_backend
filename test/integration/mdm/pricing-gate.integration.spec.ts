@@ -26,6 +26,8 @@ const BUYERS: readonly Buyer[] = [WALK_IN, ...SEED_CUSTOMERS];
 let database: TestDatabase;
 let api: TestApp;
 let sales: TestSession;
+/** The seeded cashier: since R16 closed (ADR-0115) only a caller who sells at the till looks a POS price up. */
+let cashier: TestSession;
 let branchId: string;
 const productIds = new Map<string, string>();
 const bandIds = new Map<string, string>();
@@ -108,10 +110,11 @@ function expected(channel: SeedChannel, buyer: Buyer, line: Case): Expected {
 
 function resolve(channel: SeedChannel, buyer: Buyer, lines: readonly Case[]) {
   const species = (sku: string) => SEED_PRODUCTS.find((p) => p.sku === sku)!.species;
+  const seller = channel === 'POS' ? cashier : sales;
   return request(api.server)
     .post('/v1/pricing/resolve')
-    .set('Cookie', sales.jar.header())
-    .set('X-CSRF-Token', sales.csrfToken)
+    .set('Cookie', seller.jar.header())
+    .set('X-CSRF-Token', seller.csrfToken)
     .set('Origin', TEST_ORIGIN)
     .send({
       channel,
@@ -143,11 +146,15 @@ beforeAll(async () => {
   await collect(customerIds, 'SELECT customer_no AS code, id FROM mdm.customer');
   await collect(listIds, 'SELECT code, id FROM mdm.price_list');
   branchId = (await admin.query<{ id: string }>("SELECT id FROM mdm.branch WHERE code = 'DDW'")).rows[0]!.id;
-  const jar = new CookieJar();
-  const login = await request(api.server).post('/v1/auth/staff/login').set('Origin', TEST_ORIGIN).send({ identifier: 'esi.appiah@seed.hakoremfarms.invalid', password });
-  expect(login.body.status).toBe('AUTHENTICATED');
-  jar.store(login.headers['set-cookie']);
-  sales = { jar, csrfToken: login.body.session.csrfToken, sessionId: login.body.session.sessionId };
+  const seeded = async (identifier: string): Promise<TestSession> => {
+    const jar = new CookieJar();
+    const login = await request(api.server).post('/v1/auth/staff/login').set('Origin', TEST_ORIGIN).send({ identifier, password });
+    expect(login.body.status).toBe('AUTHENTICATED');
+    jar.store(login.headers['set-cookie']);
+    return { jar, csrfToken: login.body.session.csrfToken, sessionId: login.body.session.sessionId };
+  };
+  sales = await seeded('esi.appiah@seed.hakoremfarms.invalid');
+  cashier = await seeded('adwoa.darko@seed.hakoremfarms.invalid');
 });
 
 afterAll(async () => {

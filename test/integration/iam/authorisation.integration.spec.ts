@@ -254,7 +254,8 @@ describe('the seeded roles (ADR-0017: a test per role that a forbidden action is
   it('refuses investors and customers at every staff operation, because their sessions are of another realm', async () => {
     for (const realm of ['INVESTOR', 'CUSTOMER'] as const) {
       const user = await createUser(database, { name: `Test ${realm}`, realm });
-      const session = await login(api.server, user);
+      // An investor signs in only through a second factor (A-385 closed, ADR-0115).
+      const session = realm === 'INVESTOR' ? await enrolAndLogin(api.server, user, () => clock.now()) : await login(api.server, user);
       expect((await consoleGet(api.server, session, '/v1/products')).status).toBe(401);
       expect((await consoleGet(api.server, session, '/v1/iam/sessions')).status).toBe(401);
     }

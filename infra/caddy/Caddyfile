@@ -1,0 +1,69 @@
+# The production and staging Caddyfile (ADR-0025, docs/DEPLOYMENT.md section 5.1). Hosts come from the server's
+# config.env: DOMAIN_APEX, DOMAIN_APP, DOMAIN_API, DOMAIN_INVESTORS, PUBLIC_MEDIA_BASE_URL, PUBLIC_API_URL, ACME_EMAIL.
+# /etc/caddy/upstream.caddy holds the active API colour, written by the deploy script (`reverse_proxy api-green:3000`).
+#
+# The investor portal is on its own host (the owner, 2026-11-23 and 2026-12-02, ADR-0115): it serves the portal's
+# static files and proxies the API at its own /v1, so the investor's __Host- session cookie is bound to that host and
+# the browser never sends it to the console's API host, nor the console's cookie to the portal. Caddy passes the Host
+# header through unchanged; the API (INVESTOR_PORTAL_HOST) takes only investor sessions on the portal's host and none
+# on any other. No block rewrites Set-Cookie: a cookie never gains a Domain attribute here.
+#
+# Access logs: none yet. BL-134 adds the API's access log with customer link tokens and keys filtered out; until then
+# no request line is written to disk.
+{
+	email {$ACME_EMAIL}
+	servers {
+		trusted_proxies static private_ranges
+	}
+}
+
+(security_headers) {
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains; preload"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		Permissions-Policy "camera=(self), microphone=(), geolocation=(self), payment=()"
+		-Server
+	}
+}
+
+{$DOMAIN_API} {
+	import security_headers
+	request_body {
+		max_size 5MB
+	}
+	import /etc/caddy/upstream.caddy
+}
+
+{$DOMAIN_INVESTORS} {
+	import security_headers
+	header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+	handle /v1/* {
+		request_body {
+			max_size 1MB
+		}
+		import /etc/caddy/upstream.caddy
+	}
+	handle {
+		root * /srv/investors/current
+		try_files {path} /index.html
+		file_server
+	}
+}
+
+{$DOMAIN_APP} {
+	import security_headers
+	header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: {$PUBLIC_MEDIA_BASE_URL}; connect-src 'self' {$PUBLIC_API_URL}; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+	root * /srv/console/current
+	try_files {path} /index.html
+	file_server
+}
+
+{$DOMAIN_APEX} {
+	import security_headers
+	reverse_proxy storefront:3000
+}
+
+www.{$DOMAIN_APEX} {
+	redir https://{$DOMAIN_APEX}{uri} permanent
+}

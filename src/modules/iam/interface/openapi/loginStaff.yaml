@@ -2,10 +2,11 @@ operationId: loginStaff
 tags:
   - auth
 summary: "Log in as staff"
-description: "Owner, Accountant and Manager always need a TOTP code next. Failures give the same message and take the same time whether or not the account exists. Repeated failures back off exponentially."
+description: "Owner, Accountant and Manager always need a TOTP code next. Failures give the same message and take the same time whether or not the account exists. Repeated failures back off exponentially. Refused on the investor portal's own host (2.63.0, ADR-0115): 401 `UNAUTHENTICATED` there, before any password is checked, and no cookie is set."
 x-error-codes:
   - VALIDATION_FAILED
   - INVALID_CREDENTIALS
+  - UNAUTHENTICATED
   - RATE_LIMITED
   - SERVICE_UNAVAILABLE
 security: []

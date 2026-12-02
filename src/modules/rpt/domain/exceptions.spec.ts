@@ -394,6 +394,14 @@ describe('the sweep: records that raise items without an event', () => {
     expect(auditFinding({ ...row, action: 'AUTHORISATION_FAILURE' })!.summary).toBe('A request needing a permission was refused (refused)');
   });
 
+  it('a price lookup refused outside the channels the caller sells on is also case 84, naming the channel (R16 closed)', () => {
+    const finding = auditFinding({ ...row, action: 'AUTHORISATION_FAILURE', metadata: { permission: 'mdm.price.resolve', reason: 'NO_GRANT', channel: 'WHOLESALE', sellingPermission: 'ord.order.create', locationId: null } })!;
+    expect(finding).toMatchObject({ kind: 'AUTHORISATION_FAILURE', abuseCases: [8, 84], summary: 'A request needing mdm.price.resolve was refused (NO_GRANT) on channel WHOLESALE' });
+    expect(finding.details).toMatchObject({ channel: 'WHOLESALE', sellingPermission: 'ord.order.create' });
+    expect(auditFinding({ ...row, action: 'AUTHORISATION_FAILURE', metadata: { permission: 'mdm.price.resolve', reason: 'NO_GRANT' } })!.abuseCases).toEqual([8, 84]);
+    expect(auditFinding({ ...row, action: 'AUTHORISATION_FAILURE', metadata: { permission: 'mdm.price.resolve', reason: 'OUT_OF_SCOPE', channel: 'POS' } })!.details).toMatchObject({ channel: 'POS', sellingPermission: null });
+  });
+
   it('a refusal of an integration key by the policy engine is also case 79 (ADR-0112)', () => {
     expect(auditFinding({ ...row, action: 'AUTHORISATION_FAILURE', metadata: { permission: 'ord.order.create', reason: 'NO_GRANT', actorKind: 'API_KEY' } })!.abuseCases).toEqual([8, 79]);
   });
