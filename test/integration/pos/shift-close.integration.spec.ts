@@ -8,6 +8,7 @@ import { runWithRequestContext, type Actor } from '../../../src/platform/context
 import { UnitOfWork } from '../../../src/platform/database/unit-of-work';
 import { runSeedUnits } from '../../../src/seed/run-seed';
 import { seedUnits } from '../../../src/seed/seed-units';
+import { dailyReport, reported } from '../../support/daily-report';
 import { consoleGet, consolePatch, consolePost, createUser, enrolAndLogin, login, relaxRateLimits, testStartTime, type TestSession, type TestUser } from '../../support/iam';
 import { setTillPin, tillVerifier } from '../../support/till-pin';
 import { startTestApp, type TestApp } from '../../support/test-app';
@@ -345,6 +346,11 @@ describe('a short shift on T1: float 50,000, cash sales 44,000, a drop of 30,000
     expect(event.payload).toMatchObject({ cashierId: cashierUser.principalId, approvedBy: managerUser.principalId, overShortPesewas: 500, overShortDirection: 'SHORT', abuseCases: [17] });
     // The sign-off asks the worker to anchor the audit chain once it is sealed (ADR-0006, A-275), in its own transaction.
     expect(await one("SELECT reason, subject_type AS type, actor_id AS actor FROM platform.audit_anchor_request WHERE subject_id = $1", [shiftId])).toEqual({ reason: 'SHIFT_CLOSE', type: 'Shift', actor: managerUser.principalId });
+  });
+
+  it('puts the short close on the Owner’s daily exception report as SHIFT_OVER_SHORT, abuse case 17, with the cashier, the 500 short and the shift (B13 continued)', async () => {
+    const items = await dailyReport(api, database, { clock, branchId: id('branch:DDW'), owner });
+    expect(reported(items, { kind: 'SHIFT_OVER_SHORT', abuseCase: 17, actorId: cashierUser.principalId, amountPesewas: 500, subjectId: shiftId, sourceKind: 'SHORT' })).toBeDefined();
   });
 
   it('freezes the Z report and the closed shift, and replays the sign-off without posting twice', async () => {
