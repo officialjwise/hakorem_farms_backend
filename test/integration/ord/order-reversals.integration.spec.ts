@@ -6,6 +6,7 @@ import { runWithRequestContext, type Actor } from '../../../src/platform/context
 import { UnitOfWork } from '../../../src/platform/database/unit-of-work';
 import { runSeedUnits } from '../../../src/seed/run-seed';
 import { seedUnits } from '../../../src/seed/seed-units';
+import { dailyReport, reported } from '../../support/daily-report';
 import { paystackEnvironment, startFakePaystack, type FakePaystack } from '../../support/fake-paystack';
 import { stepUp, type TotpSession } from '../../support/fin';
 import { consoleGet, consolePost, createBranch, createUser, enrolAndLogin, login, relaxRateLimits, SYSTEM_PRINCIPAL, testStartTime, type RoleCode, type TestSession } from '../../support/iam';
@@ -382,6 +383,12 @@ describe('voidOrder under SALE_VOID (FR-ORD-002, abuse case 1)', () => {
     const again = await askVoid('manager', sale.id);
     expect(again.status).toBe(422);
     expect(again.body.error).toMatchObject({ code: 'INVALID_STATE_TRANSITION', details: [expect.objectContaining({ code: 'VOIDED' })] });
+  });
+
+  it('puts the request and the void on the Owner’s daily exception report as SALE_VOID, abuse case 1, with the cashier, the 4,000 and the sale (B13 continued)', async () => {
+    const items = await dailyReport(api, database, { clock, branchId, owner: as('owner') });
+    expect(reported(items, { kind: 'SALE_VOID', abuseCase: 1, actorId: id('user:cashier'), amountPesewas: 4_000, subjectId: sale.id, sourceKind: 'VOID_REQUESTED' })).toBeDefined();
+    expect(reported(items, { kind: 'SALE_VOID', abuseCase: 1, actorId: id('user:cashier'), amountPesewas: 4_000, subjectId: sale.id, sourceKind: 'VOIDED' })).toBeDefined();
   });
 
   it('refuses a supervisor approving the void of a sale they made, keeps it waiting, and lets a rejection leave the sale as it was', async () => {

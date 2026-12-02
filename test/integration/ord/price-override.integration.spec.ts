@@ -6,6 +6,7 @@ import { runWithRequestContext, type Actor } from '../../../src/platform/context
 import { UnitOfWork } from '../../../src/platform/database/unit-of-work';
 import { runSeedUnits } from '../../../src/seed/run-seed';
 import { seedUnits } from '../../../src/seed/seed-units';
+import { dailyReport, reported } from '../../support/daily-report';
 import { stepUp, type TotpSession } from '../../support/fin';
 import { consoleGet, consolePost, createBranch, createUser, enrolAndLogin, login, relaxRateLimits, SYSTEM_PRINCIPAL, testStartTime, type RoleCode, type TestSession } from '../../support/iam';
 import { journalOf, trialBalanceSum } from '../../support/pay';
@@ -24,6 +25,8 @@ let database: TestDatabase;
 let api: TestApp;
 let clock: ManualClock;
 let branchId: string;
+/** The order whose override the Manager approved: its two items on the daily exception report. */
+let overridden = '';
 const ids = new Map<string, string>();
 const id = (name: string) => ids.get(name)!;
 const sessions = new Map<string, TestSession>();
@@ -246,6 +249,7 @@ describe('createOrder: a price below list or outside the band waits for a differ
   it('confirms once the Manager approves: the line names its approver, and the order then reserves its stock', async () => {
     const placed = await create('sales', order([cabbage(900)]));
     const orderId = placed.body.subject.id as string;
+    overridden = orderId;
     await step('manager');
     const approved = await decide('manager', placed.body.approvalRequestId, 'approve');
     expect(approved.status, JSON.stringify(approved.body)).toBe(200);
@@ -260,6 +264,13 @@ describe('createOrder: a price below list or outside the band waits for a differ
     );
     expect(events.rows.map((e) => e.type)).toEqual(['ord.PriceOverrideRequested', 'ord.PriceOverrideApproved']);
     expect(events.rows[1]!.payload).toMatchObject({ orderId, approvalRequestId: placed.body.approvalRequestId, requestedBy: id('user:sales'), approvedBy: id('user:manager'), variancePesewas: 200, abuseCases: [3] });
+  });
+
+  it('puts the override asked and approved on the Owner’s daily exception report as PRICE_OVERRIDE, abuse case 3, with the seller, the 200 and the order (B13 continued)', async () => {
+    const items = await dailyReport(api, database, { clock, branchId, owner: as('owner') });
+    for (const sourceKind of ['OVERRIDE_REQUESTED', 'OVERRIDE_APPROVED']) {
+      expect(reported(items, { kind: 'PRICE_OVERRIDE', abuseCase: 3, actorId: id('user:sales'), amountPesewas: 200, subjectId: overridden, sourceKind })).toBeDefined();
+    }
   });
 
   it('leaves a rejected override unconfirmable, and a cancelled order’s override can no longer be approved', async () => {

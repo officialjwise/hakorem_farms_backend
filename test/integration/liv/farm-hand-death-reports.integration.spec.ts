@@ -6,6 +6,7 @@ import { runAsSystem } from '../../../src/platform/context/request-context';
 import { runSeedUnits } from '../../../src/seed/run-seed';
 import { seedUnits } from '../../../src/seed/seed-units';
 import { contractSchema } from '../../support/contract-schemas';
+import { dailyReport, reported } from '../../support/daily-report';
 import { consoleGet, consolePost, createUser, enrolAndLogin, login, relaxRateLimits, testStartTime, type RoleCode, type TestSession } from '../../support/iam';
 import { SQLSTATE, sqlStateOf } from '../../support/sql-state';
 import { startTestApp, type TestApp } from '../../support/test-app';
@@ -235,6 +236,11 @@ describe('at or above the threshold: the Farm hand reports and submits, and the 
     expect((await get(farmHand, '/care/animal-tags/FH-G01')).status).toBe(404);
     expect(await eventsOf('liv.MortalityReported', recordId)).toEqual([expect.objectContaining({ needsApproval: true, approvalKind: 'MORTALITY_WRITE_OFF', abuseCases: [2] })]);
   });
+
+  it('puts the report on the Owner’s daily exception report as MORTALITY, abuse case 2, with the Farm hand, the 62,000 and the record (B13 continued)', async () => {
+    const items = await dailyReport(api, database, { clock, branchId: id('branch:DDW') });
+    expect(reported(items, { kind: 'MORTALITY', abuseCase: 2, actorId: farmHandId, amountPesewas: 62_000, subjectId: recordId })).toBeDefined();
+  });
 });
 
 /** One statement as the superuser with every trigger off: to stand up a record the rules no longer let anyone write. */
@@ -370,13 +376,15 @@ describe('the photograph\'s scan decides: approval waits for CLEAN, a rejected s
 });
 
 describe('a photograph reused on a second death report goes to the exception report (abuse case 2)', () => {
+  let secondRecord: string;
+
   it('publishes liv.MortalityPhotoReused when the same bytes, uploaded again, are attached to another death', async () => {
     const first = (await upload(farmHand, photo(31))).body.id as string;
     const firstRecord = await report(farmHand, 'FH-G07', first);
     expect(await eventsOf('liv.MortalityPhotoReused', firstRecord)).toEqual([]);
     const second = (await upload(farmHand, photo(31))).body.id as string;
     expect(second).not.toBe(first);
-    const secondRecord = await report(farmHand, 'FH-G08', second);
+    secondRecord = await report(farmHand, 'FH-G08', second);
     expect(await eventsOf('liv.MortalityPhotoReused', secondRecord)).toEqual([
       expect.objectContaining({
         mortalityRecordId: secondRecord,
@@ -387,6 +395,11 @@ describe('a photograph reused on a second death report goes to the exception rep
         abuseCases: [2],
       }),
     ]);
+  });
+
+  it('puts the reused photograph on the Owner’s daily exception report as MORTALITY_PHOTO_REUSED, abuse case 2, with the Farm hand and the second record (B13 continued)', async () => {
+    const items = await dailyReport(api, database, { clock, branchId: id('branch:DDW') });
+    expect(reported(items, { kind: 'MORTALITY_PHOTO_REUSED', abuseCase: 2, actorId: farmHandId, amountPesewas: null, subjectId: secondRecord })).toBeDefined();
   });
 });
 
