@@ -694,7 +694,7 @@ const CLASSIFIERS: Readonly<Record<string, Classifier>> = {
       kind: 'SUPPLIER_CREDIT_NOTE',
       severity: 'REVIEW',
       abuseCases: [28],
-      actorId: e.actorId,
+      actorId: str(p(e), 'requestedBy') ?? e.actorId,
       subject: ref(str(p(e), 'creditNoteId'), 'SUPPLIER_CREDIT_NOTE'),
       amountPesewas: int(p(e), 'grossPesewas'),
       summary: `A supplier credit note of ${cedis(int(p(e), 'grossPesewas'))} against ${str(p(e), 'supplierInvoiceNo') ?? 'an invoice'} approved`,
@@ -1297,7 +1297,8 @@ function supplierVariance(e: SourceEvent): Item[] {
       sourceKind: e.type === 'pur.ExpenseInvoiceApproved' ? 'EXPENSE_INVOICE' : 'SUPPLIER_INVOICE',
       severity: 'REVIEW',
       abuseCases: [28],
-      actorId: e.actorId,
+      // Who keyed the invoice, not whoever approved it (B13 continued).
+      actorId: str(p(e), 'createdBy') ?? e.actorId,
       subject: ref(str(p(e), 'supplierInvoiceId'), 'SUPPLIER_INVOICE'),
       amountPesewas: int(p(e), 'grossPesewas'),
       summary: `Supplier invoice ${str(p(e), 'supplierInvoiceNo') ?? ''} of ${cedis(int(p(e), 'grossPesewas'))} approved on a variance`,

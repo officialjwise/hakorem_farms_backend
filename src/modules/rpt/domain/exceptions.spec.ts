@@ -133,6 +133,12 @@ describe('classify: every event the projector reads raises its kind with abuse c
     expect(classify(event('ord.OrderPlaced', {}))).toEqual([]);
   });
 
+  it('PUR names the maker on approvals by another: a credit note its requester, an invoice on a variance its keyer (B13 continued, case 28)', () => {
+    expect(classify(event('pur.SupplierCreditNoteApproved', { ...FULL['pur.SupplierCreditNoteApproved'], requestedBy: OTHER }))[0]).toMatchObject({ kind: 'SUPPLIER_CREDIT_NOTE', abuseCases: [28], actorId: OTHER });
+    expect(classify(event('pur.SupplierInvoiceMatched', { ...FULL['pur.SupplierInvoiceMatched'], varianceApprovalRequestId: DOC, createdBy: OTHER }))[0]).toMatchObject({ kind: 'SUPPLIER_VARIANCE', abuseCases: [28], actorId: OTHER });
+    expect(classify(event('pur.SupplierInvoiceMatched', { ...FULL['pur.SupplierInvoiceMatched'], varianceApprovalRequestId: DOC }))[0]!.actorId).not.toBe(OTHER);
+  });
+
   it('a ledger drift names the first entry that does not balance as its document, or none (B13 continued, case 15)', () => {
     const drift = (unbalancedEntries: unknown) => classify(event('fin.TrialBalanceDriftDetected', { ...FULL['fin.TrialBalanceDriftDetected'], unbalancedEntries }))[0]!;
     expect(drift([{ entryId: OTHER, entryNo: 'JNL-1' }, { entryId: DOC, entryNo: 'JNL-2' }])).toMatchObject({ kind: 'AUDIT_INTEGRITY', abuseCases: [15], amountPesewas: 3n, subject: { id: OTHER, docType: 'JOURNAL_ENTRY' } });

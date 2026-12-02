@@ -533,6 +533,7 @@ export class SupplierInvoices {
           approvalRequestId: request.id,
           ...(await this.postingParts(tx, before)),
           returns,
+          requestedBy: request.requestedBy,
         },
       });
     },
@@ -1154,6 +1155,7 @@ export class SupplierInvoices {
       grossPesewas: view.grossPesewas,
       ...(await this.postingParts(tx, invoice)),
       varianceApprovalRequestId,
+      createdBy: invoice.createdBy,
     };
     await this.events.publish<SupplierInvoiceApproved>(tx, {
       type: invoice.purchaseOrderId === null ? 'pur.ExpenseInvoiceApproved' : 'pur.SupplierInvoiceMatched',
