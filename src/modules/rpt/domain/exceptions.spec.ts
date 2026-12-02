@@ -226,6 +226,13 @@ describe('classify: every event the projector reads raises its kind with abuse c
     expect(classify(event('pos.OfflineSaleFlagged', { severity: 'LOUD' }))[0]).toMatchObject({ severity: 'REVIEW', sourceKind: 'UNKNOWN', summary: 'UNKNOWN', subject: { id: DOC } });
   });
 
+  it("a till's stock conflict names the case of what it ran into: a hold 23, a promise 24, a serial already sold 11 alone (B13 continued)", () => {
+    const conflict = (stockExceptionKind: string) => classify(event('pos.OfflineSaleFlagged', { ...FULL['pos.OfflineSaleFlagged'], abuseCases: [11], fact: { stockExceptionKind, stockExceptionId: DOC } }))[0]!;
+    expect(conflict('HOLD_CONFLICT')).toMatchObject({ kind: 'STOCK_EXCEPTION', abuseCases: [11, 23] });
+    expect(conflict('RESERVATION_CONFLICT')).toMatchObject({ kind: 'STOCK_EXCEPTION', abuseCases: [11, 24] });
+    expect(conflict('SERIAL_CONFLICT')).toMatchObject({ kind: 'STOCK_EXCEPTION', abuseCases: [11] });
+  });
+
   it('a refused sync, a counter gap and the PIN: URGENT under cases 10 and 35, the submission never copied', () => {
     const [rejected] = classify(event('pos.OfflineSaleRejected', FULL['pos.OfflineSaleRejected']!));
     expect(rejected).toMatchObject({ kind: 'SYNC_REJECTED', severity: 'URGENT', abuseCases: [10], amountPesewas: 4000n });

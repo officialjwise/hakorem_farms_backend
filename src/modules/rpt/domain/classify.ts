@@ -163,6 +163,12 @@ function repricedFromPack(sourceKind: string, fact: Payload): boolean {
   return sourceKind === 'PRICE_OVERRIDE' && (fact['pricedFrom'] !== undefined || fact['varianceReasonCode'] === OFFLINE_PACK_PRICE);
 }
 
+/**
+ * A till's stock conflict names the case of the record it ran into, as INV's own queue does (`sweep.ts`): an animal
+ * sold while on hold is case 23, while promised to another buyer case 24 (B13 continued).
+ */
+const TILL_CONFLICT_CASES: Readonly<Record<string, readonly number[]>> = { HOLD_CONFLICT: [11, 23], RESERVATION_CONFLICT: [11, 24] };
+
 /** A finding a till raised (`pos.OfflineSaleFlagged`, `OfflineShiftFlagged`, `OfflineCashMovementFlagged`, `CounterSaleFlagged`). */
 function posFinding(event: SourceEvent, subject: SubjectRef): Item[] {
   const p = event.payload;
@@ -176,7 +182,7 @@ function posFinding(event: SourceEvent, subject: SubjectRef): Item[] {
       kind,
       sourceKind,
       severity: severityOf(p, 'REVIEW'),
-      abuseCases: cases(p, negative ? [11, 36] : repricedFromPack(sourceKind, fact) ? [OFFLINE_PACK_ABUSE_CASE] : []),
+      abuseCases: cases(p, negative ? [11, 36] : repricedFromPack(sourceKind, fact) ? [OFFLINE_PACK_ABUSE_CASE] : (TILL_CONFLICT_CASES[String(fact['stockExceptionKind'])] ?? [])),
       actorId: str(p, 'cashierId'),
       subject,
       amountPesewas: int(p, 'amountPesewas'),
