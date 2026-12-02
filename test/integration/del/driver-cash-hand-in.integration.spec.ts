@@ -4,6 +4,7 @@ import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { runSeedUnits } from '../../../src/seed/run-seed';
 import { seedUnits } from '../../../src/seed/seed-units';
+import { dailyReport, reported } from '../../support/daily-report';
 import { stepUp, type TotpSession } from '../../support/fin';
 import { consoleGet, consolePost, createBranch, createUser, enrolAndLogin, login, relaxRateLimits, testStartTime, type RoleCode, type TestSession } from '../../support/iam';
 import { journalOf, trialBalanceSum } from '../../support/pay';
@@ -260,6 +261,15 @@ describe('a driver hands in the cash collected on delivery at a till shift, once
     expect(flagged.payload).toMatchObject({ driverId: id('driver'), receivedBy: id('cashier'), expectedPesewas: 2 * crate, receivedPesewas: 2 * crate - 1_000, shortPesewas: 1_000, overPesewas: 0, varianceDirection: 'SHORT', abuseCases: [6, 43] });
     expect((await get('driver', '/driver/cash-summary')).body).toMatchObject({ expectedPesewas: 0, collections: [], reconciled: true });
     expect((await holders('cashier', shiftId)).body).toEqual({ data: [] });
+  });
+
+  it('puts the short hand-in on the Owner’s daily exception report as DRIVER_VARIANCE, abuse cases 6, 43 and 47, with the driver, the 1,000 short and the reconciliation (B13 continued)', async () => {
+    const items = await dailyReport(api, database, { clock, branchId });
+    for (const abuseCase of [6, 43, 47]) {
+      const item = reported(items, { kind: 'DRIVER_VARIANCE', abuseCase, actorId: id('driver'), amountPesewas: 1_000, subjectId: reconciliationId, sourceKind: 'HAND_IN_SHORT' });
+      // The cashier who counted is named too: case 47 is the count recorded short at the till.
+      expect(item.details).toMatchObject({ receivedBy: id('cashier'), expectedPesewas: 2 * crate, receivedPesewas: 2 * crate - 1_000 });
+    }
   });
 
   it('hands each collection in exactly once: the same key answers the first, a second hand-in finds nothing held', async () => {
