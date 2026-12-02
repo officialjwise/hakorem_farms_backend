@@ -7,6 +7,7 @@ import { paystackEnvironment, startFakePaystack, type FakePaystack } from '../..
 import { stepUp, type TotpSession } from '../../support/fin';
 import { consoleGet, consolePost, createUser, enrolAndLogin, login, relaxRateLimits, testStartTime, type TestSession, type TestUser } from '../../support/iam';
 import { approveAndDeliver, initiateCharge, journalCount, journalOf, referenceFor, runRefundDispatch, trialBalanceSum } from '../../support/pay';
+import { eachEventReported, field, pesewasOf } from '../../support/daily-report';
 import { startTestApp, type TestApp } from '../../support/test-app';
 import { createTestDatabase, type TestDatabase } from '../../support/test-database';
 
@@ -380,5 +381,14 @@ describe('a payout recorded by hand is dated against the refund by the applicati
 describe('after the day’s refunds the books still tie (FR-FIN-011)', () => {
   it('sums the trial balance to exactly zero', async () => {
     expect(await trialBalanceSum(database)).toBe('0');
+  });
+});
+
+describe('a refund that failed at the provider on the Owner’s daily exception report (B13 continued, abuse case 46)', () => {
+  it('shows every REFUND_FAILED break these tests raised as RECONCILIATION_BREAK, cases 15, 33 and 46, with its amount and its payment', async () => {
+    const checked = await eachEventReported(api, database, { clock, branchId: (await database.pool('admin').query<{ id: string }>("SELECT id FROM mdm.branch WHERE code = 'DDW'")).rows[0]!.id }, [
+      { type: 'pay.ReconciliationBreakRaised', kind: 'RECONCILIATION_BREAK', abuseCases: [15, 33, 46], actor: () => null, subject: field('paymentId'), amount: pesewasOf('amountPesewas'), where: (r) => r.payload['kind'] === 'REFUND_FAILED' },
+    ]);
+    expect(checked).toBeGreaterThanOrEqual(3);
   });
 });

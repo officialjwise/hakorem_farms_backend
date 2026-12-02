@@ -13,6 +13,7 @@ import { paystackEnvironment, startFakePaystack, type FakePaystack, type FakeTra
 import { consolePost, createUser, enrolAndLogin, relaxRateLimits, SYSTEM_PRINCIPAL, testStartTime, type TestSession } from '../../support/iam';
 import { deliverWebhook, journalCount, journalOf, referenceFor, runRefundDispatch, runSweep, trialBalanceSum } from '../../support/pay';
 import { SQLSTATE, sqlStateOf } from '../../support/sql-state';
+import { eachEventReported, field, pesewasOf } from '../../support/daily-report';
 import { startTestApp, TEST_ORIGIN, type TestApp } from '../../support/test-app';
 import { createTestDatabase, type TestDatabase } from '../../support/test-database';
 
@@ -607,5 +608,23 @@ describe('the database holds a card page’s address (migration 0311)', () => {
     expect(await refused("UPDATE pay.provider_transaction SET page_url = 'http://checkout.paystack.com/abcdefgh', version = version + 1 WHERE id = $1", [unopened])).toBe(SQLSTATE.checkViolation);
     expect(await refused("UPDATE pay.provider_transaction SET channel = 'MOBILE_MONEY', network = 'MTN', page_url = 'https://checkout.paystack.com/abcdefgh', version = version + 1 WHERE id = $1", [unopened])).toBe(SQLSTATE.checkViolation);
     expect(await sqlStateOf(app.query("UPDATE pay.provider_transaction SET page_url = 'https://checkout.paystack.com/abcdefgh', version = version + 1 WHERE id = $1", [unopened]))).toBeUndefined();
+  });
+});
+
+describe('each card payment moved outside its order on the Owner’s daily exception report (B13 continued, abuse case 45)', () => {
+  it('shows every break these tests raised for case 45 as RECONCILIATION_BREAK, URGENT, with its amount and its payment, and no person, since the provider raised it', async () => {
+    const branchId = (await database.pool('admin').query<{ id: string }>("SELECT id FROM mdm.branch WHERE code = 'DDW'")).rows[0]!.id;
+    const checked = await eachEventReported(api, database, { clock, branchId }, [
+      {
+        type: 'pay.ReconciliationBreakRaised',
+        kind: 'RECONCILIATION_BREAK',
+        abuseCases: [45],
+        actor: () => null,
+        subject: field('paymentId'),
+        amount: pesewasOf('amountPesewas'),
+        where: (r) => Array.isArray(r.payload['abuseCases']) && (r.payload['abuseCases'] as number[]).includes(45),
+      },
+    ]);
+    expect(checked).toBeGreaterThanOrEqual(2);
   });
 });
