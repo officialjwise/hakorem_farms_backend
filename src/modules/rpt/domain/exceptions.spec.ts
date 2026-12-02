@@ -423,6 +423,13 @@ describe('the sweep: records that raise items without an event', () => {
     expect(auditFinding({ ...row, action: 'AUTHORISATION_FAILURE' })!.summary).toBe('A request needing a permission was refused (refused)');
   });
 
+  it("an investor's probe of another investor's record (CAP's refusal) names the record and is kept for the investor books' readers (B13 continued, case 8)", () => {
+    const probe = { ...row, module: 'cap', action: 'AUTHORISATION_FAILURE', entityType: 'InvestorDocument', entityId: OTHER, metadata: { realm: 'INVESTOR', reason: 'NOT_OWN_DOCUMENT' } };
+    expect(auditFinding(probe)).toMatchObject({ kind: 'AUTHORISATION_FAILURE', sourceKind: 'CAP_REFUSAL', abuseCases: [8], actorId: ACTOR, subject: { id: OTHER, docType: 'INVESTOR_DOCUMENT' }, restrictedTo: 'cap.capital.read' });
+    expect(auditFinding({ ...probe, entityType: 'InvestorPortal' })).toMatchObject({ subject: { id: OTHER, docType: 'INVESTOR_RECORD' }, restrictedTo: 'cap.capital.read' });
+    expect(auditFinding({ ...probe, entityId: null })).toMatchObject({ subject: null, restrictedTo: null });
+  });
+
   it('a price lookup refused outside the channels the caller sells on is also case 84, naming the channel (R16 closed)', () => {
     const finding = auditFinding({ ...row, action: 'AUTHORISATION_FAILURE', metadata: { permission: 'mdm.price.resolve', reason: 'NO_GRANT', channel: 'WHOLESALE', sellingPermission: 'ord.order.create', locationId: null } })!;
     expect(finding).toMatchObject({ kind: 'AUTHORISATION_FAILURE', abuseCases: [8, 84], summary: 'A request needing mdm.price.resolve was refused (NO_GRANT) on channel WHOLESALE' });

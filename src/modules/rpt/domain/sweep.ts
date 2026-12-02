@@ -1,6 +1,6 @@
 import { formatCedis } from '@hakorem/kernel';
 import type { ExceptionDraft } from './classify';
-import type { ExceptionKind } from './exception-kinds';
+import { INVESTOR_ITEM_PERMISSION, type ExceptionKind } from './exception-kinds';
 
 /**
  * The exception items whose source is a record rather than an event (ADR-0103): the audit trail's refusals and
@@ -99,6 +99,9 @@ function webhookFinding(row: AuditFindingRow, base: Pick<ExceptionDraft, 'source
 /** The document an audited export names, by the audit row's entity type; a report run otherwise. */
 const EXPORT_DOC_TYPES: Readonly<Record<string, string>> = { ImportJob: 'IMPORT_JOB', AccountingExport: 'ACCOUNTING_EXPORT' };
 
+/** The record kinds CAP names when it refuses an investor's request for another investor's record. */
+const CAP_REFUSED_DOC_TYPES: Readonly<Record<string, string>> = { InvestorDocument: 'INVESTOR_DOCUMENT' };
+
 export function auditFinding(row: AuditFindingRow): ExceptionDraft | null {
   const base = { sourceKey: `audit:${row.id}`, branchId: row.branchId, actorId: row.actorId, raisedAt: row.occurredAt, restrictedTo: null } as const;
   if (row.action === 'AUTHORISATION_FAILURE') {
@@ -113,7 +116,8 @@ export function auditFinding(row: AuditFindingRow): ExceptionDraft | null {
       // A refusal of an integration's key is also abuse case 79: a key used beyond its scope (ADR-0112); a price lookup
       // refused outside the channels the caller sells on is also abuse case 84 (R16 closed, ADR-0115).
       abuseCases: m['actorKind'] === 'API_KEY' ? [8, 79] : permission === PRICE_LOOKUP ? [8, 84] : [8],
-      subject: null,
+      // CAP's refusal of an investor's probe names the record asked for, for the investor books' readers only (case 8).
+      ...(row.module === 'cap' && row.entityId !== null ? { subject: { id: row.entityId, docType: CAP_REFUSED_DOC_TYPES[row.entityType] ?? 'INVESTOR_RECORD' }, restrictedTo: INVESTOR_ITEM_PERMISSION } : { subject: null }),
       amountPesewas: null,
       summary: `A request needing ${permission} was refused (${reason})${text(m['channel']) === null ? '' : ` on channel ${text(m['channel'])!}`}`,
       details: { auditEventId: row.id, permission, reason, locationId: m['locationId'] ?? null, ...(m['channel'] === undefined ? {} : { channel: m['channel'], sellingPermission: m['sellingPermission'] ?? null }) },
