@@ -238,23 +238,36 @@ describe('the activity sources a customer profile waits for (ADR-0122)', () => {
       quo: ['quo.rfq', 'quo.quote'],
       whl: ['whl.business_account', 'whl.standing_order'],
     };
+    // The seeded trading day sells to no named customer, so the test names one on a seeded order and payment, in a
+    // transaction it rolls back: every source must answer for at least one customer, never vacuously.
+    const named = customers[0]!;
     const union = new Set<string>();
-    for (const source of sources) {
-      const anyRow = new Set<string>();
-      for (const table of tables[source.name]!) {
-        for (const r of (await admin().query<{ id: string }>(`SELECT DISTINCT customer_id AS id FROM ${table} WHERE customer_id IS NOT NULL`)).rows) anyRow.add(r.id);
+    const everything = await admin().connect();
+    try {
+      await everything.query('BEGIN');
+      await everything.query('SET LOCAL session_replication_role = replica');
+      for (const table of ['ord.sales_order', 'pay.payment']) {
+        const { rowCount } = await everything.query(`UPDATE ${table} SET customer_id = $1 WHERE id = (SELECT id FROM ${table} WHERE customer_id IS NULL ORDER BY id LIMIT 1)`, [named]);
+        expect(rowCount, table).toBe(1);
       }
-      const everything = await database.pool('app').connect();
-      try {
-        const sinceLongAgo = await source.activeIn({ query: (text: string, values?: unknown[]) => everything.query(text, values) } as never, customers, new Date('2000-01-01T00:00:00Z'));
+      await everything.query('SET LOCAL session_replication_role = origin');
+      const tx = { query: (text: string, values?: unknown[]) => everything.query(text, values) } as never;
+      for (const source of sources) {
+        const anyRow = new Set<string>();
+        for (const table of tables[source.name]!) {
+          for (const r of (await everything.query<{ id: string }>(`SELECT DISTINCT customer_id AS id FROM ${table} WHERE customer_id IS NOT NULL`)).rows) anyRow.add(r.id);
+        }
+        expect(anyRow.size, source.name).toBeGreaterThan(0);
+        const sinceLongAgo = await source.activeIn(tx, customers, new Date('2000-01-01T00:00:00Z'));
         expect([...sinceLongAgo].sort(), source.name).toEqual([...anyRow].sort());
-        const open = await source.activeIn({ query: (text: string, values?: unknown[]) => everything.query(text, values) } as never, customers, new Date('2999-01-01T00:00:00Z'));
+        const open = await source.activeIn(tx, customers, new Date('2999-01-01T00:00:00Z'));
         for (const id of open) expect(anyRow.has(id), source.name).toBe(true);
-        expect(await source.activeIn({ query: (text: string, values?: unknown[]) => everything.query(text, values) } as never, [], new Date())).toEqual(new Set());
-      } finally {
-        everything.release();
+        expect(await source.activeIn(tx, [], new Date())).toEqual(new Set());
+        for (const id of anyRow) union.add(id);
       }
-      for (const id of anyRow) union.add(id);
+    } finally {
+      await everything.query('ROLLBACK');
+      everything.release();
     }
     expect(union.size).toBeGreaterThan(0);
     // An account not closed and store credit still held count whatever their age.
