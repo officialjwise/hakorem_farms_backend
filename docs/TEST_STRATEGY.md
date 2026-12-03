@@ -415,6 +415,9 @@ The report is read by the owner, not by the approvers (THREAT_MODEL R1), so the 
 | 83 | api/accounting-export | same |
 | 84 | mdm/price-lookup-scope | same |
 | 85 | iam/test-branch-owner | same (B13 continued 2: every grant at the test branch carries case 85 beside 16) |
+| 86 | aud/data-subject-requests | same (B13 continued 5, ADR-0121) |
+| 87 | aud/data-subject-requests | same (B13 continued 5, ADR-0121) |
+| 88 | aud/data-subject-requests | same (B13 continued 5, ADR-0121) |
 
 The planned table below (B0) is kept for the attempts it names.
 
