@@ -134,9 +134,17 @@ describe('the retention policies', () => {
   it('lets the Owner shorten a policy at the version read, audited and on the daily exception report as URGENT', async () => {
     const stale = await patch(owner, `/compliance/retention-policies/${POLICY.customerProfile}`, { version: 7, retainMonths: 24 });
     expect(stale.status).toBe(409);
-    const changed = await patch(owner, `/compliance/retention-policies/${POLICY.customerProfile}`, { version: 1, retainMonths: 24 });
+    const missing = await patch(owner, `/compliance/retention-policies/${randomUUID()}`, { version: 1, retainMonths: 24 });
+    expect(missing.status).toBe(404);
+    const key = randomUUID();
+    const changed = await patch(owner, `/compliance/retention-policies/${POLICY.customerProfile}`, { version: 1, retainMonths: 24 }, key);
     expect(changed.status, JSON.stringify(changed.body)).toBe(200);
     expect(changed.body).toMatchObject({ dataCategory: 'CUSTOMER_PROFILE', retainMonths: 24, version: 2 });
+    // The same key and body answer the stored response, and nothing is changed or audited twice.
+    const replayed = await patch(owner, `/compliance/retention-policies/${POLICY.customerProfile}`, { version: 1, retainMonths: 24 }, key);
+    expect(replayed.status).toBe(200);
+    expect(replayed.body).toEqual(changed.body);
+    expect((await admin().query("SELECT count(*)::int AS n FROM platform.audit_event WHERE action = 'RETENTION_POLICY_CHANGED'")).rows[0].n).toBe(1);
     const items = await dailyReport(api, database, { clock, branchId });
     expect(items.find((i) => i.kind === 'DATA_PROTECTION' && i.sourceKind === 'RETENTION_POLICY_CHANGED')).toMatchObject({ severity: 'URGENT', abuseCases: [88], actor: { id: ownerUser.principalId } });
   });

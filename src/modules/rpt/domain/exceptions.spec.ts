@@ -510,6 +510,26 @@ describe('the sweep: records that raise items without an event', () => {
     expect(auditFinding({ ...policy, metadata: { dataCategory: 'CART', blocksDeletionRequest: false, shortened: false } })).toMatchObject({ severity: 'REVIEW', summary: 'The retention policy for CART was changed' });
   });
 
+  it('a data-protection row with no metadata or entity still makes an item that names nothing it does not know (ADR-0121)', () => {
+    const bare = { ...row, module: 'aud', entityId: null, metadata: null };
+    expect(auditFinding({ ...bare, entityType: 'RetentionPolicy', action: 'RETENTION_POLICY_CHANGED' })).toMatchObject({
+      severity: 'REVIEW',
+      summary: 'The retention policy for a data category was changed',
+      details: { policyId: null, dataCategory: null, blocksDeletionRequest: null, shortened: false, after: null },
+    });
+    for (const [action, summary] of [
+      ['DATA_SUBJECT_ERASURE_REQUESTED', "A deletion of a data subject's personal data was asked for (a data-subject request)"],
+      ['DATA_SUBJECT_ERASED', "A data subject's personal data was erased (a data-subject request)"],
+    ] as const) {
+      expect(auditFinding({ ...bare, entityType: 'DataSubjectRequest', action })).toMatchObject({
+        kind: 'DATA_PROTECTION',
+        subject: null,
+        summary,
+        details: { requestNo: null, subjectType: null, approvalRequestId: null, requestedBy: null, approvedBy: null, retainedCategories: null },
+      });
+    }
+  });
+
   it('a refused grant or role change is also case 16, someone reaching for a higher role (B13 continued)', () => {
     for (const permission of ['iam.grant.manage', 'iam.role.manage']) {
       expect(auditFinding({ ...row, action: 'AUTHORISATION_FAILURE', metadata: { permission, reason: 'SELF_GRANT' } })).toMatchObject({ kind: 'AUTHORISATION_FAILURE', abuseCases: [8, 16], actorId: ACTOR });
