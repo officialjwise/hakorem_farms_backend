@@ -11,11 +11,12 @@ INSERT INTO iam.role_permission (role_id, permission_code, created_by, updated_b
 SELECT r.id, p.code, '01900000-0000-7000-8000-000000000001', '01900000-0000-7000-8000-000000000001'
   FROM iam.role r
   JOIN (VALUES ('OWNER', 'aud.retention.read'), ('OWNER', 'aud.retention.manage'), ('OWNER', 'aud.data_request.read'),
-               ('OWNER', 'aud.data_request.manage'), ('OWNER', 'aud.data_request.approve'),
+               ('OWNER', 'aud.data_request.manage'), ('OWNER', 'aud.data_request.process'), ('OWNER', 'aud.data_request.approve'),
                ('ACCOUNTANT', 'aud.retention.read'), ('ACCOUNTANT', 'aud.data_request.read'),
-               ('ACCOUNTANT', 'aud.data_request.manage'), ('ACCOUNTANT', 'aud.data_request.approve')) AS p (role, code) ON p.role = r.code
+               ('ACCOUNTANT', 'aud.data_request.manage'), ('ACCOUNTANT', 'aud.data_request.process'),
+               ('ACCOUNTANT', 'aud.data_request.approve')) AS p (role, code) ON p.role = r.code
  WHERE r.deleted_at IS NULL
 ON CONFLICT DO NOTHING;
 
 -- migrate:down
-DELETE FROM iam.role_permission WHERE permission_code IN ('aud.retention.read', 'aud.retention.manage', 'aud.data_request.read', 'aud.data_request.manage', 'aud.data_request.approve');
+DELETE FROM iam.role_permission WHERE permission_code IN ('aud.retention.read', 'aud.retention.manage', 'aud.data_request.read', 'aud.data_request.manage', 'aud.data_request.process', 'aud.data_request.approve');

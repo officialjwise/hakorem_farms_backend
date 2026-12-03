@@ -50,7 +50,7 @@ The baseline. A category in section 4 may add to these rules, never weaken them.
 
 Two tables. 4.1 says what each category is, where it lives and who may read it. 4.2 gives the handling rule for the same ids where it differs from the level baseline in section 2, and always states retention and deletion. Retention periods that come from statute are marked and sourced in `docs/security/COMPLIANCE.md`; the others are design defaults set on 2026-11-13 and change only through `aud.retention_policy`, an audited `MASTER` table.
 
-Built in B13 continued 5 (A-475, ADR-0121): the periods below are seeded in `aud.retention_policy` (migration 0417), and the worker's daily `retention` job applies a `PURGE` or `ANONYMISE` policy only through the target its owning module registers; in that phase only `IDEMPOTENCY_KEY` has one (the rest, BL-150).
+Built in B13 continued 5 (A-475, ADR-0121): the periods below are seeded in `aud.retention_policy` (migration 0417), and the worker's daily `retention-run` job applies a `PURGE` or `ANONYMISE` policy only through the target its owning module registers; in that phase only `IDEMPOTENCY_KEY` has one (the rest, BL-150).
 
 Roles are the ten in ADR-0017: Owner, Manager, Accountant, Storekeeper, Cashier, Sales, Vet or Farm Hand, Driver, Investor, Customer. "Own" means the ownership rule in ADR-0017 restricts the read to records belonging to the caller.
 

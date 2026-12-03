@@ -22,6 +22,8 @@ registerMessages({
 
 export const DATA_REQUEST_READ = 'aud.data_request.read';
 export const DATA_REQUEST_MANAGE = 'aud.data_request.manage';
+/** Carrying a verified request out; its own permission because it always needs a fresh step-up (migration 0418, CR-007). */
+export const DATA_REQUEST_PROCESS = 'aud.data_request.process';
 /** The checker's permission of a deletion (the policy of DATA_DELETION names it, migration 0418). */
 export const DATA_DELETION = 'DATA_DELETION';
 const DOC_TYPE = 'DATA_SUBJECT_REQUEST';
@@ -215,18 +217,18 @@ export class DataSubjectRequests {
     // The export's file is made first, outside any transaction (ADR-0044); nothing is claimed here, so a replay or a
     // refusal is answered by the transaction below, and a file made for a request that then moved is never registered.
     const prepared = await this.uow.run({ isolation: 'serializable' }, async (tx) => {
-      const found = await this.authorisedRequest(tx, actor, id);
+      const found = await this.authorisedRequest(tx, actor, id, DATA_REQUEST_PROCESS);
       if (found.kind !== 'EXPORT' || !judgeProcess(found.status).ok) return null;
-      await this.authoriser.authorise(tx, actor, DATA_REQUEST_MANAGE, { branchId: found.branchId, stepUp: true });
+      await this.authoriser.authorise(tx, actor, DATA_REQUEST_PROCESS, { branchId: found.branchId, stepUp: true });
       return { version: found.version, content: await this.exportContent(tx, found) };
     });
     const object = prepared === null ? null : await this.files.put('export', prepared.content, 'application/json');
     return this.uow.run({ isolation: 'serializable' }, async (tx) => {
-      const found = await this.authorisedRequest(tx, actor, id);
+      const found = await this.authorisedRequest(tx, actor, id, DATA_REQUEST_PROCESS);
       const claim = await this.idempotency.claim(tx, { operationId: 'processDataSubjectRequest', principalId: actor!.principalId, key, request: { id } });
       if (claim.kind === 'REPLAY') return claim.response as StoredResponse<DataSubjectRequestView | DataDeletionPendingView>;
       check(judgeProcess(found.status));
-      await this.authoriser.authorise(tx, actor, DATA_REQUEST_MANAGE, { branchId: found.branchId, stepUp: true });
+      await this.authoriser.authorise(tx, actor, DATA_REQUEST_PROCESS, { branchId: found.branchId, stepUp: true });
       let response: StoredResponse<DataSubjectRequestView | DataDeletionPendingView>;
       if (found.kind === 'EXPORT') {
         if (object === null || prepared === null || prepared.version !== found.version) throw new VersionConflictError(`data-subject request ${id} changed while its export was made`);
@@ -387,9 +389,9 @@ export class DataSubjectRequests {
     throw new DataRequestInvalidError('SUBJECT_UNKNOWN', '/subjectId');
   }
 
-  private async authorisedRequest(tx: Transaction, actor: Actor | undefined, id: string): Promise<DataRequestRecord> {
+  private async authorisedRequest(tx: Transaction, actor: Actor | undefined, id: string, permission = DATA_REQUEST_MANAGE): Promise<DataRequestRecord> {
     const home = await this.holders.homeBranchIn(tx);
-    await this.authoriser.authorise(tx, actor, DATA_REQUEST_MANAGE, { branchId: home.id });
+    await this.authoriser.authorise(tx, actor, permission, { branchId: home.id });
     const found = await this.store.request(tx, id, true);
     if (found === null) throw new NotFoundError(`no data-subject request ${id}`);
     return found;

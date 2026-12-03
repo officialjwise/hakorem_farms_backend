@@ -80,7 +80,7 @@ export class ComplianceController {
   }
 
   @Post('compliance/data-requests/:id/process')
-  @Operation({ operationId: 'processDataSubjectRequest', refusesApiKey: true, access: 'SESSION', realms: ['STAFF'], permission: 'aud.data_request.manage', idempotent: true, csrf: true, rateLimit: 'console' })
+  @Operation({ operationId: 'processDataSubjectRequest', refusesApiKey: true, access: 'SESSION', realms: ['STAFF'], permission: 'aud.data_request.process', idempotent: true, csrf: true, rateLimit: 'console' })
   async processDataSubjectRequest(
     @CurrentActor() actor: Actor | undefined,
     @Param('id', zodPipe(IdParam)) id: string,
