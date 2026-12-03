@@ -110,7 +110,7 @@ export class MessageLog {
       const message = await this.found(tx, actor, RETRY, id, true);
       const claim = await this.idempotency.claim(tx, { operationId: RETRY_MESSAGE, principalId: actor!.principalId, key: idempotencyKey, request: { id } });
       if (claim.kind === 'REPLAY') return claim.response as StoredResponse<NotificationMessageView>;
-      const verdict = judgeRetry(message.status);
+      const verdict = judgeRetry(message.status, message.renderedBody === null);
       if (verdict !== 'OK') throw new MessageNotRetryableError(verdict);
       await this.store.requeue(tx, id, this.clock.now(), actor!.principalId);
       const after = (await this.store.message(tx, id, false))!;

@@ -8,6 +8,7 @@ import { DomainEvents } from '../../platform/events/domain-events';
 import { Cursors } from '../../platform/http/cursor';
 import { Idempotency } from '../../platform/idempotency/idempotency';
 import { CLOCK } from '../../platform/platform.module';
+import { RetentionTargets } from '../../platform/privacy/personal-data';
 import { Settings } from '../../platform/settings/settings';
 import { AudModule, BusinessProfiles } from '../aud';
 import { DelModule, Slots } from '../del';
@@ -23,6 +24,7 @@ import { Checkouts } from './application/checkouts';
 import { SHP_STORE, type ShpStore } from './application/shp-store';
 import { ShopProfile } from './application/shop-profile';
 import { PgShpStore } from './infrastructure/pg-shp-store';
+import { CartRetention } from './infrastructure/cart-retention';
 import { ShopController } from './interface/shop.controller';
 
 /**
@@ -102,10 +104,15 @@ export class ShpModule implements OnModuleInit {
   constructor(
     @Inject(DomainEvents) private readonly events: DomainEvents,
     @Inject(Checkouts) private readonly checkouts: Checkouts,
+    @Inject(RetentionTargets) private readonly retentionTargets: RetentionTargets,
   ) {}
 
-  /** A checkout ends in the transaction that ends one of its reservations (ADR-0010; MODULE_BOUNDARIES SHP card, A-178). */
+  /**
+   * A checkout ends in the transaction that ends one of its reservations (ADR-0010; MODULE_BOUNDARIES SHP card, A-178);
+   * an idle cart is purged after its period (ADR-0122).
+   */
   onModuleInit(): void {
+    this.retentionTargets.register(new CartRetention());
     this.events.subscribeInTransaction('inv.ReservationExpired', (tx, event) => this.checkouts.reservationEndedIn(tx, event));
     this.events.subscribeInTransaction('inv.ReservationReleased', (tx, event) => this.checkouts.reservationEndedIn(tx, event));
   }

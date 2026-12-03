@@ -11,6 +11,7 @@ import { Idempotency } from '../../platform/idempotency/idempotency';
 import { PAYMENT_PROVIDER } from '../../platform/payments/payment-provider';
 import type { ResilientPaymentProvider } from '../../platform/payments/resilient-provider';
 import { CLOCK, LOGGER } from '../../platform/platform.module';
+import { PersonalDataRegistry } from '../../platform/privacy/personal-data';
 import { Settings } from '../../platform/settings/settings';
 import { BilModule, Billing } from '../bil';
 import { BankAccounts, FinModule } from '../fin';
@@ -36,6 +37,7 @@ import { BreakQueue, RECONCILIATION_BREAK_KIND } from './application/break-queue
 import { Reconciliation } from './application/reconciliation';
 import { RECONCILIATION_STORE, type ReconciliationStore } from './application/reconciliation-store';
 import { PgReconciliationStore } from './infrastructure/pg-reconciliation-store';
+import { PAY_CUSTOMER_ACTIVITY } from './infrastructure/customer-activity';
 import { BankStatementLinesController, ReconciliationController } from './interface/reconciliation.controller';
 import { FileStore } from '../../platform/storage/file-store';
 import { PgPaymentStore } from './infrastructure/pg-payment-store';
@@ -234,10 +236,13 @@ export class PayModule implements OnModuleInit {
     @Inject(Refunds) private readonly refunds: Refunds,
     @Inject(Receipts) private readonly receipts: Receipts,
     @Inject(BreakQueue) private readonly breakQueue: BreakQueue,
+    @Inject(PersonalDataRegistry) private readonly personalData: PersonalDataRegistry,
   ) {}
 
   /** Declares PAY's ◆ events for the ledger's boot assertion (ADR-0056) and registers the `REFUND`, `PAYMENT_REVERSAL` and `RECONCILIATION_BREAK` approval handlers. */
   onModuleInit(): void {
+    // A customer profile is kept while PAY answers for them (ADR-0122).
+    this.personalData.registerActivity(PAY_CUSTOMER_ACTIVITY);
     this.events.declareLedgerEvents(PAY_LEDGER_EVENTS);
     this.approvals.registerHandler(REFUND_KIND, this.refunds.approvalHandler);
     this.approvals.registerHandler(PAYMENT_REVERSAL_KIND, this.receipts.approvalHandler);

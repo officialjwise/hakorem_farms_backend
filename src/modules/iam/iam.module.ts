@@ -1,4 +1,4 @@
-import { Module } from '@nestjs/common';
+import { Inject, Module, type OnModuleInit } from '@nestjs/common';
 import { APP_GUARD } from '@nestjs/core';
 import type { Clock } from '@hakorem/kernel';
 import type { Redis } from 'ioredis';
@@ -11,9 +11,11 @@ import { DomainEvents } from '../../platform/events/domain-events';
 import { Cursors } from '../../platform/http/cursor';
 import { Idempotency } from '../../platform/idempotency/idempotency';
 import { CLOCK, LOGGER, REDIS } from '../../platform/platform.module';
+import { RetentionTargets } from '../../platform/privacy/personal-data';
 import { AccessAdmin } from './application/access-admin';
 import { API_CREDENTIAL_STORE, ApiCredentials, type ApiCredentialStore } from './application/api-credentials';
 import { PgApiCredentialStore } from './infrastructure/pg-api-credential-store';
+import { SessionRetention, StaffAccountRetention } from './infrastructure/pg-retention-targets';
 import { ACCESS_STORE, type AccessStore } from './application/access-store';
 import { APPROVAL_STORE, Approvals, type ApprovalStore } from './application/approvals';
 import { AuthenticationService, ScopeNamesRegistry } from './application/authentication.service';
@@ -242,4 +244,16 @@ const BREACHED_LOOKUP_TIMEOUT_MS = 2_000;
   ],
   exports: [Authoriser, Approvals, ScopeNamesRegistry, PRINCIPAL_NAMES, STAFF_SESSIONS_SEEN, ACTIVE_STAFF, CUSTOMER_LOGINS, AccessAdmin, ApiCredentials],
 })
-export class IamModule {}
+export class IamModule implements OnModuleInit {
+  constructor(
+    @Inject(RetentionTargets) private readonly retentionTargets: RetentionTargets,
+    @Inject(AuditTrail) private readonly audit: AuditTrail,
+    @Inject(CLOCK) private readonly clock: Clock,
+  ) {}
+
+  /** SESSION and STAFF_ACCOUNT: a session's network details and a departed member of staff's contact details are anonymised after their periods (ADR-0122, migration 0422). */
+  onModuleInit(): void {
+    this.retentionTargets.register(new SessionRetention());
+    this.retentionTargets.register(new StaffAccountRetention(this.audit, this.clock));
+  }
+}

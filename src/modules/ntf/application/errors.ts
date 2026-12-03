@@ -36,11 +36,14 @@ export class TemplateNotActivatableError extends BusinessRuleError {
   }
 }
 
-/** 422 MESSAGE_NOT_RETRYABLE: only a FAILED message is queued again (`NOT_FAILED`); a suppressed one never (`SUPPRESSED`). */
+/**
+ * 422 MESSAGE_NOT_RETRYABLE: only a FAILED message is queued again (`NOT_FAILED`); a suppressed one never (`SUPPRESSED`),
+ * nor one whose body the retention job removed (`BODY_REMOVED`).
+ */
 export class MessageNotRetryableError extends BusinessRuleError {
   readonly code = 'MESSAGE_NOT_RETRYABLE';
   readonly messageKey = 'ntf.message_not_retryable';
-  constructor(rule: 'NOT_FAILED' | 'SUPPRESSED') {
+  constructor(rule: 'NOT_FAILED' | 'SUPPRESSED' | 'BODY_REMOVED') {
     super(`message cannot be retried: ${rule}`, details([{ field: '/id', rule }], 'ntf.message_not_retryable'));
   }
 }

@@ -163,6 +163,13 @@ describe('the message log, its attempts and its reports (FR-NTF-003, FR-NTF-007)
     expect(judgeRetry('SUPPRESSED')).toBe('SUPPRESSED');
     expect(judgeRetry('SENT')).toBe('NOT_FAILED');
   });
+
+  it('never retries a failed message whose body the retention job removed (ADR-0122)', () => {
+    expect(judgeRetry('FAILED', true)).toBe('BODY_REMOVED');
+    expect(judgeRetry('FAILED', false)).toBe('OK');
+    expect(judgeRetry('SUPPRESSED', true)).toBe('SUPPRESSED');
+    expect(judgeRetry('DELIVERED', true)).toBe('NOT_FAILED');
+  });
 });
 
 describe('a payment reminder and a returned death report (B11 continued 11)', () => {

@@ -136,6 +136,18 @@ export class Retention {
           const cutoff = retentionCutoff(now, policy.retainMonths);
           const rows = await target.applyIn(tx, cutoff);
           await this.store.insertRun(tx, { id: this.nextId(), policyId: policy.id, cutoff, rowsAffected: rows, action, now, actorId: system.principalId });
+          // A run that changed rows reaches the daily exception report (abuse case 90, ADR-0122); one that changed none is only its run row.
+          if (rows > 0) {
+            await this.audit.record(tx, {
+              module: 'aud',
+              action: 'RETENTION_RUN',
+              entityType: 'RetentionPolicy',
+              entityId: policy.id,
+              branchId: (await this.registry.homeBranchIn(tx)).id,
+              after: { rowsAffected: rows },
+              metadata: { dataCategory: policy.dataCategory, action, rowsAffected: rows, cutoff: cutoff.toISOString() },
+            });
+          }
           return { category: policy.dataCategory, action, cutoff: cutoff.toISOString(), rows };
         }),
       );

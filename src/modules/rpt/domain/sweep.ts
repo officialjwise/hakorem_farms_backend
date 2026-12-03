@@ -44,9 +44,13 @@ export interface AuditFindingRow {
 
 /**
  * AUD's retention and data-subject requests (ADR-0121): a deletion asked for (abuse case 87, its maker), a deletion done
- * (87, its checker named), and a retention policy changed (88). The audit rows carry no personal data.
+ * (87, its checker named), a retention policy changed (88), and a retention run that changed rows (90, ADR-0122:
+ * customers or staff accounts anonymised are for review, a purge of carts, bodies or keys is information). The audit
+ * rows carry no personal data.
  */
-const DATA_PROTECTION_FINDINGS = ['DATA_SUBJECT_ERASURE_REQUESTED', 'DATA_SUBJECT_ERASED', 'RETENTION_POLICY_CHANGED'] as const;
+const DATA_PROTECTION_FINDINGS = ['DATA_SUBJECT_ERASURE_REQUESTED', 'DATA_SUBJECT_ERASED', 'RETENTION_POLICY_CHANGED', 'RETENTION_RUN'] as const;
+/** The retention categories whose run anonymises people, read by a person the day after (ADR-0122, abuse case 90). */
+const PEOPLE_CATEGORIES = ['CUSTOMER_PROFILE', 'STAFF_ACCOUNT'];
 
 /** The audit actions the sweep reads: refusals and exports, integrations' keys and scopes (ADR-0112), webhooks (ADR-0113) and data protection (ADR-0121). */
 export const AUDIT_FINDING_ACTIONS = ['AUTHORISATION_FAILURE', 'EXPORT', ...API_KEY_REFUSALS, ...API_ACCESS_CHANGES, ...WEBHOOK_FINDINGS, ...DATA_PROTECTION_FINDINGS] as const;
@@ -208,6 +212,21 @@ export function auditFinding(row: AuditFindingRow): ExceptionDraft | null {
 /** One data-protection audit row as an exception item: the request or the policy, who asked, and who approved. */
 function dataProtectionFinding(row: AuditFindingRow, base: Pick<ExceptionDraft, 'sourceKey' | 'branchId' | 'actorId' | 'raisedAt' | 'restrictedTo'>): ExceptionDraft {
   const m = row.metadata ?? {};
+  if (row.action === 'RETENTION_RUN') {
+    const category = text(m['dataCategory']);
+    const rows = typeof m['rowsAffected'] === 'number' ? m['rowsAffected'] : null;
+    return {
+      ...base,
+      kind: 'DATA_PROTECTION',
+      sourceKind: row.action,
+      severity: category !== null && PEOPLE_CATEGORIES.includes(category) ? 'REVIEW' : 'INFO',
+      abuseCases: [90],
+      subject: null,
+      amountPesewas: null,
+      summary: `The retention job ${m['action'] === 'ANONYMISE' ? 'anonymised' : 'purged'} ${rows ?? 'some'} ${category ?? 'record'} row(s) past their period`,
+      details: { auditEventId: row.id, policyId: row.entityId, dataCategory: category, action: m['action'] ?? null, rowsAffected: rows, cutoff: m['cutoff'] ?? null },
+    };
+  }
   if (row.action === 'RETENTION_POLICY_CHANGED') {
     const shortened = m['shortened'] === true;
     return {

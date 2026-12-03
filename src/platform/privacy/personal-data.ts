@@ -32,6 +32,20 @@ export interface PersonalDataHolder {
   eraseIn(tx: Transaction, subjectId: string): Promise<Erasure>;
 }
 
+/**
+ * A module's evidence that a data subject still does business with the farm (ADR-0122): of the subjects given, those
+ * with one of its records dated on or after `since`, or still open (an order not finished, money owed either way, an
+ * account not closed). A retention target asks every source of the subject's type before it anonymises anyone, so a
+ * customer is anonymised only when no module that holds their business answers for them. A source reads its own
+ * module's tables only.
+ */
+export interface SubjectActivitySource {
+  /** The module that answers: `ord`. */
+  readonly name: string;
+  readonly subjectType: SubjectType;
+  activeIn(tx: Transaction, subjectIds: readonly string[], since: Date): Promise<ReadonlySet<string>>;
+}
+
 /** The branch farm-wide records are kept at, with its code for a document number. */
 export interface HomeBranch {
   readonly id: string;
@@ -44,6 +58,7 @@ export interface HomeBranch {
  */
 export class PersonalDataRegistry {
   private readonly holders: PersonalDataHolder[] = [];
+  private readonly activity: SubjectActivitySource[] = [];
   private homeBranch: ((tx: Transaction) => Promise<HomeBranch | null>) | undefined;
 
   register(holder: PersonalDataHolder): void {
@@ -53,6 +68,15 @@ export class PersonalDataRegistry {
 
   holdersOf(subjectType: SubjectType): readonly PersonalDataHolder[] {
     return this.holders.filter((h) => h.subjectType === subjectType);
+  }
+
+  registerActivity(source: SubjectActivitySource): void {
+    if (this.activity.some((a) => a.name === source.name && a.subjectType === source.subjectType)) throw new Error(`activity source ${source.name} is already registered`);
+    this.activity.push(source);
+  }
+
+  activitySourcesOf(subjectType: SubjectType): readonly SubjectActivitySource[] {
+    return this.activity.filter((a) => a.subjectType === subjectType);
   }
 
   registerHomeBranch(find: (tx: Transaction) => Promise<HomeBranch | null>): void {
