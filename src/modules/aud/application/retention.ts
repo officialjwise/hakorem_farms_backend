@@ -50,7 +50,7 @@ export interface RetentionRunSummary {
  * Retention (FR-AUD-010, Act 843 section 24, DATA_CLASSIFICATION section 4.2, ADR-0121). The policies are read by the
  * Owner and the Accountant and changed only by the Owner with a fresh step-up; a category a deletion request cannot
  * remove stays at least 84 months, archived offline or kept (abuse case 88; the database holds the same rule). The
- * daily `retention` job runs every live PURGE or ANONYMISE policy whose category has a registered target, past the
+ * daily `retention-run` job runs every live PURGE or ANONYMISE policy whose category has a registered target, past the
  * policy's period, in its own serializable transaction, and records the run in `aud.retention_run`. A target is the
  * owning module's own delete or anonymise of its `WORK` or `MASTER` rows (L-3); no target touches a financial, stock,
  * audit or document row. A category with no registered target is reported as such and changes nothing.
@@ -116,7 +116,7 @@ export class Retention {
     });
   }
 
-  /** The worker's `retention` job, run as the Scheduler: each policy it ran, and the categories with no target. */
+  /** The worker's `retention-run` job, run as the Scheduler: each policy it ran, and the categories with no target. */
   async run(system: { readonly kind: 'SYSTEM'; readonly principalId: string }): Promise<{ readonly ran: readonly RetentionRunSummary[]; readonly untargeted: readonly string[] }> {
     if (system.kind !== 'SYSTEM') throw new Error('the retention job runs as a SYSTEM principal only');
     const policies = await this.uow.run({ isolation: 'read committed' }, (tx) => this.store.policies(tx, null, 1_000));

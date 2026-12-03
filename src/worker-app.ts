@@ -96,8 +96,8 @@ const DUNNING_CRON = '0 8 * * *';
 const FINANCING_ACCRUAL_CRON = '20 0 * * *';
 /** Daily at 02:50, after the ledger reconciliation and the numbering audit: the margin projection tied to the ledger (FR-CST-004). */
 const COSTING_DRIFT_CRON = '50 2 * * *';
-/** Daily at 03:10 in Accra (UTC), after the night's reconciliations: each retention policy past its period (FR-AUD-010, ADR-0121). */
-const RETENTION_CRON = '10 3 * * *';
+/** Daily at 04:00 in Accra (UTC), as OPERATIONS section 7 schedules `retention-run`: each retention policy past its period (FR-AUD-010, ADR-0121). */
+const RETENTION_CRON = '0 4 * * *';
 /** The exception report's sweep of today and yesterday (ADR-0103): every quarter hour. */
 const EXCEPTION_SWEEP_EVERY_MS = 900_000;
 
@@ -254,7 +254,7 @@ export async function startWorker(config: AppConfig, logger: Logger, clock: Cloc
     },
     { name: 'stock-alerts', when: { cron: STOCK_ALERTS_CRON }, run: (system) => stockAlerts.run(system) },
     { name: 'mortality-evidence-returns', when: { everyMs: MORTALITY_EVIDENCE_RETURNS_EVERY_MS }, run: (system) => evidenceReturns.run(system) },
-    { name: 'retention', when: { cron: RETENTION_CRON }, run: async (system) => ({ ...(await retention.run(system)) }) },
+    { name: 'retention-run', when: { cron: RETENTION_CRON }, run: async (system) => ({ ...(await retention.run(system)) }) },
   ];
   const metrics = new OtelMetrics({ enabled: config.METRICS_ENABLED, port: config.METRICS_PORT, serviceName: config.OTEL_SERVICE_NAME });
   const runtime = new WorkerRuntime(
