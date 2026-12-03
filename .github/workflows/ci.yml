@@ -160,6 +160,15 @@ jobs:
       - if: failure()
         run: docker compose --profile app logs --no-color
 
+  caddy:
+    name: caddy validate, fmt and the filtered access log (ADR-0119, BL-134)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: caddy 2.8.4 by version and SHA-512 validates infra/caddy/Caddyfile, and its access log writes no token or key
+        run: bash scripts/check/caddy.sh
+
   security:
     name: secret scan, dependency audit, static analysis (SEC-034)
     runs-on: ubuntu-24.04

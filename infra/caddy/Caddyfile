@@ -8,12 +8,30 @@
 # header through unchanged; the API (INVESTOR_PORTAL_HOST) takes only investor sessions on the portal's host and none
 # on any other. No block rewrites Set-Cookie: a cookie never gains a Domain attribute here.
 #
-# Access logs: none yet. BL-134 adds the API's access log with customer link tokens and keys filtered out; until then
-# no request line is written to disk.
+# Access logs (BL-134, abuse case 75, ADR-0119): the API, the investor portal and the shop write one JSON line per
+# request to standard output (Docker's rotation, ADR-0025), through the filter in (access_log). Every path segment that
+# could be a token is replaced by `:redacted` with the same rule as the API's own logs (src/platform/logging/safe-path.ts:
+# a segment beginning with two to eight letters and `_`, or 20 characters or longer), the whole query string is
+# replaced, and no request or response header is written (an API key, a cookie, a device credential). The console's
+# static files write none. `pnpm check:caddy` proves the filter on a running Caddy; change the two together.
 {
 	email {$ACME_EMAIL}
 	servers {
 		trusted_proxies static private_ranges
+	}
+}
+
+(access_log) {
+	log {
+		output stdout
+		format filter {
+			wrap json
+			fields {
+				request>uri regexp "(/)(?:[A-Za-z]{2,8}_[^/?]*|[^/?]{20,})|(\?).*$" "${1}${2}:redacted"
+				request>headers delete
+				resp_headers delete
+			}
+		}
 	}
 }
 
@@ -29,6 +47,7 @@
 
 {$DOMAIN_API} {
 	import security_headers
+	import access_log
 	request_body {
 		max_size 5MB
 	}
@@ -37,6 +56,7 @@
 
 {$DOMAIN_INVESTORS} {
 	import security_headers
+	import access_log
 	header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
 	handle /v1/* {
 		request_body {
@@ -61,6 +81,7 @@
 
 {$DOMAIN_APEX} {
 	import security_headers
+	import access_log
 	reverse_proxy storefront:3000
 }
 

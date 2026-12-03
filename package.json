@@ -14,6 +14,7 @@
     "build": "pnpm --filter @hakorem/kernel build && tsc -p tsconfig.build.json",
     "start": "node dist/main.js",
     "typecheck": "tsc -p tsconfig.json && tsc -p packages/kernel/tsconfig.json",
+    "check:caddy": "bash scripts/check/caddy.sh",
     "lint": "eslint . --max-warnings 0 && tsx scripts/check/lint-fixtures.ts && tsx scripts/check/test-placement.ts && tsx scripts/check/schema-names.ts",
     "db:bootstrap": "tsx --env-file-if-exists=.env src/cli/db-bootstrap.ts",
     "db:migrate": "tsx --env-file-if-exists=.env src/cli/db-migrate.ts",
