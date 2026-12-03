@@ -83,12 +83,15 @@ function resolveTarget(target: string): string {
   return parts.join('/');
 }
 
-/** The path of the workbook's first sheet, in the workbook's order. */
-function firstSheetPath(parts: Map<string, Buffer>): string {
+/** The path of the workbook's first sheet, in the workbook's order, or of the sheet with the name given. */
+function firstSheetPath(parts: Map<string, Buffer>, sheetName?: string): string {
   const workbook = parts.get('xl/workbook.xml')?.toString('utf8');
   if (workbook === undefined) throw new WorkbookUnreadableError('no workbook part');
-  const sheet = /<(?:\w+:)?sheet\b([^>]*)\/?>/.exec(workbook);
-  if (sheet === null) throw new WorkbookUnreadableError('the workbook has no sheet');
+  const sheet =
+    sheetName === undefined
+      ? /<(?:\w+:)?sheet\b([^>]*)\/?>/.exec(workbook)
+      : ([...workbook.matchAll(/<(?:\w+:)?sheet\b([^>]*)\/?>/g)].find((m) => decodeXmlText(attribute(m[1]!, 'name') ?? '') === sheetName) ?? null);
+  if (sheet === null) throw new WorkbookUnreadableError(sheetName === undefined ? 'the workbook has no sheet' : `the workbook has no sheet named ${sheetName}`);
   const relationId = /(?:^|\s)r:id\s*=\s*"([^"]*)"/.exec(sheet[1]!)?.[1] ?? null;
   const relations = parts.get('xl/_rels/workbook.xml.rels')?.toString('utf8') ?? '';
   for (const match of relations.matchAll(/<(?:\w+:)?Relationship\b([^>]*)\/?>/g)) {
@@ -117,9 +120,9 @@ function cellValue(attributes: string, body: string, strings: readonly string[])
 /**
  * The rows of the first worksheet, each a list of cell texts with empty cells as empty strings, trailing empty
  * cells left off, and an empty row kept as an empty list so row numbers stay true. At most `maxRows` rows are
- * read; one more is an error.
+ * read; one more is an error. With `sheetName`, the sheet of that name instead (a template's `lists`, ADR-0120).
  */
-export function readXlsx(bytes: Buffer, maxRows: number): string[][] {
+export function readXlsx(bytes: Buffer, maxRows: number, sheetName?: string): string[][] {
   let parts: Map<string, Buffer>;
   try {
     parts = readZip(bytes, XLSX_LIMITS);
@@ -128,7 +131,7 @@ export function readXlsx(bytes: Buffer, maxRows: number): string[][] {
     throw error;
   }
   const strings = sharedStrings(parts.get('xl/sharedStrings.xml')?.toString('utf8'));
-  const path = firstSheetPath(parts);
+  const path = firstSheetPath(parts, sheetName);
   const sheet = parts.get(path)?.toString('utf8');
   if (sheet === undefined) throw new WorkbookUnreadableError(`no sheet part ${path}`);
   const rows: string[][] = [];
@@ -165,7 +168,8 @@ const HEADER_STYLE = 1;
 const TEXT_STYLE = 2;
 
 /** A workbook of one sheet named `sheetName`: the first row bold, every cell an inline string in the Text format. */
-export function writeXlsx(sheetName: string, rows: ReadonlyArray<readonly string[]>): Buffer {
+/** One worksheet part: every cell an inline string, the first row bold. */
+function sheetXml(rows: ReadonlyArray<readonly string[]>): string {
   const body = rows
     .map((row, rowIndex) => {
       const style = rowIndex === 0 ? HEADER_STYLE : TEXT_STYLE;
@@ -173,8 +177,12 @@ export function writeXlsx(sheetName: string, rows: ReadonlyArray<readonly string
       return `<row r="${rowIndex + 1}">${cells}</row>`;
     })
     .join('');
-  const sheet = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>${body}</sheetData></worksheet>`;
+}
+
+export function writeXlsx(sheetName: string, rows: ReadonlyArray<readonly string[]>): Buffer {
+  const sheet = sheetXml(rows);
   const workbook = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="${encodeXmlText(sheetName.slice(0, 31))}" sheetId="1" r:id="rId1"/></sheets></workbook>`;
   return writeZip([
@@ -184,5 +192,35 @@ export function writeXlsx(sheetName: string, rows: ReadonlyArray<readonly string
     ['xl/_rels/workbook.xml.rels', Buffer.from(WORKBOOK_RELATIONS)],
     ['xl/styles.xml', Buffer.from(STYLES)],
     ['xl/worksheets/sheet1.xml', Buffer.from(sheet)],
+  ]);
+}
+
+/**
+ * A workbook of several sheets, in the order given (an import template: `data`, then `lists`; DATA_MIGRATION section
+ * 6, ADR-0120). Each is written as `writeXlsx` writes its one sheet: every cell a string, the first row bold.
+ */
+export function writeXlsxBook(sheets: ReadonlyArray<{ readonly name: string; readonly rows: ReadonlyArray<readonly string[]> }>): Buffer {
+  if (sheets.length === 0) throw new Error('a workbook needs at least one sheet');
+  const names = sheets.map((sheet) => sheet.name.slice(0, 31));
+  for (const [index, name] of names.entries()) {
+    if (names.findIndex((other) => other.toLowerCase() === name.toLowerCase()) !== index) throw new Error(`two sheets are named ${name.toLowerCase()}`);
+  }
+  const overrides = sheets.map((_, i) => `<Override PartName="/xl/worksheets/sheet${String(i + 1)}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join('');
+  const contentTypes = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>${overrides}<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>`;
+  const relations = sheets.map((_, i) => `<Relationship Id="rId${String(i + 1)}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${String(i + 1)}.xml"/>`).join('');
+  const workbookRelations = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${relations}<Relationship Id="rId${String(sheets.length + 1)}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`;
+  const entries = names.map((name, i) => `<sheet name="${encodeXmlText(name)}" sheetId="${String(i + 1)}" r:id="rId${String(i + 1)}"/>`).join('');
+  const workbook = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>${entries}</sheets></workbook>`;
+  const parts = sheets.map((sheet, i): [string, Buffer] => [`xl/worksheets/sheet${String(i + 1)}.xml`, Buffer.from(sheetXml(sheet.rows))]);
+  return writeZip([
+    ['[Content_Types].xml', Buffer.from(contentTypes)],
+    ['_rels/.rels', Buffer.from(ROOT_RELATIONS)],
+    ['xl/workbook.xml', Buffer.from(workbook)],
+    ['xl/_rels/workbook.xml.rels', Buffer.from(workbookRelations)],
+    ['xl/styles.xml', Buffer.from(STYLES)],
+    ...parts,
   ]);
 }

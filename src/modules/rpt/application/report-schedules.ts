@@ -5,7 +5,7 @@ import type { Transaction, UnitOfWork } from '../../../platform/database/unit-of
 import { NotFoundError, ValidationFailedError, VersionConflictError } from '../../../platform/errors/api-error';
 import type { Cursors } from '../../../platform/http/cursor';
 import type { Idempotency, StoredResponse } from '../../../platform/idempotency/idempotency';
-import type { Authoriser, PrincipalNames, PrincipalRef } from '../../iam';
+import type { ActiveStaff, Authoriser, PrincipalNames, PrincipalRef } from '../../iam';
 import { isReportCode } from '../domain/reports';
 import { latestOccurrence, MAX_RECIPIENTS, readRecurrence, readScheduleParameters, runParameters } from '../domain/schedules';
 import { ReportScheduleInvalidError, type ScheduleRule } from './errors';
@@ -17,6 +17,7 @@ export const SCHEDULE_READ = 'rpt.schedule.read';
 export const SCHEDULE_MANAGE = 'rpt.schedule.manage';
 export const CREATE_REPORT_SCHEDULE = 'createReportSchedule';
 export const UPDATE_REPORT_SCHEDULE = 'updateReportSchedule';
+export const LIST_REPORT_SCHEDULE_RECIPIENTS = 'listReportScheduleRecipients';
 
 /** The contract's `ReportSchedule`. */
 export interface ReportScheduleView {
@@ -57,6 +58,9 @@ export interface OccurrencePass {
 /** A recipient as the export path sees them: their own grants, no session, no step-up. */
 const asRecipient = (principalId: string): Actor => ({ principalId, kind: 'USER', displayName: '', realm: 'STAFF', sessionId: null, steppedUpAt: null });
 
+/** Staff in name order, then by id, the same on every call (CR-068). */
+const byName = (a: PrincipalRef, b: PrincipalRef): number => a.displayName.localeCompare(b.displayName, 'en') || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+
 /**
  * Scheduled reports (FR-RPT-006, ADR-0108, A-419, A-420). A schedule names a report, its branch, the day it covers
  * relative to each occurrence, a cron in Africa/Accra, the file's format and its recipients. Each occurrence runs once
@@ -80,6 +84,7 @@ export class ReportSchedules {
     private readonly audit: AuditTrail,
     private readonly cursors: Cursors,
     private readonly clock: Clock,
+    private readonly staff: ActiveStaff,
   ) {
     this.nextId = createUuidV7Generator(clock);
   }
@@ -95,6 +100,39 @@ export class ReportSchedules {
       const rows = found.slice(0, q.limit);
       const hasMore = found.length > q.limit;
       return { data: await this.views(tx, rows), page: { nextCursor: hasMore ? this.cursors.encode(binding, { id: rows.at(-1)!.id }) : null, limit: q.limit, hasMore } };
+    });
+  }
+
+  /**
+   * listReportScheduleRecipients (CR-068, A-465): the active staff who may be sent the report at the branch, judged as
+   * `createReportSchedule` judges a recipient (they may run and export it there now), by id and display name only, in
+   * name order. The caller manages schedules there and may run and export the report themselves, as a schedule's maker
+   * must (403 otherwise); a report it does not know is 404 once authorised. A bulk report is never scheduled, so it has
+   * no recipients. The day judged is today (a stock report is as of today only, A-411).
+   */
+  recipients(actor: Actor | undefined, q: { readonly reportCode: string; readonly branchId?: string | undefined; readonly cursor?: string | undefined; readonly limit: number }): Promise<Page<PrincipalRef>> {
+    return this.uow.run({ isolation: 'read committed' }, async (tx) => {
+      const branchId = q.branchId?.toLowerCase() ?? null;
+      await this.authoriser.authorise(tx, actor, SCHEDULE_MANAGE, branchId === null ? {} : { branchId });
+      const definition = isReportCode(q.reportCode) ? (await this.reportStore.definitions(tx)).find((d) => d.code === q.reportCode) : undefined;
+      if (definition === undefined) throw new NotFoundError(`report ${q.reportCode}`);
+      const format = definition.formats.includes('PDF') ? 'PDF' : 'XLSX';
+      const raw = runParameters(definition.code, 'TODAY', toBusinessDate(this.clock.now()), branchId);
+      await this.reports.exportScopeIn(tx, actor!, definition.code, raw, format);
+      const binding = { operationId: LIST_REPORT_SCHEDULE_RECIPIENTS, principalId: actor!.principalId, filters: { reportCode: definition.code, branchId } };
+      const after = q.cursor === undefined ? null : this.cursors.decode(q.cursor, binding);
+      if (definition.isBulk) return { data: [], page: { nextCursor: null, limit: q.limit, hasMore: false } };
+      const staff = [...(await this.staff.list(tx))].sort(byName);
+      const from = after === null ? 0 : staff.findIndex((s) => byName(s, { id: after['id'] ?? '', displayName: after['name'] ?? '' }) > 0);
+      const found: PrincipalRef[] = [];
+      for (const candidate of from === -1 ? [] : staff.slice(from)) {
+        if (found.length > q.limit) break;
+        if ((await this.reports.recipientScopeIn(tx, asRecipient(candidate.id), definition.code, raw, format)) !== null) found.push(candidate);
+      }
+      const rows = found.slice(0, q.limit);
+      const hasMore = found.length > q.limit;
+      const last = rows.at(-1);
+      return { data: rows, page: { nextCursor: hasMore && last !== undefined ? this.cursors.encode(binding, { name: last.displayName, id: last.id }) : null, limit: q.limit, hasMore } };
     });
   }
 

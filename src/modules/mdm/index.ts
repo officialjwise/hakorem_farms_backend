@@ -37,9 +37,9 @@ export { MasterDataRefs, type ReasonCodeView, type ToBaseRefusal, type PaymentMe
  * `EntitySheet` and registers it with `MdmImports.registerSheet` when it starts, as INV does for `OPENING_STOCK`; MDM
  * reads the file, runs the dry run and the all-or-none apply, and the sheet writes through its own module's services.
  */
-export { MdmImports } from './application/imports';
+export { MdmImports, type FolderDryRun, type FolderFileResult } from './application/imports';
 export { cached, readRows, type EntitySheet, type SheetCheck, type SheetRecords } from './application/import-sheets';
-export { duplicateErrors, type RowError, type SheetColumns } from './domain/imports';
+export { CUT_OVER_ORDER, duplicateErrors, type ImportEntity, type RowError, type SheetColumns } from './domain/imports';
 /**
  * B05x adds the location usage port (ADR-0051): a higher module that holds stock or documents at a branch or location
  * implements `LocationUsageCheck` and registers it with `LocationUsageRegistry.register` when it starts, as INV does;

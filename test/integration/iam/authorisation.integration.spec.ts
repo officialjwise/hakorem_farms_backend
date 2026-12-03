@@ -173,6 +173,8 @@ describe('deny by default: the handler walk (ADR-0017, security architecture sec
         'listReportDefinitions', 'runReport', 'listReportRuns', 'getReportRun',
         // B12 continued 9: the scheduled reports.
         'listReportSchedules', 'createReportSchedule', 'updateReportSchedule',
+        // B13 continued 4: who a scheduled report may be sent to (CR-068).
+        'listReportScheduleRecipients',
         // B12 continued 13: integrations and their API keys.
         'listIntegrations', 'createIntegration', 'getIntegration', 'updateIntegration', 'suspendIntegration', 'resumeIntegration',
         'listApiCredentials', 'createApiCredential', 'rotateApiCredential', 'revokeApiCredential',

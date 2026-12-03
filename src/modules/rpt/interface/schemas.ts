@@ -47,6 +47,14 @@ export const ReportPageQuery = z.strictObject({
   limit: z.coerce.number().int().min(1).max(100).default(25),
 });
 
+/** `listReportScheduleRecipients` (CR-068): the report, its branch and a page. */
+export const ReportRecipientQuery = z.strictObject({
+  reportCode: z.string().min(1).max(64),
+  branchId: z.uuid().optional(),
+  cursor: z.string().min(1).max(512).optional(),
+  limit: z.coerce.number().int().min(1).max(100).default(25),
+});
+
 /** A report's code as the path names it: the handler authorises first, then answers 404 for one it does not know. */
 export const ReportCodeParam = z.string().min(1).max(64);
 

@@ -1,5 +1,5 @@
 import type { Transaction } from '../../../platform/database/unit-of-work';
-import type { ImportJobFilters, ImportJobRecord, ImportStore, NamedRecord, NewImportJob, SheetLookups, StoredRowError } from '../application/import-store';
+import type { CodeListRow, ImportJobFilters, ImportJobRecord, ImportStore, NamedRecord, NewImportJob, SheetLookups, StoredRowError } from '../application/import-store';
 import type { RowError } from '../domain/imports';
 
 interface JobRow {
@@ -108,6 +108,29 @@ export class PgImportStore implements ImportStore {
       [jobId, after?.rowNo ?? null, after?.id ?? null, limit],
     );
     return rows.map((row) => ({ id: row.id, rowNo: row.row_no, column: row.column_name, message: row.message }));
+  }
+
+  async codeLists(tx: Transaction): Promise<readonly CodeListRow[]> {
+    const { rows } = await tx.query<CodeListRow>(
+      `SELECT list, code, name, note FROM (
+         SELECT 'BRANCH' AS list, b.code, b.name, '' AS note FROM mdm.branch b WHERE b.deleted_at IS NULL AND NOT b.is_test
+         UNION ALL SELECT 'LOCATION', l.code, l.name, b.code FROM mdm.location l JOIN mdm.branch b ON b.id = l.branch_id
+           WHERE l.deleted_at IS NULL AND b.deleted_at IS NULL AND NOT b.is_test
+         UNION ALL SELECT 'CATEGORY', c.code, c.name, '' FROM mdm.category c WHERE c.deleted_at IS NULL
+         UNION ALL SELECT 'UOM', u.code, u.name, u.kind FROM mdm.uom u
+         UNION ALL SELECT 'SPECIES', s.code, s.name, '' FROM mdm.species s WHERE s.deleted_at IS NULL
+         UNION ALL SELECT 'TAX_CATEGORY', t.code, t.name, '' FROM mdm.tax_category t WHERE t.deleted_at IS NULL
+         UNION ALL SELECT 'GRADE', g.code, g.name, s.code FROM mdm.grade g JOIN mdm.species s ON s.id = g.species_id WHERE g.deleted_at IS NULL
+         UNION ALL SELECT 'WEIGHT_BAND', w.code, w.min_kg::text || ' to ' || coalesce(w.max_kg::text, 'any') || ' kg', s.code
+           FROM mdm.weight_band w JOIN mdm.species s ON s.id = w.species_id WHERE w.deleted_at IS NULL
+         UNION ALL SELECT 'PRICE_LIST', p.code, p.name, p.kind FROM mdm.price_list p WHERE p.deleted_at IS NULL
+         UNION ALL SELECT 'CUSTOMER_TIER', t.code, t.name, '' FROM mdm.customer_tier t WHERE t.deleted_at IS NULL
+         UNION ALL SELECT 'PAYMENT_METHOD', m.code, m.name, m.kind FROM mdm.payment_method m WHERE m.deleted_at IS NULL
+         UNION ALL SELECT 'REASON_CODE', r.code, r.description, r.domain FROM mdm.reason_code r
+       ) lists
+       ORDER BY list, note, code`,
+    );
+    return rows;
   }
 }
 

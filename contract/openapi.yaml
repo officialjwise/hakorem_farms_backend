@@ -1,7 +1,7 @@
 openapi: "3.1.0"
 info:
   title: "HaKorem Farms Platform API"
-  version: "2.63.0"
+  version: "2.64.0"
   summary: "The only interface between the HaKorem Farms backend and its frontends."
   description: "Trading, stock, money and investor reporting for a livestock, meat and produce business in Ghana.\n\nThis contract was written by hand in backend session B1, before any endpoint exists, so the frontend can build against a mock server. From B2 the backend generates it from code and CI fails if the generated file differs from this one.\n\nConventions, which apply to every operation, are in `docs/API.md`. In brief:\n\n- Money is integer pesewas in fields named `...Pesewas`, never a float and never negative; each object that carries money also carries `currency`.\n\n- Weights are decimal strings in kilograms with three places (`...Kg`), quantities are decimal strings with three places, and every captured weight carries its `weightSource`.\n\n- Every state-changing request sends `Idempotency-Key`; cookie-authenticated ones also send `X-CSRF-Token`.\n\n- Lists use cursor pagination. Errors use one envelope that carries a `correlationId`.\n\n- Times are UTC in RFC 3339; business dates are calendar dates in Africa/Accra.\n\n- A business refusal is 422 with a stable code; an action that needs a second person returns 202 with `ApprovalPending`.\n\nChanges are versioned and recorded in `docs/CONTRACT_CHANGELOG.md`."
   contact:
@@ -83911,6 +83911,97 @@ paths:
           $ref: "#/components/responses/RateLimited"
         "500":
           $ref: "#/components/responses/InternalError"
+  "/report-schedules/recipients":
+    get:
+      operationId: listReportScheduleRecipients
+      tags:
+        - rpt
+      summary: "List who a scheduled report may be sent to"
+      description: "FR-RPT-006, CR-068 (2.64.0). The active staff who may be sent `reportCode` at `branchId` (or, without it, wherever the report reads), judged exactly as `createReportSchedule` judges each recipient: they may run and export the report there now. Ids and display names only, in name order, so a schedule's maker who may not read staff accounts (`iam.user.read`) can choose recipients. The caller must manage schedules at the branch and be able to run and export the report there themselves, as a schedule's maker must (403 otherwise); a report the API does not know is 404. A bulk report is never scheduled, so it lists nobody. Who qualifies can change before the schedule is made: `createReportSchedule` judges again.\n\nPermission: `rpt.schedule.manage`."
+      x-permission: rpt.schedule.manage
+      x-error-codes:
+        - VALIDATION_FAILED
+        - UNAUTHENTICATED
+        - FORBIDDEN
+        - NOT_FOUND
+        - RATE_LIMITED
+      parameters:
+        - name: reportCode
+          in: query
+          required: true
+          description: "The report to be scheduled, as `listReportDefinitions` names it."
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 64
+        - name: branchId
+          in: query
+          required: false
+          description: "The schedule's branch. Left out, a schedule at no branch."
+          schema:
+            type: string
+            format: uuid
+        - name: cursor
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: limit
+          in: query
+          required: false
+          schema:
+            $ref: "#/components/schemas/PageLimit"
+      security:
+        - staffSession: []
+        - apiKey: []
+      responses:
+        "200":
+          description: OK
+          headers:
+            X-Correlation-Id:
+              $ref: "#/components/headers/CorrelationId"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PrincipalRefPage"
+              examples:
+                default:
+                  value:
+                    data:
+                      - id: "019a7a86-5a1c-7c0e-9b7d-3c2e8f6a1d42"
+                        displayName: "Abena Owusu"
+                      - id: "019a7a86-3046-711a-a652-1a7389f79351"
+                        displayName: "Akua Mensah"
+                      - id: "019a7a86-7b2e-7d14-8a3f-5e1c9d0b2a63"
+                        displayName: "Efua Sarpong"
+                      - id: "019a7a86-9c40-7e25-9b51-6f2dae1c3b74"
+                        displayName: "Kwame Asante"
+                      - id: "019a7a86-bd52-7f36-8c62-7a3ebf2d4c85"
+                        displayName: "Yaw Boateng"
+                    page:
+                      nextCursor: null
+                      limit: 25
+                      hasMore: false
+                empty:
+                  summary: "Nothing matches: no rows and no next page"
+                  value:
+                    data: []
+                    page:
+                      nextCursor: null
+                      limit: 25
+                      hasMore: false
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthenticated"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        "500":
+          $ref: "#/components/responses/InternalError"
   "/report-schedules/{id}":
     patch:
       operationId: updateReportSchedule
@@ -109897,6 +109988,19 @@ components:
       required:
         - version
       additionalProperties: false
+    PrincipalRefPage:
+      type: object
+      description: "A page of `PrincipalRef` results: people by id and display name only (CR-068)."
+      properties:
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/PrincipalRef"
+        page:
+          $ref: "#/components/schemas/PageInfo"
+      required:
+        - data
+        - page
     ReportSchedulePage:
       type: object
       description: "A page of `ReportSchedule` results."

@@ -12,7 +12,7 @@ import { Idempotency } from '../../platform/idempotency/idempotency';
 import { CLOCK, LOGGER, REPORT_UNIT_OF_WORK } from '../../platform/platform.module';
 import { FileStore } from '../../platform/storage/file-store';
 import { Settings } from '../../platform/settings/settings';
-import { Authoriser, IamModule, PRINCIPAL_NAMES, type PrincipalNames } from '../iam';
+import { ACTIVE_STAFF, Authoriser, IamModule, PRINCIPAL_NAMES, type ActiveStaff, type PrincipalNames } from '../iam';
 import { MasterDataRefs, MdmModule } from '../mdm';
 import { PurchaseOrders, PurModule } from '../pur';
 import { DASHBOARD_STORE, type DashboardStore } from './application/dashboard-store';
@@ -77,8 +77,9 @@ import type { Logger } from 'pino';
         audit: AuditTrail,
         cursors: Cursors,
         clock: Clock,
-      ) => new ReportSchedules(uow, store, reportStore, reports, authoriser, names, idempotency, audit, cursors, clock),
-      inject: [UnitOfWork, SCHEDULE_STORE, REPORT_STORE, Reports, Authoriser, PRINCIPAL_NAMES, Idempotency, AuditTrail, Cursors, CLOCK],
+        staff: ActiveStaff,
+      ) => new ReportSchedules(uow, store, reportStore, reports, authoriser, names, idempotency, audit, cursors, clock, staff),
+      inject: [UnitOfWork, SCHEDULE_STORE, REPORT_STORE, Reports, Authoriser, PRINCIPAL_NAMES, Idempotency, AuditTrail, Cursors, CLOCK, ACTIVE_STAFF],
     },
     {
       provide: Reports,

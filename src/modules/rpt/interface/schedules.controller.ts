@@ -5,9 +5,10 @@ import type { Actor } from '../../../platform/context/request-context';
 import { CurrentActor } from '../../../platform/http/actor-param';
 import { IdempotencyKeyHeader, Operation } from '../../../platform/http/operation';
 import { zodPipe } from '../../../platform/http/validation';
+import type { PrincipalRef } from '../../iam';
 import { ReportSchedules, SCHEDULE_MANAGE, SCHEDULE_READ, type ReportScheduleView } from '../application/report-schedules';
 import type { Page } from '../application/reports';
-import { ReportPageQuery, ReportScheduleCreate, ReportScheduleIdParam, ReportScheduleUpdate } from './schemas';
+import { ReportPageQuery, ReportRecipientQuery, ReportScheduleCreate, ReportScheduleIdParam, ReportScheduleUpdate } from './schemas';
 
 const READ = { access: 'SESSION', realms: ['STAFF'], idempotent: false, csrf: false, rateLimit: 'console' } as const;
 const WRITE = { access: 'SESSION', realms: ['STAFF'], idempotent: true, csrf: true, rateLimit: 'console' } as const;
@@ -21,6 +22,12 @@ export class SchedulesController {
   @Operation({ operationId: 'listReportSchedules', ...READ, permission: SCHEDULE_READ })
   listReportSchedules(@CurrentActor() actor: Actor | undefined, @Query(zodPipe(ReportPageQuery)) q: z.infer<typeof ReportPageQuery>): Promise<Page<ReportScheduleView>> {
     return this.schedules.list(actor, q);
+  }
+
+  @Get('report-schedules/recipients')
+  @Operation({ operationId: 'listReportScheduleRecipients', ...READ, permission: SCHEDULE_MANAGE })
+  listReportScheduleRecipients(@CurrentActor() actor: Actor | undefined, @Query(zodPipe(ReportRecipientQuery)) q: z.infer<typeof ReportRecipientQuery>): Promise<Page<PrincipalRef>> {
+    return this.schedules.recipients(actor, q);
   }
 
   @Post('report-schedules')
