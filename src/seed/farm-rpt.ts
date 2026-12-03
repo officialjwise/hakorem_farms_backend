@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import type { INestApplicationContext } from '@nestjs/common';
 import { createUuidV7Generator, toBusinessDate, type Clock } from '@hakorem/kernel';
 import type pg from 'pg';
+import { DataSubjectRequests } from '../modules/aud';
 import { Capital } from '../modules/cap';
 import { OverheadAllocations } from '../modules/cst';
 import { MdmImports } from '../modules/mdm';
@@ -23,8 +24,9 @@ import type { ServiceSeedUnit } from './seed-unit';
  * - **A CST allocation run:** the Accountant spreads a week's pen labour over the animals in the goat and sheep pens by
  *   head-days, and the Manager posts it (a second person, ADR-0102), capitalised through inventory with its journal.
  * - **The daily exception report for the seed's day:** a second feed order to Awutu by the same Manager just under the
- *   approval limit (with the purchasing seed's, a split order, case 27) and a product export (case 9), both real and
- *   swept from their records; and one invented source event of each event type the projector reads, with the
+ *   approval limit (with the purchasing seed's, a split order, case 27), a product export (case 9) and a deletion of
+ *   Ama Serwaa's personal data asked for by the Accountant and waiting for a second person (case 87, ADR-0121; nothing
+ *   is erased), all real and swept from their records; and one invented source event of each event type the projector reads, with the
  *   variants that raise the remaining kinds (a reused receipt token, tenders that differ, a payment within a day of a
  *   payout change, an address letting three checkouts lapse), so at least one item of every kind is on the report.
  *   The invented events are classified as the projector classifies the outbox's and kept in RPT's projection only,
@@ -37,6 +39,8 @@ export const SEED_PORTAL_INVESTORS = ['Ama Owusu-Ansah', 'Kofi Ampofo'] as const
 export const SEED_LABOUR_RUN = { totalPesewas: 35_000n, days: 7, location: 'PENS' } as const;
 /** The second feed order: the same 4 bags at GHS 450.00, so each order is just under the GHS 2,000.00 limit. */
 export const SEED_SPLIT_ORDER = { qtyOrdered: '4.000', unitPricePesewas: 45_000 } as const;
+/** The customer whose data's deletion the seed asks for and leaves waiting for a second person (ADR-0121). */
+export const SEED_DELETION_SUBJECT = 'Ama Serwaa (SEED)';
 
 const key = (...parts: string[]): string => `seed:rpt:${parts.join(':')}`;
 const DAY_MS = 86_400_000;
@@ -146,6 +150,16 @@ export function farmSeedRpt(): ServiceSeedUnit {
       });
       await staff.as('manager', (manager) => app.get(MdmImports).export(manager, { entity: 'PRODUCT', format: 'XLSX' }, key('products-export')));
       records += 2;
+
+      // A deletion of a customer's data asked for by phone, identity seen, waiting for a second person (case 87).
+      const requests = app.get(DataSubjectRequests);
+      const subjectId = await one('SELECT id FROM mdm.customer WHERE name = $1', SEED_DELETION_SUBJECT);
+      await staff.as('accountant', async (accountant) => {
+        const logged = await requests.create(accountant, { kind: 'DELETION', subjectType: 'CUSTOMER', subjectId, receivedVia: 'Phone call to the farm office (SEED)', receivedAt: clock.now().toISOString() }, key('data-request'));
+        await requests.verify(accountant, logged.body.id, { method: 'REGISTERED_PHONE_CODE', note: 'Code sent to the registered number and read back (SEED)' }, key('data-request', 'verify'));
+        await requests.process(accountant, logged.body.id, key('data-request', 'process'));
+      });
+      records += 1;
 
       // The invented source events, one of each type the projector reads, and the variants for the remaining kinds.
       const branch = await one('SELECT id FROM mdm.branch WHERE code = $1', 'DDW');
