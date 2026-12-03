@@ -46,6 +46,8 @@ import { UqrQrCodes } from './infrastructure/uqr-qr-codes';
 import { PRINCIPAL_NAMES } from './application/principal-names';
 import { STAFF_SESSIONS_SEEN } from './application/staff-sessions-seen';
 import { ACTIVE_STAFF } from './application/active-staff';
+import { CUSTOMER_LOGINS } from './application/customer-logins';
+import { PgCustomerLogins } from './infrastructure/pg-customer-logins';
 import { RedisLoginThrottle } from './infrastructure/redis-login-throttle';
 import { AccessController } from './interface/access.controller';
 import { ApprovalsController } from './interface/approvals.controller';
@@ -99,6 +101,7 @@ const BREACHED_LOOKUP_TIMEOUT_MS = 2_000;
     { provide: PRINCIPAL_NAMES, useClass: PgPrincipalNames },
     { provide: STAFF_SESSIONS_SEEN, useClass: PgStaffSessionsSeen },
     { provide: ACTIVE_STAFF, useClass: PgActiveStaff },
+    { provide: CUSTOMER_LOGINS, useClass: PgCustomerLogins },
     { provide: QR_CODES, useClass: UqrQrCodes },
     {
       provide: PASSWORD_HASHER,
@@ -237,6 +240,6 @@ const BREACHED_LOOKUP_TIMEOUT_MS = 2_000;
     AuthenticationGuard,
     { provide: APP_GUARD, useExisting: AuthenticationGuard },
   ],
-  exports: [Authoriser, Approvals, ScopeNamesRegistry, PRINCIPAL_NAMES, STAFF_SESSIONS_SEEN, ACTIVE_STAFF, AccessAdmin, ApiCredentials],
+  exports: [Authoriser, Approvals, ScopeNamesRegistry, PRINCIPAL_NAMES, STAFF_SESSIONS_SEEN, ACTIVE_STAFF, CUSTOMER_LOGINS, AccessAdmin, ApiCredentials],
 })
 export class IamModule {}

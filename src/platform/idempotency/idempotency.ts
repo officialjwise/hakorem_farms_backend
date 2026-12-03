@@ -97,4 +97,14 @@ export class Idempotency {
       [id, response.status, JSON.stringify(response.body ?? null)],
     );
   }
+
+  /**
+   * The retention job's purge of keys claimed before `cutoff` (the IDEMPOTENCY_KEY policy, ADR-0121), whatever their
+   * expiry: a stored response may name a person, so it is not kept past its policy. The worker's own purge of expired
+   * keys (ADR-0014) runs beside it.
+   */
+  async purgeIn(tx: Transaction, cutoff: Date): Promise<number> {
+    const { rowCount } = await tx.query('DELETE FROM platform.idempotency_key WHERE created_at < $1', [cutoff]);
+    return rowCount ?? 0;
+  }
 }

@@ -217,6 +217,10 @@ export const VALID_BODY: Readonly<Record<string, object>> = {
   updateWebhookEndpoint: { version: 1, status: 'PAUSED' },
   // B12 continued 15: a period exported in the neutral format.
   createAccountingExport: { periodId: randomUUID(), format: 'CSV_GENERIC_JOURNAL' },
+  updateRetentionPolicy: { version: 1, retainMonths: 24 },
+  createDataSubjectRequest: { kind: 'EXPORT', subjectType: 'CUSTOMER', subjectId: randomUUID(), receivedVia: 'Phone call to the farm office', receivedAt: '2026-01-05T10:00:00Z' },
+  verifyDataSubjectIdentity: { method: 'PHOTO_ID_IN_PERSON', note: 'Ghana card seen at the counter' },
+  rejectDataSubjectRequest: { reason: 'The caller could not answer the account questions' },
   // B10 continued 4: one link of a quote version revoked with its reason.
   revokeQuoteLink: { reason: 'Sent to the wrong WhatsApp number' },
   draftSupplierClaimCreditNote: { originalInvoiceId: randomUUID(), supplierInvoiceNo: 'APF-CN-0701', invoiceDate: '2026-11-17' },

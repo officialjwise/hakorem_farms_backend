@@ -1,0 +1,186 @@
+operationId: listDataSubjectRequests
+tags:
+  - aud
+summary: "List data-subject requests"
+description: "Retention and data-subject requests (FR-AUD-009, FR-AUD-010, ADR-0121, 2.65.0). Every data-subject request, newest first, filtered by `status` and `kind`. `subject` names the person as their holder knows them (`Erased customer` once erased). Never offered to an integration's key.\n\nPermission: `aud.data_request.read`."
+x-permission: aud.data_request.read
+x-error-codes:
+  - VALIDATION_FAILED
+  - UNAUTHENTICATED
+  - FORBIDDEN
+  - PASSWORD_CHANGE_REQUIRED
+  - TOTP_ENROLMENT_REQUIRED
+  - RATE_LIMITED
+parameters:
+  - name: status
+    in: query
+    required: false
+    schema:
+      type: string
+  - name: kind
+    in: query
+    required: false
+    schema:
+      type: string
+  - name: cursor
+    in: query
+    required: false
+    schema:
+      type: string
+  - name: limit
+    in: query
+    required: false
+    schema:
+      $ref: "#/components/schemas/PageLimit"
+security:
+  - staffSession: []
+responses:
+  "200":
+    description: OK
+    headers:
+      X-Correlation-Id:
+        $ref: "#/components/headers/CorrelationId"
+    content:
+      application/json:
+        schema:
+          $ref: "#/components/schemas/DataSubjectRequestPage"
+        examples:
+          default:
+            value:
+              data:
+                - id: "019a7a9f-3387-7007-9540-094ef016822c"
+                  requestNo: DSR-2026-DDW-000011
+                  kind: EXPORT
+                  subjectType: CUSTOMER
+                  subject:
+                    id: "019a7a87-a37a-77c3-acfc-850d3e43fdeb"
+                    displayName: "Kofi Agyeman"
+                  status: COMPLETED
+                  receivedAt: "2026-11-01T11:00:00Z"
+                  receivedVia: "Storefront account"
+                  dueBy: "2026-12-01"
+                  identityVerifiedBy:
+                    id: "019a7a86-4f35-7afd-b035-b8ab03a83188"
+                    displayName: "Kwabena Owusu"
+                  approvalRequestId: null
+                  retainedCategories: []
+                  exportFileId: "019a7a9f-5276-79eb-af23-a78669c72064"
+                  completedAt: "2026-11-04T15:00:00Z"
+                  rejectionReason: null
+                - id: "019a7a9f-7165-73ce-b907-45bde378be9b"
+                  requestNo: DSR-2026-DDW-000012
+                  kind: DELETION
+                  subjectType: CUSTOMER
+                  subject:
+                    id: "019a7a87-c269-71a7-b6df-2344b7f49c22"
+                    displayName: "Asantewaa Chop Bar"
+                  status: PENDING_APPROVAL
+                  receivedAt: "2026-11-03T11:00:00Z"
+                  receivedVia: "Email to hello@hakoremfarms.com"
+                  dueBy: "2026-12-03"
+                  identityVerifiedBy:
+                    id: "019a7a86-4f35-7afd-b035-b8ab03a83188"
+                    displayName: "Kwabena Owusu"
+                  approvalRequestId: "019a7a9f-9054-7db2-82ea-e3f55d295cd3"
+                  retainedCategories:
+                    - FINANCIAL_DOCUMENT
+                    - AUDIT_EVENT
+                  exportFileId: null
+                  completedAt: null
+                  rejectionReason: null
+                - id: "019a7a9f-af43-7795-9ccd-822cd6dafb0a"
+                  requestNo: DSR-2026-DDW-000013
+                  kind: CORRECTION
+                  subjectType: CUSTOMER
+                  subject:
+                    id: "019a7a87-e158-7b8a-80c2-c17c31a53a5a"
+                    displayName: "Grace Nyarko"
+                  status: COMPLETED
+                  receivedAt: "2026-11-05T11:00:00Z"
+                  receivedVia: "In person at the shop"
+                  dueBy: "2026-12-05"
+                  identityVerifiedBy:
+                    id: "019a7a86-4f35-7afd-b035-b8ab03a83188"
+                    displayName: "Kwabena Owusu"
+                  approvalRequestId: null
+                  retainedCategories: []
+                  exportFileId: null
+                  completedAt: "2026-11-08T15:00:00Z"
+                  rejectionReason: null
+                - id: "019a7a9f-ce32-7179-a6b1-2064508b9942"
+                  requestNo: DSR-2026-DDW-000014
+                  kind: DELETION
+                  subjectType: CUSTOMER
+                  subject:
+                    id: "019a7a88-0047-756e-9aa6-5fb3ab56d891"
+                    displayName: "Emmanuel Tetteh"
+                  status: VERIFYING
+                  receivedAt: "2026-11-07T11:00:00Z"
+                  receivedVia: "Storefront account"
+                  dueBy: "2026-12-07"
+                  identityVerifiedBy:
+                    id: "019a7a86-4f35-7afd-b035-b8ab03a83188"
+                    displayName: "Kwabena Owusu"
+                  approvalRequestId: null
+                  retainedCategories: []
+                  exportFileId: null
+                  completedAt: null
+                  rejectionReason: null
+                - id: "019a7a9f-ed21-7b5c-b094-be9bca3c3779"
+                  requestNo: DSR-2026-DDW-000015
+                  kind: EXPORT
+                  subjectType: CUSTOMER
+                  subject:
+                    id: "019a7a88-1f36-7f51-a489-fdeb250776c9"
+                    displayName: "Osu Fresh Mart"
+                  status: RECEIVED
+                  receivedAt: "2026-11-09T11:00:00Z"
+                  receivedVia: "Email to hello@hakoremfarms.com"
+                  dueBy: "2026-12-09"
+                  identityVerifiedBy: null
+                  approvalRequestId: null
+                  retainedCategories: []
+                  exportFileId: null
+                  completedAt: null
+                  rejectionReason: null
+                - id: "019a7aa0-0c10-7540-8a78-5cd343edd5b1"
+                  requestNo: DSR-2026-DDW-000016
+                  kind: EXPORT
+                  subjectType: CUSTOMER
+                  subject:
+                    id: "019a7a88-3e25-7935-be6d-9c229eb81500"
+                    displayName: "Salomey Adjei"
+                  status: REJECTED
+                  receivedAt: "2026-11-11T11:00:00Z"
+                  receivedVia: "In person at the shop"
+                  dueBy: "2026-12-11"
+                  identityVerifiedBy:
+                    id: "019a7a86-4f35-7afd-b035-b8ab03a83188"
+                    displayName: "Kwabena Owusu"
+                  approvalRequestId: null
+                  retainedCategories: []
+                  exportFileId: null
+                  completedAt: null
+                  rejectionReason: "Requester could not confirm the registered phone number"
+              page:
+                nextCursor: eyJpZCI6IjAxOWE3YyJ9
+                limit: 25
+                hasMore: true
+          empty:
+            summary: "Nothing matches: no rows and no next page"
+            value:
+              data: []
+              page:
+                nextCursor: null
+                limit: 25
+                hasMore: false
+  "400":
+    $ref: "#/components/responses/BadRequest"
+  "401":
+    $ref: "#/components/responses/Unauthenticated"
+  "403":
+    $ref: "#/components/responses/Forbidden"
+  "429":
+    $ref: "#/components/responses/RateLimited"
+  "500":
+    $ref: "#/components/responses/InternalError"

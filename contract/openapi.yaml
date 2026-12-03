@@ -1,7 +1,7 @@
 openapi: "3.1.0"
 info:
   title: "HaKorem Farms Platform API"
-  version: "2.64.0"
+  version: "2.65.0"
   summary: "The only interface between the HaKorem Farms backend and its frontends."
   description: "Trading, stock, money and investor reporting for a livestock, meat and produce business in Ghana.\n\nThis contract was written by hand in backend session B1, before any endpoint exists, so the frontend can build against a mock server. From B2 the backend generates it from code and CI fails if the generated file differs from this one.\n\nConventions, which apply to every operation, are in `docs/API.md`. In brief:\n\n- Money is integer pesewas in fields named `...Pesewas`, never a float and never negative; each object that carries money also carries `currency`.\n\n- Weights are decimal strings in kilograms with three places (`...Kg`), quantities are decimal strings with three places, and every captured weight carries its `weightSource`.\n\n- Every state-changing request sends `Idempotency-Key`; cookie-authenticated ones also send `X-CSRF-Token`.\n\n- Lists use cursor pagination. Errors use one envelope that carries a `correlationId`.\n\n- Times are UTC in RFC 3339; business dates are calendar dates in Africa/Accra.\n\n- A business refusal is 422 with a stable code; an action that needs a second person returns 202 with `ApprovalPending`.\n\nChanges are versioned and recorded in `docs/CONTRACT_CHANGELOG.md`."
   contact:
@@ -5200,8 +5200,16 @@ paths:
       tags:
         - aud
       summary: "List data retention policies"
-      description: "Permission: `aud.retention.read`."
+      description: "Retention and data-subject requests (FR-AUD-009, FR-AUD-010, ADR-0121, 2.65.0). How long each category of data is kept and what happens after (DATA_CLASSIFICATION section 4.2), ordered by category. A category a deletion request cannot remove (`blocksDeletionRequest`) is kept at least 84 months and archived offline or kept. The daily `retention` job runs each `PURGE` or `ANONYMISE` policy whose category has a registered target past its period, on rows that are not financial, stock, audit or document rows, and records the run. Never offered to an integration's key.\n\nPermission: `aud.retention.read`."
       x-permission: aud.retention.read
+      x-error-codes:
+        - VALIDATION_FAILED
+        - UNAUTHENTICATED
+        - FORBIDDEN
+        - PASSWORD_CHANGE_REQUIRED
+        - TOTP_ENROLMENT_REQUIRED
+        - RATE_LIMITED
+        - NOT_FOUND
       parameters:
         - name: cursor
           in: query
@@ -5215,7 +5223,6 @@ paths:
             $ref: "#/components/schemas/PageLimit"
       security:
         - staffSession: []
-        - apiKey: []
       responses:
         "200":
           description: OK
@@ -5230,58 +5237,58 @@ paths:
                 default:
                   value:
                     data:
-                      - id: "019a7a9e-79ed-74b3-b9eb-540215f0ccdf"
-                        dataCategory: FINANCIAL_DOCUMENT
-                        classification: CONFIDENTIAL
-                        retainMonths: 72
-                        actionAfter: ARCHIVE_OFFLINE
-                        legalBasis: "Tax record-keeping duty"
-                        blocksDeletionRequest: true
-                        version: 1
-                      - id: "019a7a9e-98dc-7e96-83ce-f2398fa16b17"
+                      - id: "01900000-0000-7000-8000-000000000702"
                         dataCategory: AUDIT_EVENT
                         classification: CONFIDENTIAL
-                        retainMonths: 72
+                        retainMonths: 84
                         actionAfter: ARCHIVE_OFFLINE
-                        legalBasis: "Dispute investigation and tax record-keeping"
+                        legalBasis: "Evidence for disputes and the tax records; personal fields made unreadable by destroying the subject key (ADR-0022)"
                         blocksDeletionRequest: true
                         version: 1
-                      - id: "019a7a9e-b7cb-7879-9db2-90710952094e"
+                      - id: "01900000-0000-7000-8000-000000000707"
+                        dataCategory: CART
+                        classification: CONFIDENTIAL
+                        retainMonths: 1
+                        actionAfter: PURGE
+                        legalBasis: "Operational only: purged 30 days after the last update (DC-23)"
+                        blocksDeletionRequest: false
+                        version: 1
+                      - id: "01900000-0000-7000-8000-000000000706"
                         dataCategory: CUSTOMER_PROFILE
                         classification: CONFIDENTIAL
                         retainMonths: 36
                         actionAfter: ANONYMISE
-                        legalBasis: "Contract; purpose limitation under the Data Protection Act"
+                        legalBasis: "Contract; kept no longer than needed (Act 843 section 24), 36 months after the last order (DC-20)"
                         blocksDeletionRequest: false
                         version: 1
-                      - id: "019a7a9e-d6ba-725d-a795-2ea88303a786"
-                        dataCategory: CART
-                        classification: INTERNAL
-                        retainMonths: 1
-                        actionAfter: PURGE
-                        legalBasis: "Operational only"
-                        blocksDeletionRequest: false
+                      - id: "01900000-0000-7000-8000-000000000705"
+                        dataCategory: DELIVERY_EVIDENCE
+                        classification: CONFIDENTIAL
+                        retainMonths: 84
+                        actionAfter: ARCHIVE_OFFLINE
+                        legalBasis: "Proof of delivery kept with the delivery note (DC-21, DC-34, limit L-1)"
+                        blocksDeletionRequest: true
                         version: 1
-                      - id: "019a7a9e-f5a9-7c40-b179-ccdffcb445bd"
+                      - id: "01900000-0000-7000-8000-000000000701"
+                        dataCategory: FINANCIAL_DOCUMENT
+                        classification: CONFIDENTIAL
+                        retainMonths: 84
+                        actionAfter: ARCHIVE_OFFLINE
+                        legalBasis: "Tax records kept at least six years; destroyed only with the Commissioner-General's written permission (COMPLIANCE section 7)"
+                        blocksDeletionRequest: true
+                        version: 1
+                      - id: "01900000-0000-7000-8000-000000000708"
                         dataCategory: IDEMPOTENCY_KEY
                         classification: INTERNAL
                         retainMonths: 1
                         actionAfter: PURGE
-                        legalBasis: "Operational only"
-                        blocksDeletionRequest: false
-                        version: 1
-                      - id: "019a7a9f-1498-7624-8b5c-6b177665e3f5"
-                        dataCategory: NOTIFICATION_BODY
-                        classification: CONFIDENTIAL
-                        retainMonths: 12
-                        actionAfter: PURGE
-                        legalBasis: "Proof of what was sent"
+                        legalBasis: "Operational only: a replayed request is answered while its key lives (ADR-0014, DC-16)"
                         blocksDeletionRequest: false
                         version: 1
                     page:
-                      nextCursor: null
-                      limit: 25
-                      hasMore: false
+                      nextCursor: eyJjYXRlZ29yeSI6Ik5PVElGSUNBVElPTl9CT0RZIn0.c2lnbmF0dXJl
+                      limit: 6
+                      hasMore: true
                 empty:
                   summary: "Nothing matches: no rows and no next page"
                   value:
@@ -5306,8 +5313,23 @@ paths:
       tags:
         - aud
       summary: "Change a retention policy"
-      description: "Permission: `aud.retention.manage`.\n\nRequires step-up: a TOTP code entered within the last five minutes on this session."
+      description: "Retention and data-subject requests (FR-AUD-009, FR-AUD-010, ADR-0121, 2.65.0). Changes the period, the action or the legal basis of one policy at the `version` read (409 `VERSION_CONFLICT` otherwise). A category a deletion request cannot remove keeps at least 84 months and `ARCHIVE_OFFLINE` or `KEEP`: 422 `RETENTION_POLICY_INVALID` names `STATUTORY_MINIMUM` or `STATUTORY_ACTION`, and the database holds the same rule. Audited with before and after; every change is on the daily exception report as `DATA_PROTECTION` (abuse case 88). Never offered to an integration's key.\n\nPermission: `aud.retention.manage`.\n\nRequires step-up: a TOTP code entered within the last five minutes on this session."
       x-permission: aud.retention.manage
+      x-error-codes:
+        - VALIDATION_FAILED
+        - IDEMPOTENCY_KEY_REQUIRED
+        - IDEMPOTENCY_KEY_REUSED
+        - UNAUTHENTICATED
+        - FORBIDDEN
+        - CSRF_TOKEN_INVALID
+        - ORIGIN_NOT_ALLOWED
+        - PASSWORD_CHANGE_REQUIRED
+        - TOTP_ENROLMENT_REQUIRED
+        - STEP_UP_REQUIRED
+        - NOT_FOUND
+        - VERSION_CONFLICT
+        - RETENTION_POLICY_INVALID
+        - RATE_LIMITED
       x-requires-step-up: true
       parameters:
         - name: id
@@ -5320,7 +5342,6 @@ paths:
         - $ref: "#/components/parameters/CsrfToken"
       security:
         - staffSession: []
-        - apiKey: []
       requestBody:
         required: true
         content:
@@ -5328,7 +5349,8 @@ paths:
             schema:
               $ref: "#/components/schemas/RetentionPolicyUpdate"
             example:
-              version: 3
+              version: 1
+              retainMonths: 24
       responses:
         "200":
           description: OK
@@ -5340,14 +5362,14 @@ paths:
               schema:
                 $ref: "#/components/schemas/RetentionPolicy"
               example:
-                id: "019a7a9e-79ed-74b3-b9eb-540215f0ccdf"
-                dataCategory: FINANCIAL_DOCUMENT
+                id: "01900000-0000-7000-8000-000000000706"
+                dataCategory: CUSTOMER_PROFILE
                 classification: CONFIDENTIAL
-                retainMonths: 72
-                actionAfter: ARCHIVE_OFFLINE
-                legalBasis: "Tax record-keeping duty"
-                blocksDeletionRequest: true
-                version: 1
+                retainMonths: 24
+                actionAfter: ANONYMISE
+                legalBasis: "Contract; kept no longer than needed (Act 843 section 24), 36 months after the last order (DC-20)"
+                blocksDeletionRequest: false
+                version: 2
         "400":
           $ref: "#/components/responses/BadRequest"
         "401":
@@ -5370,8 +5392,15 @@ paths:
       tags:
         - aud
       summary: "List data-subject requests"
-      description: "Permission: `aud.data_request.read`."
+      description: "Retention and data-subject requests (FR-AUD-009, FR-AUD-010, ADR-0121, 2.65.0). Every data-subject request, newest first, filtered by `status` and `kind`. `subject` names the person as their holder knows them (`Erased customer` once erased). Never offered to an integration's key.\n\nPermission: `aud.data_request.read`."
       x-permission: aud.data_request.read
+      x-error-codes:
+        - VALIDATION_FAILED
+        - UNAUTHENTICATED
+        - FORBIDDEN
+        - PASSWORD_CHANGE_REQUIRED
+        - TOTP_ENROLMENT_REQUIRED
+        - RATE_LIMITED
       parameters:
         - name: status
           in: query
@@ -5395,7 +5424,6 @@ paths:
             $ref: "#/components/schemas/PageLimit"
       security:
         - staffSession: []
-        - apiKey: []
       responses:
         "200":
           description: OK
@@ -5411,7 +5439,7 @@ paths:
                   value:
                     data:
                       - id: "019a7a9f-3387-7007-9540-094ef016822c"
-                        requestNo: DSR-2026-0011
+                        requestNo: DSR-2026-DDW-000011
                         kind: EXPORT
                         subjectType: CUSTOMER
                         subject:
@@ -5420,7 +5448,7 @@ paths:
                         status: COMPLETED
                         receivedAt: "2026-11-01T11:00:00Z"
                         receivedVia: "Storefront account"
-                        dueBy: "2026-12-30"
+                        dueBy: "2026-12-01"
                         identityVerifiedBy:
                           id: "019a7a86-4f35-7afd-b035-b8ab03a83188"
                           displayName: "Kwabena Owusu"
@@ -5430,7 +5458,7 @@ paths:
                         completedAt: "2026-11-04T15:00:00Z"
                         rejectionReason: null
                       - id: "019a7a9f-7165-73ce-b907-45bde378be9b"
-                        requestNo: DSR-2026-0012
+                        requestNo: DSR-2026-DDW-000012
                         kind: DELETION
                         subjectType: CUSTOMER
                         subject:
@@ -5439,7 +5467,7 @@ paths:
                         status: PENDING_APPROVAL
                         receivedAt: "2026-11-03T11:00:00Z"
                         receivedVia: "Email to hello@hakoremfarms.com"
-                        dueBy: "2026-12-30"
+                        dueBy: "2026-12-03"
                         identityVerifiedBy:
                           id: "019a7a86-4f35-7afd-b035-b8ab03a83188"
                           displayName: "Kwabena Owusu"
@@ -5451,7 +5479,7 @@ paths:
                         completedAt: null
                         rejectionReason: null
                       - id: "019a7a9f-af43-7795-9ccd-822cd6dafb0a"
-                        requestNo: DSR-2026-0013
+                        requestNo: DSR-2026-DDW-000013
                         kind: CORRECTION
                         subjectType: CUSTOMER
                         subject:
@@ -5460,7 +5488,7 @@ paths:
                         status: COMPLETED
                         receivedAt: "2026-11-05T11:00:00Z"
                         receivedVia: "In person at the shop"
-                        dueBy: "2026-12-30"
+                        dueBy: "2026-12-05"
                         identityVerifiedBy:
                           id: "019a7a86-4f35-7afd-b035-b8ab03a83188"
                           displayName: "Kwabena Owusu"
@@ -5470,7 +5498,7 @@ paths:
                         completedAt: "2026-11-08T15:00:00Z"
                         rejectionReason: null
                       - id: "019a7a9f-ce32-7179-a6b1-2064508b9942"
-                        requestNo: DSR-2026-0014
+                        requestNo: DSR-2026-DDW-000014
                         kind: DELETION
                         subjectType: CUSTOMER
                         subject:
@@ -5479,7 +5507,7 @@ paths:
                         status: VERIFYING
                         receivedAt: "2026-11-07T11:00:00Z"
                         receivedVia: "Storefront account"
-                        dueBy: "2026-12-30"
+                        dueBy: "2026-12-07"
                         identityVerifiedBy:
                           id: "019a7a86-4f35-7afd-b035-b8ab03a83188"
                           displayName: "Kwabena Owusu"
@@ -5489,7 +5517,7 @@ paths:
                         completedAt: null
                         rejectionReason: null
                       - id: "019a7a9f-ed21-7b5c-b094-be9bca3c3779"
-                        requestNo: DSR-2026-0015
+                        requestNo: DSR-2026-DDW-000015
                         kind: EXPORT
                         subjectType: CUSTOMER
                         subject:
@@ -5498,7 +5526,7 @@ paths:
                         status: RECEIVED
                         receivedAt: "2026-11-09T11:00:00Z"
                         receivedVia: "Email to hello@hakoremfarms.com"
-                        dueBy: "2026-12-30"
+                        dueBy: "2026-12-09"
                         identityVerifiedBy: null
                         approvalRequestId: null
                         retainedCategories: []
@@ -5506,7 +5534,7 @@ paths:
                         completedAt: null
                         rejectionReason: null
                       - id: "019a7aa0-0c10-7540-8a78-5cd343edd5b1"
-                        requestNo: DSR-2026-0016
+                        requestNo: DSR-2026-DDW-000016
                         kind: EXPORT
                         subjectType: CUSTOMER
                         subject:
@@ -5515,7 +5543,7 @@ paths:
                         status: REJECTED
                         receivedAt: "2026-11-11T11:00:00Z"
                         receivedVia: "In person at the shop"
-                        dueBy: "2026-12-30"
+                        dueBy: "2026-12-11"
                         identityVerifiedBy:
                           id: "019a7a86-4f35-7afd-b035-b8ab03a83188"
                           displayName: "Kwabena Owusu"
@@ -5551,14 +5579,25 @@ paths:
       tags:
         - aud
       summary: "Log a data-subject request received by phone, email or in person"
-      description: "Permission: `aud.data_request.manage`."
+      description: "Retention and data-subject requests (FR-AUD-009, FR-AUD-010, ADR-0121, 2.65.0). Logs a request received by phone, email or in person: numbered at the farm's home branch, `RECEIVED`, due 30 days after the day it was received (`dueBy`, Africa/Accra). A subject this server does not hold, or one already erased, is 422 `DATA_REQUEST_INVALID` (`SUBJECT_UNKNOWN`, `SUBJECT_ERASED`); a `receivedAt` in the future is `RECEIVED_IN_FUTURE`; a second open request of the same kind for the same subject is `ALREADY_OPEN`. In this version only `CUSTOMER` subjects are handled (`SUBJECT_TYPE_NOT_HANDLED` for the rest). Audited. Never offered to an integration's key.\n\nPermission: `aud.data_request.manage`."
       x-permission: aud.data_request.manage
+      x-error-codes:
+        - VALIDATION_FAILED
+        - IDEMPOTENCY_KEY_REQUIRED
+        - IDEMPOTENCY_KEY_REUSED
+        - UNAUTHENTICATED
+        - FORBIDDEN
+        - CSRF_TOKEN_INVALID
+        - ORIGIN_NOT_ALLOWED
+        - PASSWORD_CHANGE_REQUIRED
+        - TOTP_ENROLMENT_REQUIRED
+        - DATA_REQUEST_INVALID
+        - RATE_LIMITED
       parameters:
         - $ref: "#/components/parameters/IdempotencyKey"
         - $ref: "#/components/parameters/CsrfToken"
       security:
         - staffSession: []
-        - apiKey: []
       requestBody:
         required: true
         content:
@@ -5583,7 +5622,7 @@ paths:
                 $ref: "#/components/schemas/DataSubjectRequest"
               example:
                 id: "019a7a9f-3387-7007-9540-094ef016822c"
-                requestNo: DSR-2026-0011
+                requestNo: DSR-2026-DDW-000011
                 kind: EXPORT
                 subjectType: CUSTOMER
                 subject:
@@ -5592,7 +5631,7 @@ paths:
                 status: COMPLETED
                 receivedAt: "2026-11-01T11:00:00Z"
                 receivedVia: "Storefront account"
-                dueBy: "2026-12-30"
+                dueBy: "2026-12-01"
                 identityVerifiedBy:
                   id: "019a7a86-4f35-7afd-b035-b8ab03a83188"
                   displayName: "Kwabena Owusu"
@@ -5621,8 +5660,16 @@ paths:
       tags:
         - aud
       summary: "Get a data-subject request"
-      description: "Permission: `aud.data_request.read`."
+      description: "Retention and data-subject requests (FR-AUD-009, FR-AUD-010, ADR-0121, 2.65.0). One data-subject request. Never offered to an integration's key.\n\nPermission: `aud.data_request.read`."
       x-permission: aud.data_request.read
+      x-error-codes:
+        - VALIDATION_FAILED
+        - UNAUTHENTICATED
+        - FORBIDDEN
+        - PASSWORD_CHANGE_REQUIRED
+        - TOTP_ENROLMENT_REQUIRED
+        - RATE_LIMITED
+        - NOT_FOUND
       parameters:
         - name: id
           in: path
@@ -5632,7 +5679,6 @@ paths:
             format: uuid
       security:
         - staffSession: []
-        - apiKey: []
       responses:
         "200":
           description: OK
@@ -5645,7 +5691,7 @@ paths:
                 $ref: "#/components/schemas/DataSubjectRequest"
               example:
                 id: "019a7a9f-3387-7007-9540-094ef016822c"
-                requestNo: DSR-2026-0011
+                requestNo: DSR-2026-DDW-000011
                 kind: EXPORT
                 subjectType: CUSTOMER
                 subject:
@@ -5654,7 +5700,7 @@ paths:
                 status: COMPLETED
                 receivedAt: "2026-11-01T11:00:00Z"
                 receivedVia: "Storefront account"
-                dueBy: "2026-12-30"
+                dueBy: "2026-12-01"
                 identityVerifiedBy:
                   id: "019a7a86-4f35-7afd-b035-b8ab03a83188"
                   displayName: "Kwabena Owusu"
@@ -5681,8 +5727,21 @@ paths:
       tags:
         - aud
       summary: "Record that the requester is the data subject"
-      description: "Permission: `aud.data_request.manage`."
+      description: "Retention and data-subject requests (FR-AUD-009, FR-AUD-010, ADR-0121, 2.65.0). Records that a person checked the requester is the subject, how (`method`) and a note of what was seen, never the evidence itself; the request moves to `VERIFYING`. Nothing is released or changed before this step (Act 843 section 35). 422 `DATA_REQUEST_INVALID` (`NOT_OPEN`, `ALREADY_VERIFIED`). Audited. Never offered to an integration's key.\n\nPermission: `aud.data_request.manage`."
       x-permission: aud.data_request.manage
+      x-error-codes:
+        - VALIDATION_FAILED
+        - IDEMPOTENCY_KEY_REQUIRED
+        - IDEMPOTENCY_KEY_REUSED
+        - UNAUTHENTICATED
+        - FORBIDDEN
+        - CSRF_TOKEN_INVALID
+        - ORIGIN_NOT_ALLOWED
+        - PASSWORD_CHANGE_REQUIRED
+        - TOTP_ENROLMENT_REQUIRED
+        - NOT_FOUND
+        - DATA_REQUEST_INVALID
+        - RATE_LIMITED
       parameters:
         - name: id
           in: path
@@ -5694,7 +5753,6 @@ paths:
         - $ref: "#/components/parameters/CsrfToken"
       security:
         - staffSession: []
-        - apiKey: []
       requestBody:
         required: true
         content:
@@ -5716,7 +5774,7 @@ paths:
                 $ref: "#/components/schemas/DataSubjectRequest"
               example:
                 id: "019a7a9f-3387-7007-9540-094ef016822c"
-                requestNo: DSR-2026-0011
+                requestNo: DSR-2026-DDW-000011
                 kind: EXPORT
                 subjectType: CUSTOMER
                 subject:
@@ -5725,7 +5783,7 @@ paths:
                 status: COMPLETED
                 receivedAt: "2026-11-01T11:00:00Z"
                 receivedVia: "Storefront account"
-                dueBy: "2026-12-30"
+                dueBy: "2026-12-01"
                 identityVerifiedBy:
                   id: "019a7a86-4f35-7afd-b035-b8ab03a83188"
                   displayName: "Kwabena Owusu"
@@ -5756,8 +5814,23 @@ paths:
       tags:
         - aud
       summary: "Carry out an export, deletion or correction"
-      description: "A deletion anonymises master records and destroys the subject's encryption key, which makes personal data in the audit log unreadable without altering it. Records under a statutory retention duty are kept and listed in `retainedCategories`.\n\nPermission: `aud.data_request.manage`.\n\nMay require approval of kind `DATA_DELETION`. When it does, the response is `202` with an `ApprovalPending` body and nothing takes effect until a different user approves."
+      description: "Retention and data-subject requests (FR-AUD-009, FR-AUD-010, ADR-0121, 2.65.0). Carries out a verified request. `EXPORT`: everything every holder keeps on the subject, in one JSON file stored `CONFIDENTIAL` and read by `exportFileId` through the file store's signed link; `COMPLETED` at once; a bulk export of personal data, so it needs a fresh step-up and is on the daily exception report as `BULK_EXPORT` (abuse case 86). `DELETION`: 202 with an `ApprovalPending` body of kind `DATA_DELETION`; nothing changes until a different person holding `aud.data_request.approve` approves with a fresh step-up (abuse case 87). On approval each holder anonymises its own master rows (the customer becomes `Erased customer`, `ANONYMISED`; addresses cleared and archived; a storefront login closed) and the subject's keys are destroyed, which makes the personal fields of the audit log unreadable without altering a stored byte. Orders, invoices, payments, journals, stock movements, audit events and documents are never deleted or rewritten: the categories kept for a statutory duty are named in `retainedCategories`. The request asked and the erasure done are on the daily exception report as `DATA_PROTECTION`. A rejected approval returns the request to `VERIFYING`. `CORRECTION`: the correction is made through the owning module's own audited edit; this records the request `COMPLETED`. 422 `DATA_REQUEST_INVALID` (`IDENTITY_NOT_VERIFIED`, `NOT_OPEN`, `PENDING_APPROVAL`). Never offered to an integration's key.\n\nPermission: `aud.data_request.manage`.\n\nRequires step-up: a TOTP code entered within the last five minutes on this session."
       x-permission: aud.data_request.manage
+      x-requires-step-up: true
+      x-error-codes:
+        - VALIDATION_FAILED
+        - IDEMPOTENCY_KEY_REQUIRED
+        - IDEMPOTENCY_KEY_REUSED
+        - UNAUTHENTICATED
+        - FORBIDDEN
+        - CSRF_TOKEN_INVALID
+        - ORIGIN_NOT_ALLOWED
+        - PASSWORD_CHANGE_REQUIRED
+        - TOTP_ENROLMENT_REQUIRED
+        - STEP_UP_REQUIRED
+        - NOT_FOUND
+        - DATA_REQUEST_INVALID
+        - RATE_LIMITED
       parameters:
         - name: id
           in: path
@@ -5769,7 +5842,6 @@ paths:
         - $ref: "#/components/parameters/CsrfToken"
       security:
         - staffSession: []
-        - apiKey: []
       responses:
         "200":
           description: OK
@@ -5782,7 +5854,7 @@ paths:
                 $ref: "#/components/schemas/DataSubjectRequest"
               example:
                 id: "019a7a9f-3387-7007-9540-094ef016822c"
-                requestNo: DSR-2026-0011
+                requestNo: DSR-2026-DDW-000011
                 kind: EXPORT
                 subjectType: CUSTOMER
                 subject:
@@ -5791,7 +5863,7 @@ paths:
                 status: COMPLETED
                 receivedAt: "2026-11-01T11:00:00Z"
                 receivedVia: "Storefront account"
-                dueBy: "2026-12-30"
+                dueBy: "2026-12-01"
                 identityVerifiedBy:
                   id: "019a7a86-4f35-7afd-b035-b8ab03a83188"
                   displayName: "Kwabena Owusu"
@@ -5812,8 +5884,8 @@ paths:
                 kind: DATA_DELETION
                 subject:
                   id: "019a7aa0-49ee-7907-ae3f-9942374f1220"
-                  docType: STOCK_ADJUSTMENT
-                  number: null
+                  docType: DATA_SUBJECT_REQUEST
+                  number: DSR-2026-DDW-000012
                 summary: "Awaiting approval by a different user with the approving permission"
                 requestedAt: "2026-11-13T10:12:00Z"
         "400":
@@ -5838,8 +5910,21 @@ paths:
       tags:
         - aud
       summary: "Reject a data-subject request"
-      description: "Permission: `aud.data_request.manage`."
+      description: "Retention and data-subject requests (FR-AUD-009, FR-AUD-010, ADR-0121, 2.65.0). Closes an open request with its `reason` (for example, the requester could not show they are the subject). `REJECTED` is final. 422 `DATA_REQUEST_INVALID` (`NOT_OPEN`, `PENDING_APPROVAL` while a deletion waits for its checker). Audited. Never offered to an integration's key.\n\nPermission: `aud.data_request.manage`."
       x-permission: aud.data_request.manage
+      x-error-codes:
+        - VALIDATION_FAILED
+        - IDEMPOTENCY_KEY_REQUIRED
+        - IDEMPOTENCY_KEY_REUSED
+        - UNAUTHENTICATED
+        - FORBIDDEN
+        - CSRF_TOKEN_INVALID
+        - ORIGIN_NOT_ALLOWED
+        - PASSWORD_CHANGE_REQUIRED
+        - TOTP_ENROLMENT_REQUIRED
+        - NOT_FOUND
+        - DATA_REQUEST_INVALID
+        - RATE_LIMITED
       parameters:
         - name: id
           in: path
@@ -5851,7 +5936,6 @@ paths:
         - $ref: "#/components/parameters/CsrfToken"
       security:
         - staffSession: []
-        - apiKey: []
       requestBody:
         required: true
         content:
@@ -5872,7 +5956,7 @@ paths:
                 $ref: "#/components/schemas/DataSubjectRequest"
               example:
                 id: "019a7a9f-3387-7007-9540-094ef016822c"
-                requestNo: DSR-2026-0011
+                requestNo: DSR-2026-DDW-000011
                 kind: EXPORT
                 subjectType: CUSTOMER
                 subject:
@@ -5881,7 +5965,7 @@ paths:
                 status: COMPLETED
                 receivedAt: "2026-11-01T11:00:00Z"
                 receivedVia: "Storefront account"
-                dueBy: "2026-12-30"
+                dueBy: "2026-12-01"
                 identityVerifiedBy:
                   id: "019a7a86-4f35-7afd-b035-b8ab03a83188"
                   displayName: "Kwabena Owusu"
@@ -5912,6 +5996,17 @@ paths:
       tags:
         - aud
       summary: "Ask for an export or deletion of my data"
+      description: "Retention and data-subject requests (FR-AUD-009, FR-AUD-010, ADR-0121, 2.65.0). A signed-in storefront customer asks for an export or a deletion of their own data. The request is logged for the staff exactly as `createDataSubjectRequest` logs one, received via `Storefront account`; a person still verifies the requester's identity before anything is released or changed. The answer says only that the request was received (202), never its number or the subject's id. A second open request of the same kind is 422 `DATA_REQUEST_INVALID` (`ALREADY_OPEN`)."
+      x-error-codes:
+        - VALIDATION_FAILED
+        - IDEMPOTENCY_KEY_REQUIRED
+        - IDEMPOTENCY_KEY_REUSED
+        - UNAUTHENTICATED
+        - FORBIDDEN
+        - CSRF_TOKEN_INVALID
+        - ORIGIN_NOT_ALLOWED
+        - DATA_REQUEST_INVALID
+        - RATE_LIMITED
       parameters:
         - $ref: "#/components/parameters/IdempotencyKey"
         - $ref: "#/components/parameters/CsrfToken"
@@ -109451,7 +109546,8 @@ components:
         - OVERHEAD_ALLOCATION
         - PROJECTION_DRIFT
         - CHECKOUT_HOLDING
-      description: "One kind per detection in the threat model; every abuse case lands as at least one kind (FR-RPT-007). The first twenty-two since 1.0.0; 2.48.0 (B12 continued 3, ADR-0103) adds the rest, CR-059's five controls among them (`CASH_DROP`, `MORTALITY_PHOTO_REUSED` beside `DELIVERY_PHOTO_REUSED`, `QUOTE_ACCEPTED_BY_STAFF`, `CASH_HANDED_IN_LATE`, `NEGATIVE_STOCK`). A kind the client does not know is shown by its code. The source's own finer kind is `sourceKind`."
+        - DATA_PROTECTION
+      description: "One kind per detection in the threat model; every abuse case lands as at least one kind (FR-RPT-007). The first twenty-two since 1.0.0; 2.48.0 (B12 continued 3, ADR-0103) adds the rest, CR-059's five controls among them (`CASH_DROP`, `MORTALITY_PHOTO_REUSED` beside `DELIVERY_PHOTO_REUSED`, `QUOTE_ACCEPTED_BY_STAFF`, `CASH_HANDED_IN_LATE`, `NEGATIVE_STOCK`). 2.65.0 (ADR-0121) adds `DATA_PROTECTION`: a deletion of a person's data asked for or done, or a retention policy changed (abuse cases 87 and 88). A kind the client does not know is shown by its code. The source's own finer kind is `sourceKind`."
     ExceptionItem:
       type: object
       properties:
@@ -111180,6 +111276,11 @@ components:
         - api.integration.read
         - api.webhook.manage
         - api.webhook.read
+        - aud.data_request.approve
+        - aud.data_request.manage
+        - aud.data_request.read
+        - aud.retention.manage
+        - aud.retention.read
         - aud.setting.manage
         - aud.setting.read
         - bil.credit_note.approve
@@ -111767,6 +111868,10 @@ components:
       permissions:
         - api.accounting_export.create
         - api.accounting_export.read
+        - aud.data_request.approve
+        - aud.data_request.manage
+        - aud.data_request.read
+        - aud.retention.read
         - bil.credit_note.create
         - bil.debit_note.create
         - bil.document.read

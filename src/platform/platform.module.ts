@@ -8,6 +8,7 @@ import { AuditTrail } from './audit/audit-trail';
 import { APP_CONFIG, databaseUrlOf, publicMediaBaseUrl, reportDatabaseUrlOf, type AppConfig } from './config/app-config';
 import { keyRingFromEnvironment, type KeyRing } from './crypto/key-ring';
 import { SubjectKeys } from './crypto/subject-keys';
+import { PersonalDataRegistry, RetentionTargets } from './privacy/personal-data';
 import { createPool } from './database/database-pool';
 import { UnitOfWork } from './database/unit-of-work';
 import { DomainEvents } from './events/domain-events';
@@ -164,6 +165,8 @@ export class PlatformModule {
             ),
           inject: [OBJECT_STORAGE, AuditTrail],
         },
+        { provide: PersonalDataRegistry, useValue: new PersonalDataRegistry() },
+        { provide: RetentionTargets, useValue: new RetentionTargets() },
         ConnectionCloser,
       ],
       exports: [
@@ -191,6 +194,8 @@ export class PlatformModule {
         PAYMENT_PROVIDER,
         OBJECT_STORAGE,
         FileStore,
+        PersonalDataRegistry,
+        RetentionTargets,
       ],
     };
   }

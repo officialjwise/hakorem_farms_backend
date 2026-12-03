@@ -1,0 +1,111 @@
+operationId: listRetentionPolicies
+tags:
+  - aud
+summary: "List data retention policies"
+description: "Retention and data-subject requests (FR-AUD-009, FR-AUD-010, ADR-0121, 2.65.0). How long each category of data is kept and what happens after (DATA_CLASSIFICATION section 4.2), ordered by category. A category a deletion request cannot remove (`blocksDeletionRequest`) is kept at least 84 months and archived offline or kept. The daily `retention` job runs each `PURGE` or `ANONYMISE` policy whose category has a registered target past its period, on rows that are not financial, stock, audit or document rows, and records the run. Never offered to an integration's key.\n\nPermission: `aud.retention.read`."
+x-permission: aud.retention.read
+x-error-codes:
+  - VALIDATION_FAILED
+  - UNAUTHENTICATED
+  - FORBIDDEN
+  - PASSWORD_CHANGE_REQUIRED
+  - TOTP_ENROLMENT_REQUIRED
+  - RATE_LIMITED
+  - NOT_FOUND
+parameters:
+  - name: cursor
+    in: query
+    required: false
+    schema:
+      type: string
+  - name: limit
+    in: query
+    required: false
+    schema:
+      $ref: "#/components/schemas/PageLimit"
+security:
+  - staffSession: []
+responses:
+  "200":
+    description: OK
+    headers:
+      X-Correlation-Id:
+        $ref: "#/components/headers/CorrelationId"
+    content:
+      application/json:
+        schema:
+          $ref: "#/components/schemas/RetentionPolicyPage"
+        examples:
+          default:
+            value:
+              data:
+                - id: "01900000-0000-7000-8000-000000000702"
+                  dataCategory: AUDIT_EVENT
+                  classification: CONFIDENTIAL
+                  retainMonths: 84
+                  actionAfter: ARCHIVE_OFFLINE
+                  legalBasis: "Evidence for disputes and the tax records; personal fields made unreadable by destroying the subject key (ADR-0022)"
+                  blocksDeletionRequest: true
+                  version: 1
+                - id: "01900000-0000-7000-8000-000000000707"
+                  dataCategory: CART
+                  classification: CONFIDENTIAL
+                  retainMonths: 1
+                  actionAfter: PURGE
+                  legalBasis: "Operational only: purged 30 days after the last update (DC-23)"
+                  blocksDeletionRequest: false
+                  version: 1
+                - id: "01900000-0000-7000-8000-000000000706"
+                  dataCategory: CUSTOMER_PROFILE
+                  classification: CONFIDENTIAL
+                  retainMonths: 36
+                  actionAfter: ANONYMISE
+                  legalBasis: "Contract; kept no longer than needed (Act 843 section 24), 36 months after the last order (DC-20)"
+                  blocksDeletionRequest: false
+                  version: 1
+                - id: "01900000-0000-7000-8000-000000000705"
+                  dataCategory: DELIVERY_EVIDENCE
+                  classification: CONFIDENTIAL
+                  retainMonths: 84
+                  actionAfter: ARCHIVE_OFFLINE
+                  legalBasis: "Proof of delivery kept with the delivery note (DC-21, DC-34, limit L-1)"
+                  blocksDeletionRequest: true
+                  version: 1
+                - id: "01900000-0000-7000-8000-000000000701"
+                  dataCategory: FINANCIAL_DOCUMENT
+                  classification: CONFIDENTIAL
+                  retainMonths: 84
+                  actionAfter: ARCHIVE_OFFLINE
+                  legalBasis: "Tax records kept at least six years; destroyed only with the Commissioner-General's written permission (COMPLIANCE section 7)"
+                  blocksDeletionRequest: true
+                  version: 1
+                - id: "01900000-0000-7000-8000-000000000708"
+                  dataCategory: IDEMPOTENCY_KEY
+                  classification: INTERNAL
+                  retainMonths: 1
+                  actionAfter: PURGE
+                  legalBasis: "Operational only: a replayed request is answered while its key lives (ADR-0014, DC-16)"
+                  blocksDeletionRequest: false
+                  version: 1
+              page:
+                nextCursor: "eyJjYXRlZ29yeSI6Ik5PVElGSUNBVElPTl9CT0RZIn0.c2lnbmF0dXJl"
+                limit: 6
+                hasMore: true
+          empty:
+            summary: "Nothing matches: no rows and no next page"
+            value:
+              data: []
+              page:
+                nextCursor: null
+                limit: 25
+                hasMore: false
+  "400":
+    $ref: "#/components/responses/BadRequest"
+  "401":
+    $ref: "#/components/responses/Unauthenticated"
+  "403":
+    $ref: "#/components/responses/Forbidden"
+  "429":
+    $ref: "#/components/responses/RateLimited"
+  "500":
+    $ref: "#/components/responses/InternalError"
