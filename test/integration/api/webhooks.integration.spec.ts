@@ -129,9 +129,16 @@ async function endpoint(url: string, eventTypes: readonly string[] = ['ord.Order
   return response;
 }
 
+/**
+ * How far this file's clock runs: the eight attempts' backoff waits out 15 h 27 min, and the file goes on past it. The
+ * whole file stays inside one business day, or a URL refused before midnight is missing from the report read after it
+ * (abuse case 80 lost from the last test when the file started between about 08:08 and 08:19 UTC).
+ */
+const FILE_DAY_ROOM_MS = 18 * 60 * 60_000;
+
 beforeAll(async () => {
   database = await createTestDatabase();
-  clock = new ManualClock(testStartTime());
+  clock = new ManualClock(testStartTime(Date.now(), FILE_DAY_ROOM_MS));
   await relaxRateLimits(database);
   api = await startTestApp(database, { clock, environment: { AUTH_ACCESS_TTL_SECONDS: '864000' } });
   await runSeedUnits(database.pool('app'), api.app, seedUnits({ SEED_STAFF_PASSWORD: `Seed-${randomUUID()}` }));
