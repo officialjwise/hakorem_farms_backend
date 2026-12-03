@@ -295,7 +295,16 @@ Run after step 8 of section 5, on staging in rehearsal and on production at open
 
 ### 14.1 The dry run
 
-Every import job has two stages: `VALIDATED` (the dry run, which reads the file, checks every row and writes nothing, and shows totals) and `APPLIED`. The dry run is run as often as needed. The journal's dry run is its draft: the accountant can review it, see its totals and balance flag, and `submit` is the first time anyone else is asked to act.
+Every import job has two stages: `VALIDATED` (the dry run, which reads the file, checks every row and writes nothing, and shows totals) and `APPLIED`. The dry run is run as often as needed.
+
+**The whole folder (B13 continued 4, ADR-0120).** Before any job is made, the administrator checks the cut-over folder as a whole, as the person who will apply it:
+
+```bash
+pnpm cutover:templates --as <your staff id> --out ./cut-over      # one template per entity: data and lists sheets
+pnpm cutover:dry-run --as <your staff id> --folder ./cut-over     # exits 1 unless every file is valid; writes nothing
+```
+
+Each file is named as its template is (`locations`, `products`, `suppliers`, `customers`, `price-list-entries`, `opening-stock`, with `.xlsx` or `.csv`). The dry run reads and checks each file exactly as `createImportJob` does and, when it has no row error, applies it exactly as `applyImportJob` would, in the order of section 5, inside one transaction that is always rolled back: a later file sees what an earlier one would create (opening stock in a new store), and nothing is kept, not even a job. It prints one line per file (`VALID`, `INVALID`, `UNREADABLE` or `REFUSED`) and one per row error, naming the row and column, never a value. It needs every permission applying the folder needs (the opening stock's is the Owner's). Then the jobs are made and applied one by one as section 5 says. The journal's dry run is its draft: the accountant can review it, see its totals and balance flag, and `submit` is the first time anyone else is asked to act.
 
 ### 14.2 The rehearsals
 
@@ -346,7 +355,8 @@ These are not in the committed contract or data model. They are the smallest cha
 | --- | --- | --- |
 | The `OPENING_STOCK` apply creates one goods receipt of kind `OPENING` per location, serialised rows create `liv.animal` rows with source `OPENING`, and a second apply for a branch that already has an applied opening stock job is refused with `OPENING_ALREADY_POSTED` | `mdm` import, `inv`, `liv` | An untracked row applied twice would silently double the stock. The contract's `GoodsReceiptCreate.kind` lists only `PURCHASE` and `HARVEST`, so the opening receipt is created by the import only |
 | The import validator rejects partial application for `OPENING_STOCK` (apply only when every row is valid), and reads decimal cells as text | `mdm` import | Section 6 |
-| The row-level templates in sections 6 to 8, with a generated `lists` sheet | B13 | Section 6 |
+| The row-level templates in sections 6 to 8, with a generated `lists` sheet | B13 (built in B13 continued 4: `pnpm cutover:templates`, ADR-0120; the `lists` sheet holds no GL groups, which no sheet's column takes, A-466) | Section 6 |
+| A dry run of the whole cut-over folder, in order, that writes nothing | B13 (built in B13 continued 4: `pnpm cutover:dry-run`, ADR-0120, A-467) | Section 14.1 |
 | Ledger entries for capital contributions, loans and grants are dated at the recording date (the opening date), while `valueDate` governs units | `cap`, B12 | Earlier periods are locked, and the data model does not say which date the posting uses |
 | The fixed asset register has no opening accumulated depreciation field; opening assets are entered at net book value (section 10) | `fin` | Register and ledger must agree; adding the field is a backlog item |
 | There is no opening invoice for receivables or payables (section 12) | `bil`, `pur`, `pay` | Raised to the owner as a backlog item; not needed under the fresh-start decision |

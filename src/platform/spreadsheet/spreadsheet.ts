@@ -2,6 +2,8 @@ import { XLSX } from '../storage/content-sniffer';
 import { CsvUnreadableError, readCsv, writeCsv } from './csv';
 import { readXlsx, WorkbookUnreadableError, writeXlsx } from './xlsx';
 
+export { writeXlsxBook } from './xlsx';
+
 /**
  * Spreadsheets in and out (ADR-0046): the first sheet of an XLSX workbook or a CSV file as rows of text cells, and
  * rows written back as either. A platform mechanism with no business rule: which columns a sheet has and what a

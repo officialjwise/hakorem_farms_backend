@@ -87,6 +87,41 @@ export function judgeApply(job: { readonly direction: ImportDirection; readonly 
   return null;
 }
 
+/**
+ * The order a cut-over applies its sheets in (DATA_MIGRATION section 5, steps 2 and 5): master data, then opening
+ * stock, which names the locations and products before it. A folder's dry run checks its files in this order.
+ */
+export const CUT_OVER_ORDER: readonly ImportEntity[] = ['LOCATION', 'PRODUCT', 'SUPPLIER', 'CUSTOMER', 'PRICE_LIST_ENTRY', 'OPENING_STOCK'];
+
+export interface FolderFile {
+  readonly name: string;
+  readonly entity: ImportEntity;
+  readonly format: 'XLSX' | 'CSV';
+}
+
+export type FolderRefusal = 'NOT_A_TEMPLATE' | 'ENTITY_TWICE';
+
+/**
+ * Which file of a cut-over folder is which entity's sheet (ADR-0120): a file is named as its template is, the
+ * entity's file stem with `.xlsx` or `.csv`, in any case. A file named otherwise, and every file of an entity that has
+ * two, is refused by name and never read; the rest are checked in the cut-over order.
+ */
+export function planFolder(names: readonly string[], stems: ReadonlyMap<string, ImportEntity>): { readonly files: readonly FolderFile[]; readonly refused: readonly { readonly name: string; readonly reason: FolderRefusal }[] } {
+  const placed: FolderFile[] = [];
+  const refused: { name: string; reason: FolderRefusal }[] = [];
+  for (const name of names) {
+    const match = /^(.+)\.(xlsx|csv)$/i.exec(name);
+    const entity = match === null ? undefined : stems.get(match[1]!.toLowerCase());
+    if (match === null || entity === undefined) refused.push({ name, reason: 'NOT_A_TEMPLATE' });
+    else placed.push({ name, entity, format: match[2]!.toLowerCase() === 'xlsx' ? 'XLSX' : 'CSV' });
+  }
+  const twice = new Set(placed.filter((f, i) => placed.findIndex((g) => g.entity === f.entity) !== i).map((f) => f.entity));
+  for (const file of placed) if (twice.has(file.entity)) refused.push({ name: file.name, reason: 'ENTITY_TWICE' });
+  const files = placed.filter((f) => !twice.has(f.entity)).sort((a, b) => CUT_OVER_ORDER.indexOf(a.entity) - CUT_OVER_ORDER.indexOf(b.entity));
+  refused.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+  return { files, refused };
+}
+
 /** Only an import not yet applied, failed or cancelled can be cancelled. */
 export function canCancel(job: { readonly direction: ImportDirection; readonly status: ImportStatus }): boolean {
   return job.direction === 'IMPORT' && (job.status === 'UPLOADED' || job.status === 'VALIDATED');

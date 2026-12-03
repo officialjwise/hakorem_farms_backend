@@ -2,14 +2,14 @@ import { createUuidV7Generator, type Clock } from '@hakorem/kernel';
 import type { AuditTrail } from '../../../platform/audit/audit-trail';
 import type { Actor } from '../../../platform/context/request-context';
 import type { Transaction, UnitOfWork } from '../../../platform/database/unit-of-work';
-import { BusinessRuleError, InvalidStateTransitionError, NotFoundError } from '../../../platform/errors/api-error';
+import { ApiError, BusinessRuleError, InvalidStateTransitionError, NotFoundError } from '../../../platform/errors/api-error';
 import type { Cursors } from '../../../platform/http/cursor';
 import { registerMessages } from '../../../platform/i18n/messages';
 import type { Idempotency, StoredResponse } from '../../../platform/idempotency/idempotency';
-import { FORMAT_CONTENT_TYPE, FORMAT_EXTENSION, readSheet, SheetUnreadableError, writeSheet, type SheetFormat } from '../../../platform/spreadsheet/spreadsheet';
+import { FORMAT_CONTENT_TYPE, FORMAT_EXTENSION, readSheet, SheetUnreadableError, writeSheet, writeXlsxBook, type SheetFormat } from '../../../platform/spreadsheet/spreadsheet';
 import type { FileStore, StoredFileRecord } from '../../../platform/storage/file-store';
 import type { Authoriser, PrincipalNames, PrincipalRef } from '../../iam';
-import { isAvailable, isBulkExport, judgeApply, MAX_IMPORT_ROWS, readHeader, records, sortErrors, canCancel, type ImportDirection, type ImportEntity, type RowError } from '../domain/imports';
+import { isAvailable, isBulkExport, judgeApply, MAX_IMPORT_ROWS, planFolder, readHeader, records, sortErrors, canCancel, type FolderRefusal, type ImportDirection, type ImportEntity, type RowError } from '../domain/imports';
 import { referencesNotFound } from './errors';
 import type { EntitySheet } from './import-sheets';
 import type { ImportJobRecord, ImportStore } from './import-store';
@@ -81,6 +81,35 @@ export interface ImportRowErrorView {
 
 /** What a sheet's rows gave: the checked plan, or the reason the file could not be read as this entity's sheet. */
 type Reading = { readonly kind: 'UNREADABLE'; readonly errors: readonly RowError[] } | { readonly kind: 'CHECKED'; readonly rowsTotal: number; readonly errors: readonly RowError[]; readonly toCreate: number; readonly toUpdate: number; readonly plan: unknown };
+
+/** What a cut-over folder's dry run found for one file (ADR-0120). */
+export interface FolderFileResult {
+  readonly name: string;
+  readonly entity: ImportEntity | null;
+  /** VALID: every row checks and applies; INVALID: row errors; UNREADABLE: not this entity's sheet; REFUSED: never read. */
+  readonly status: 'VALID' | 'INVALID' | 'UNREADABLE' | 'REFUSED';
+  readonly reason?: FolderRefusal;
+  readonly rowsTotal: number | null;
+  readonly rowsToCreate: number | null;
+  readonly rowsToUpdate: number | null;
+  readonly errors: readonly RowError[];
+}
+
+/** A whole cut-over folder's dry run: valid only when every file is VALID. Nothing of it is written. */
+export interface FolderDryRun {
+  readonly valid: boolean;
+  readonly files: readonly FolderFileResult[];
+}
+
+/** Carries a folder's results out of the transaction that is always rolled back. */
+class FolderRolledBack extends Error {
+  constructor(readonly files: readonly FolderFileResult[]) {
+    super('a dry run writes nothing');
+  }
+}
+
+/** The SQLSTATEs the unit of work retries: never turned into a file's error. */
+const RETRIED = new Set(['40001', '40P01']);
 
 /**
  * Master data imports and exports (FR-MDM-019, FR-MDM-020, SEC-009, ADR-0046). Every handler authorises first
@@ -319,6 +348,81 @@ export class MdmImports {
       await this.idempotency.complete(tx, claim.id, response);
       return response;
     });
+  }
+
+  // The cut-over (DATA_MIGRATION sections 6, 14 and 16; ADR-0120).
+
+  /**
+   * An entity's row-level template: the `data` sheet with its header row, and a `lists` sheet of the codes its cells
+   * may take, generated from the reference tables as they stand. Needs the import permission. Writes nothing.
+   */
+  template(actor: Actor | undefined, entity: ImportEntity): Promise<{ readonly fileName: string; readonly content: Buffer }> {
+    return this.uow.run({ isolation: 'read committed' }, async (tx) => {
+      await this.authoriser.authorise(tx, actor, CREATE);
+      const sheet = this.sheets.get(entity);
+      if (!isAvailable(entity) || sheet === undefined) throw new ImportEntityNotAvailableError(`${entity} cannot be imported yet`);
+      const lists = await this.store.codeLists(tx);
+      const content = writeXlsxBook([
+        { name: 'data', rows: [[...sheet.columns.all]] },
+        { name: 'lists', rows: [['list', 'code', 'name', 'note'], ...lists.map((row) => [row.list, row.code, row.name, row.note])] },
+      ]);
+      return { fileName: `${sheet.fileStem}.xlsx`, content };
+    });
+  }
+
+  /**
+   * A whole cut-over folder checked without writing (DATA_MIGRATION section 14.1): each file named as its template is
+   * read as `createImportJob` reads it and, with no row error, applied through its entity's own service as
+   * `applyImportJob` applies it, in the cut-over order and in one serializable transaction that is always rolled back,
+   * so a later file sees what an earlier one would create and nothing (no job, row, audit or outbox message) is kept.
+   * The caller must hold the import, apply and every present entity's create and update permissions, or the whole
+   * folder is refused (403) before a file is read: the dry run is for the person who will apply it.
+   */
+  async dryRunFolder(actor: Actor | undefined, files: readonly { readonly name: string; readonly content: Buffer }[]): Promise<FolderDryRun> {
+    const stems = new Map<string, ImportEntity>([...this.sheets.values()].map((sheet) => [sheet.fileStem, sheet.entity]));
+    const plan = planFolder(files.map((file) => file.name), stems);
+    const refused: FolderFileResult[] = plan.refused.map((r) => ({ name: r.name, entity: null, status: 'REFUSED', reason: r.reason, rowsTotal: null, rowsToCreate: null, rowsToUpdate: null, errors: [] }));
+    const seriesLocks = [...new Set(plan.files.flatMap((file) => this.sheets.get(file.entity)!.createLocks ?? []))];
+    try {
+      await this.uow.run({ isolation: 'serializable', seriesLocks }, async (tx) => {
+        for (const permission of [CREATE, APPLY]) await this.authoriser.authorise(tx, actor, permission);
+        for (const file of plan.files) {
+          const sheet = this.sheets.get(file.entity)!;
+          await this.authoriser.authorise(tx, actor, sheet.permissions.create);
+          await this.authoriser.authorise(tx, actor, sheet.permissions.update);
+        }
+        const results: FolderFileResult[] = [];
+        for (const file of plan.files) results.push(await this.dryRunFile(tx, actor!, file, files.find((f) => f.name === file.name)!.content));
+        throw new FolderRolledBack(results);
+      });
+    } catch (error) {
+      if (!(error instanceof FolderRolledBack)) throw error;
+      const all = [...refused, ...error.files];
+      return { valid: all.every((file) => file.status === 'VALID'), files: all };
+    }
+    throw new Error('a dry run always rolls back');
+  }
+
+  private async dryRunFile(tx: Transaction, actor: Actor, file: { readonly name: string; readonly entity: ImportEntity; readonly format: SheetFormat }, content: Buffer): Promise<FolderFileResult> {
+    const sheet = this.sheets.get(file.entity)!;
+    const base = { name: file.name, entity: file.entity };
+    const reading = await this.read(tx, sheet, content, FORMAT_CONTENT_TYPE[file.format]);
+    if (reading.kind === 'UNREADABLE') return { ...base, status: 'UNREADABLE', rowsTotal: null, rowsToCreate: null, rowsToUpdate: null, errors: sortErrors(reading.errors) };
+    const counts = { rowsTotal: reading.rowsTotal, rowsToCreate: reading.toCreate, rowsToUpdate: reading.toUpdate };
+    if (reading.errors.length > 0) return { ...base, status: 'INVALID', ...counts, errors: sortErrors(reading.errors) };
+    // Applied under a savepoint: a refusal is this file's error, and the folder's transaction goes on to the next file.
+    await tx.query('SAVEPOINT cut_over_file');
+    try {
+      await sheet.apply(tx, actor, reading.plan);
+      await tx.query('RELEASE SAVEPOINT cut_over_file');
+      return { ...base, status: 'VALID', ...counts, errors: [] };
+    } catch (error) {
+      const sqlState = (error as { code?: unknown }).code;
+      if (typeof sqlState === 'string' && RETRIED.has(sqlState)) throw error;
+      await tx.query('ROLLBACK TO SAVEPOINT cut_over_file');
+      const message = error instanceof ApiError ? error.message : 'the file would be refused when applied';
+      return { ...base, status: 'INVALID', ...counts, errors: [{ rowNo: 1, column: null, message: `Applying it would be refused: ${message}`.slice(0, 300) }] };
+    }
   }
 
   // Shared.

@@ -20,6 +20,8 @@
     "db:migrate": "tsx --env-file-if-exists=.env src/cli/db-migrate.ts",
     "db:rollback": "tsx --env-file-if-exists=.env src/cli/db-rollback.ts",
     "db:seed": "tsx --env-file-if-exists=.env src/cli/db-seed.ts",
+    "cutover:templates": "tsx --env-file-if-exists=.env src/cli/cut-over.ts templates",
+    "cutover:dry-run": "tsx --env-file-if-exists=.env src/cli/cut-over.ts dry-run",
     "load:prepare": "tsx --env-file-if-exists=.env src/cli/load-prepare.ts",
     "load:run": "tsx scripts/load/run-local.ts",
     "test:unit": "vitest run --project unit",

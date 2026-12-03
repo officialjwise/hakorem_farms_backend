@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { canCancel, CUSTOMER_COLUMNS, duplicateErrors, isAvailable, isBulkExport, judgeApply, readCustomerRow, readHeader, records, sortErrors } from './imports';
+import { canCancel, CUSTOMER_COLUMNS, CUT_OVER_ORDER, duplicateErrors, IMPORT_ENTITIES, isAvailable, isBulkExport, judgeApply, planFolder, readCustomerRow, readHeader, records, sortErrors, type ImportEntity } from './imports';
 
 const cells = (entries: Record<string, string>) => new Map(Object.entries(entries));
 
@@ -114,5 +114,45 @@ describe('duplicates within a file and the order of errors', () => {
 
   it('sorts by row, then column, a row-wide error first', () => {
     expect(sortErrors([{ rowNo: 5, column: 'phone', message: 'a' }, { rowNo: 2, column: 'tier', message: 'b' }, { rowNo: 5, column: null, message: 'c' }, { rowNo: 2, column: 'email', message: 'd' }]).map((e) => e.message)).toEqual(['d', 'b', 'c', 'a']);
+  });
+});
+
+describe('a cut-over folder (DATA_MIGRATION sections 5 and 14, ADR-0120)', () => {
+  const stems = new Map<string, ImportEntity>([
+    ['locations', 'LOCATION'],
+    ['products', 'PRODUCT'],
+    ['suppliers', 'SUPPLIER'],
+    ['customers', 'CUSTOMER'],
+    ['price-list-entries', 'PRICE_LIST_ENTRY'],
+    ['opening-stock', 'OPENING_STOCK'],
+  ]);
+
+  it('checks the files in the cut-over order, whatever order the folder lists them in', () => {
+    const plan = planFolder(['opening-stock.xlsx', 'Customers.CSV', 'price-list-entries.xlsx', 'locations.xlsx', 'products.csv', 'suppliers.xlsx'], stems);
+    expect(plan.files.map((f) => `${f.entity} ${f.format} ${f.name}`)).toEqual([
+      'LOCATION XLSX locations.xlsx',
+      'PRODUCT CSV products.csv',
+      'SUPPLIER XLSX suppliers.xlsx',
+      'CUSTOMER CSV Customers.CSV',
+      'PRICE_LIST_ENTRY XLSX price-list-entries.xlsx',
+      'OPENING_STOCK XLSX opening-stock.xlsx',
+    ]);
+    expect(plan.refused).toEqual([]);
+  });
+
+  it('refuses a file it cannot place and a second file for one entity, naming each, and checks the rest', () => {
+    const plan = planFolder(['products.xlsx', 'products.csv', 'notes.txt', 'animals.xlsx', 'locations.xlsx'], stems);
+    expect(plan.files.map((f) => f.name)).toEqual(['locations.xlsx']);
+    expect(plan.refused).toEqual([
+      { name: 'animals.xlsx', reason: 'NOT_A_TEMPLATE' },
+      { name: 'notes.txt', reason: 'NOT_A_TEMPLATE' },
+      { name: 'products.csv', reason: 'ENTITY_TWICE' },
+      { name: 'products.xlsx', reason: 'ENTITY_TWICE' },
+    ]);
+  });
+
+  it('keeps the order of section 5 for every importable entity', () => {
+    expect(CUT_OVER_ORDER).toEqual(['LOCATION', 'PRODUCT', 'SUPPLIER', 'CUSTOMER', 'PRICE_LIST_ENTRY', 'OPENING_STOCK']);
+    expect([...CUT_OVER_ORDER].sort()).toEqual([...IMPORT_ENTITIES].sort());
   });
 });

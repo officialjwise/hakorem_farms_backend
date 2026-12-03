@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { XLSX } from '../storage/content-sniffer';
 import { readCsv, writeCsv } from './csv';
 import { neutraliseFormula, readSheet, SheetUnreadableError, writeSheet } from './spreadsheet';
-import { columnIndex, decodeXmlText, readXlsx, writeXlsx } from './xlsx';
+import { columnIndex, decodeXmlText, readXlsx, writeXlsx, writeXlsxBook } from './xlsx';
 import { readZip, writeZip, ZipUnreadableError } from './zip';
 
 const FIXTURES = resolve(__dirname, '../../../test/fixtures/spreadsheets');
@@ -172,6 +172,25 @@ describe('writing an XLSX workbook (ADR-0046)', () => {
     const header = Array.from({ length: 28 }, (_, i) => `c${i}`);
     const rows = [header, ['Kofi & "Sons" <Ltd>', '=SUM(A1)', 'Efua\u0001'], []];
     expect(readXlsx(writeXlsx('Customers', rows), 10)).toEqual([header, ['Kofi & "Sons" <Ltd>', '=SUM(A1)', 'Efua'], []]);
+  });
+});
+
+describe('writing a workbook of several sheets (DATA_MIGRATION section 6, ADR-0120)', () => {
+  it('writes each sheet in order: the first is the one an import reads, and each reads back by its name', () => {
+    const book = writeXlsxBook([
+      { name: 'data', rows: [['sku', 'name'], ['GOAT-LIVE', 'Goat & kid <live>']] },
+      { name: 'lists', rows: [['list', 'code', 'name', 'note'], ['UOM', 'KG', 'Kilogram', '']] },
+    ]);
+    expect(readXlsx(book, 10)).toEqual([['sku', 'name'], ['GOAT-LIVE', 'Goat & kid <live>']]);
+    expect(readXlsx(book, 10, 'data')).toEqual(readXlsx(book, 10));
+    expect(readXlsx(book, 10, 'lists')).toEqual([['list', 'code', 'name', 'note'], ['UOM', 'KG', 'Kilogram']]);
+    expect(() => readXlsx(book, 10, 'prices')).toThrow('the workbook has no sheet named prices');
+    expect(readSheet(book, XLSX, 10)).toEqual(readXlsx(book, 10));
+  });
+
+  it('refuses a workbook of no sheet, or of two sheets with one name', () => {
+    expect(() => writeXlsxBook([])).toThrow('a workbook needs at least one sheet');
+    expect(() => writeXlsxBook([{ name: 'data', rows: [] }, { name: 'DATA', rows: [] }])).toThrow('two sheets are named data');
   });
 });
 

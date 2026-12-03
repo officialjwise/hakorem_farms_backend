@@ -43,8 +43,22 @@ export interface StoredRowError extends RowError {
   readonly id: string;
 }
 
+/** One row of a template's `lists` sheet (ADR-0120): which list, the code a cell takes, its name, and a note. */
+export interface CodeListRow {
+  readonly list: string;
+  readonly code: string;
+  readonly name: string;
+  readonly note: string;
+}
+
 /** MDM's import job tables, each call in the caller's transaction. */
 export interface ImportStore {
+  /**
+   * The codes a template's cells may take, from MDM's own reference tables as they stand (DATA_MIGRATION section 6):
+   * branches and locations (not the test branch's), categories, units, species, tax categories, grades, weight bands,
+   * price lists, customer tiers, payment methods and reason codes; live rows only, by list then code. No person.
+   */
+  codeLists(tx: Transaction): Promise<readonly CodeListRow[]>;
   headOfficeBranchId(tx: Transaction): Promise<string>;
   insertJob(tx: Transaction, job: NewImportJob, actorId: string): Promise<void>;
   job(tx: Transaction, id: string): Promise<ImportJobRecord | null>;
