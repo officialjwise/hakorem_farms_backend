@@ -282,4 +282,20 @@ describe("the customer's own request", () => {
     const listed = await get(accountant, '/compliance/data-requests?status=RECEIVED&kind=EXPORT');
     expect((listed.body.data as { subject: { id: string }; receivedVia: string }[]).find((r) => r.subject.id === subject)).toMatchObject({ receivedVia: 'Storefront account' });
   });
+
+  it('pages the requests newest first, one at a time, each once, and answers 404 for an unknown request', async () => {
+    const seen: string[] = [];
+    let page = await get(owner, '/compliance/data-requests?limit=1');
+    expect(page.body.page).toMatchObject({ limit: 1, hasMore: true });
+    while (true) {
+      seen.push(...(page.body.data as { id: string }[]).map((r) => r.id));
+      if (!page.body.page.hasMore) break;
+      page = await get(owner, `/compliance/data-requests?limit=1&cursor=${encodeURIComponent(page.body.page.nextCursor as string)}`);
+    }
+    const all = await get(owner, '/compliance/data-requests?limit=100');
+    expect(seen).toEqual((all.body.data as { id: string }[]).map((r) => r.id));
+    expect(new Set(seen).size).toBe(seen.length);
+    expect(seen.length).toBeGreaterThan(1);
+    expect((await get(owner, `/compliance/data-requests/${randomUUID()}`)).status).toBe(404);
+  });
 });
