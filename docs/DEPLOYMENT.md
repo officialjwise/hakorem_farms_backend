@@ -168,6 +168,20 @@ www.{$DOMAIN_APEX} {
 
 The Content-Security-Policy for the console is owned by the frontend track and set here; the string above is the baseline (no `unsafe-inline`, no `unsafe-eval`, explicit sources, `frame-ancestors 'none'`). The webhook endpoints `/v1/webhooks/*` are on the API host and need no special routing. The `/metrics` port (9464) is never routed. The API host does not serve the console or the storefront.
 
+### 5.2 The smoke users (B13 continued 2, ADR-0116, A-456)
+
+The smoke suite signs in as two people who exist only at the test branch `TST`. They are the smoke cashier (a Cashier at `TST`) and the smoke supervisor (a Manager and the Accountant at `TST`, with an authenticator). Two people are needed because the maker is never the checker. `pnpm test:smoke` refuses to start unless all of these are set: `SMOKE_ORIGIN` (a console origin the API allows), `SMOKE_CASHIER_EMAIL`, `SMOKE_CASHIER_PASSWORD`, `SMOKE_SUPERVISOR_EMAIL`, `SMOKE_SUPERVISOR_PASSWORD` and `SMOKE_SUPERVISOR_TOTP_SECRET`. It also fails a run that takes longer than 60 seconds.
+
+- **Locally and in CI**, `pnpm db:seed` creates both users and the test branch's shop floor, till `SMK1` and stock. `pnpm run setup` then runs `pnpm smoke:prepare`, which enrols the supervisor's authenticator over HTTP and writes `.env.smoke` (mode 600, ignored by git).
+- **On a server (B13 deploy, once per environment):**
+  1. The System grants the Owner at `TST`. Run `AccessAdmin.bootstrapTestBranchOwner` (ADR-0116) as the one-off command B13 deploy adds beside `db:bootstrap`. It is never a route, and it is never run against a branch that is not flagged `is_test`.
+  2. The Owner creates the two users with a step-up. The Owner grants them at `TST` only, the cashier branch-wide (BL-142).
+  3. Each user signs in once and sets a password from the password manager.
+  4. The supervisor enrols an authenticator. Its secret goes into the environment's secrets file (section 6.1) with the other five values.
+  5. The Owner creates the till `SMK1` on the `TST` shop floor and receives the smoke product there.
+- **Two runs against one environment** need 30 seconds between them. The supervisor's one code per run is the latest step the server accepts, and a step is never accepted twice.
+- **Every grant at `TST`** is on the Owner's daily exception report as abuse case 85.
+
 ## 6. Secrets and access on the box
 
 ### 6.1 Secrets

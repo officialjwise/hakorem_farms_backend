@@ -570,9 +570,43 @@ Load and recovery results are recorded here by the session that measures them (B
 
 | Target | Value required | Measured | Date | Tool | Decision |
 | --- | --- | --- | --- | --- | --- |
-| API read latency, p95, 50 concurrent users | under 300 ms | none yet | | k6 | |
-| API write latency, p95, 50 concurrent users | under 600 ms | none yet | | k6 | |
+| API read latency, p95, 50 concurrent users | under 300 ms | **Missed: 663 ms** (local, not the live server): catalogue 84, stock on hand 167, order list 743 | 2026-12-03 | k6 `reads.k6.js` | Open: the order list alone misses (BL-147); measured again on staging in B13 deploy |
+| API write latency, p95, 50 concurrent users | under 600 ms | **Missed: 848 ms** (local, not the live server); 394 sales in 120 s, none refused | 2026-12-03 | k6 `counter-sale.k6.js` | Open: one branch's sales are serial (BL-146); the owner fixes the target or the design in writing. Not loosened |
+| Concurrency: 50 back-office users and 500 storefront sessions | no degradation | **Reads held (p95 52 ms); sales degraded (p95 3.25 s)** (local, not the live server) | 2026-12-03 | k6 `mixed.k6.js` | Open, with BL-146; the storefront shares the one machine's four cores here |
+| Heavy report during counter sales | the POS write target holds | **Missed: sales p95 693 ms** (local, not the live server), reports p95 70 ms | 2026-12-03 | k6 `report-during-sales.k6.js` | Open, with BL-146: the report did not move the sale figure (848 ms without it) |
 | Recovery time | 4 hours | none yet (section 9.6) | | Drill | |
 | Recovery point | 15 minutes | none yet | | Drill | |
 | Argon2id hash time on production | about 250 ms | none yet | | Measurement | |
 | Offline: 500 queued sales synced exactly once | 500 of 500 | none yet | | Integration test | |
+
+### 12.1 The local load runs of B13 continued 2 (local, not the live server)
+
+What these figures measure (A-457):
+
+- One 4-core machine ran the API (one process), the worker, PostgreSQL 17, Redis and k6. The API and worker ran on the host, because the API image cannot be built there.
+- The data was the seeded farm, not the performance dataset (A-068 stays open).
+- Every run traded at the test branch `TST` as the 50 load clerks of `pnpm load:prepare` (A-458), through `pnpm load:run -- <scenario>`.
+- Users arrived over 30 seconds and held for 60. A counter user sold every 5 to 15 seconds (A-459).
+- Serialization retries were counted from the API's `transaction retried` warnings over the run.
+
+| Run | Sales or reads | p50 | p95 | Serialization retries | Notes |
+| --- | --- | --- | --- | --- | --- |
+| Before ADR-0117, 1 clerk, as fast as it answers | sales | 326 ms | 400 ms | none | JIT compiled the stock ledger's statement on every sale |
+| Before ADR-0117, 5 clerks, as fast as they answer | 45 sales | 1.21 s | 1.76 s | 13 (29 %) | |
+| After ADR-0117, 5 clerks, as fast as they answer | 82 sales | 369 ms | 861 ms | 13 (16 %) | The fastest sale fell from 843 ms to 141 ms |
+| `reads.k6.js`, 50 clerks | 6,882 reads | 85 ms | **663 ms** | none | Order list p50 528 ms, p95 743 ms (BL-147) |
+| `counter-sale.k6.js`, 50 clerks | 394 sales, 3.3 a second | 304 ms | **848 ms** | 0 | Shifts opened before the run |
+| The same, shifts opened during the run | 386 sales | 312 ms | 1.72 s | 23 (6 %) | The openings' conflicts slowed the sales beside them |
+| Ceiling: 10 clerks as fast as they answer | 512 sales, **5.4 a second** | 1.02 s | 1.30 s | 10 (2 %) | One branch's sales are serial under its series locks (ADR-0015, BL-146) |
+| `report-during-sales.k6.js`, 50 clerks and 2 report runners | 388 sales; reports p95 70 ms | 304 ms | **693 ms** | 6 (1.5 %) | The 92-day sales summary and the trial balance ran on the reporting connection throughout |
+| `mixed.k6.js`, 50 clerks and 500 storefront sessions | 203 sales; 22,392 checks | sales 646 ms; reads 14 ms | sales **3.25 s**; reads 52 ms | 0 | Storefront and back-office reads held their target |
+| A burst: 50 clerks signing in and opening shifts at once | | | | 75 at sign-in | 35 shift openings answered 500 after five serialization failures (BL-145); 50 setting reads waited out the 5-second pool timeout (BL-144). A ramp avoided both |
+
+Offline: the 500 queued sales synced exactly once is `test/integration/pos/offline-sync-500.integration.spec.ts`. It runs in every full suite.
+
+Next, in B13 deploy:
+
+- the same scripts against staging with the performance dataset, from the deploy runner (TEST_STRATEGY section 13.1);
+- the owner's decision on BL-146.
+
+A missed target here is recorded and open, never loosened.
