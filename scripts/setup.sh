@@ -83,6 +83,8 @@ health_url="http://127.0.0.1:${API_HOST_PORT:-3000}${HEALTH_URL_PATH}"
 curl --silent --show-error --fail --retry 20 --retry-connrefused --retry-delay 1 "$health_url" >/dev/null \
   || fail "the API did not answer $health_url" 'run: docker compose --profile app logs api'
 printf 'GET %s -> %s\n' "$HEALTH_URL_PATH" "$(curl --silent "$health_url")"
+# The smoke supervisor enrols its authenticator once, so pnpm test:smoke runs here as on a server (.env.smoke, A-456).
+"${PNPM[@]}" -s smoke:prepare -- --base-url="http://127.0.0.1:${API_HOST_PORT:-3000}"
 
 step '9/9 Ready'
 cat <<EOF
@@ -102,6 +104,7 @@ Next:
   pnpm test:unit           kernel and domain rules, no containers
   pnpm test:integration    against real PostgreSQL and Redis in Testcontainers
   pnpm lint && pnpm typecheck
+  pnpm test:smoke -- --base-url=http://127.0.0.1:${API_HOST_PORT:-3000}   the smoke suite, at the test branch only
 
 Start again from nothing: docker compose --profile app down --volumes, delete node_modules, run pnpm run setup.
 EOF

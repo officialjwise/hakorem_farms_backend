@@ -22,6 +22,7 @@ export const branch = mdm.table('branch', {
   id: uuid('id').primaryKey(),
   code: text('code').notNull(),
   name: text('name').notNull(),
+  isTest: boolean('is_test').notNull(),
   ...auditColumns,
 });
 

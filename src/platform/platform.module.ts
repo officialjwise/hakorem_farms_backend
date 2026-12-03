@@ -95,6 +95,7 @@ export class PlatformModule {
               applicationName: `hakorem-${config.APP_ROLE}`,
               max: config.DB_POOL_MAX,
               statementTimeoutMs: config.DB_STATEMENT_TIMEOUT_MS,
+              jit: false, // ADR-0117: no JIT on the transactional connections; the reporting pool below keeps the server default
             }, logger),
         },
         {

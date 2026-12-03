@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest';
 
 /**
  * Smoke step 1 (docs/TEST_STRATEGY.md section 3.5): the deployed environment reports every health check OK. Read-only.
- * Steps 2 to 7 (logins, catalogue, the test-branch sale and void, the webhook, a document, the trial balance) are added
- * by the sessions that build those paths.
+ * Steps 2 to 7 (logins, catalogue, the test-branch sale and void, the webhook, a document, the trial balance) are
+ * `trading.smoke.spec.ts` (B13 continued 2).
  */
 const BASE_URL = process.env['SMOKE_BASE_URL'];
 

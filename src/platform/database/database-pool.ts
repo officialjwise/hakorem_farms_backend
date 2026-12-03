@@ -6,6 +6,12 @@ export interface PoolSettings {
   readonly applicationName: string;
   readonly max: number;
   readonly statementTimeoutMs: number;
+  /**
+   * `false` turns PostgreSQL's JIT compilation off for this pool's sessions (ADR-0117): the transactional pools, whose
+   * short statements the planner can overcost into hundreds of milliseconds of compiling. Left out, the server default
+   * stands, as for the reporting pool, whose long scans JIT can help.
+   */
+  readonly jit?: false;
 }
 
 /** Milliseconds a command waits for a free connection before failing rather than queueing forever. */
@@ -28,7 +34,7 @@ export function createPool(settings: PoolSettings, logger: Logger): pg.Pool {
     max: settings.max,
     connectionTimeoutMillis: CONNECTION_TIMEOUT_MS,
     idleTimeoutMillis: IDLE_TIMEOUT_MS,
-    options: `-c TimeZone=UTC -c statement_timeout=${settings.statementTimeoutMs} -c lock_timeout=${LOCK_TIMEOUT_MS}`,
+    options: `-c TimeZone=UTC -c statement_timeout=${settings.statementTimeoutMs} -c lock_timeout=${LOCK_TIMEOUT_MS}${settings.jit === false ? ' -c jit=off' : ''}`,
   });
   pool.on('error', (error) => logger.warn({ err: error, pool: settings.applicationName }, 'idle database connection lost; the pool replaces it'));
   return pool;

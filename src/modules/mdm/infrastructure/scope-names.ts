@@ -33,7 +33,7 @@ export class MdmScopeNames implements ScopeNames {
       branchIds.length === 0
         ? []
         : await tx.db
-            .select({ id: branch.id, code: branch.code, name: branch.name })
+            .select({ id: branch.id, code: branch.code, name: branch.name, isTest: branch.isTest })
             .from(branch)
             .where(and(inArray(branch.id, [...branchIds]), isNull(branch.deletedAt)));
     const locations =

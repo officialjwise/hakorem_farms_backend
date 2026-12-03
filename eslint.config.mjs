@@ -169,4 +169,9 @@ export default tseslint.config(
     files: ['**/*.mjs'],
     languageOptions: { globals: { ...globals.node } },
   },
+  {
+    // The k6 load scripts run in k6's JavaScript runtime, not Node (docs/TEST_STRATEGY.md section 13.1).
+    files: ['test/load/**/*.js'],
+    languageOptions: { sourceType: 'module', globals: { __ENV: 'readonly', __VU: 'readonly', __ITER: 'readonly', crypto: 'readonly' } },
+  },
 );

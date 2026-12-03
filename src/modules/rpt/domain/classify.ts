@@ -1332,16 +1332,18 @@ function financing(e: SourceEvent, step: 'DRAWN' | 'RECEIVED'): Item {
 
 function grantChange(e: SourceEvent): Item {
   const change = str(p(e), 'change') ?? (e.type === 'iam.RoleRevoked' ? 'REVOKED' : 'GRANTED');
+  // A grant at the smoke-suite branch lets a person trade outside the statutory sales report (abuse case 85, ADR-0116).
+  const testBranch = p(e)['testBranch'] === true;
   return {
     kind: 'PERMISSION_CHANGE',
     sourceKind: `GRANT_${change}`,
     severity: 'REVIEW',
-    abuseCases: [16],
+    abuseCases: testBranch ? [16, 85] : [16],
     actorId: e.actorId,
     subject: null,
     amountPesewas: null,
-    summary: `Role ${str(p(e), 'roleCode') ?? ''} ${change === 'REVOKED' ? 'revoked from' : 'granted to'} a person${e.actorId === str(p(e), 'principalId') ? ' by themselves' : ''}`,
-    details: { ...pick(p(e), ['grantId', 'change', 'principalId', 'roleCode', 'locationId']), selfGrant: e.actorId === str(p(e), 'principalId') },
+    summary: `Role ${str(p(e), 'roleCode') ?? ''} ${change === 'REVOKED' ? 'revoked from' : 'granted to'} a person${e.actorId === str(p(e), 'principalId') ? ' by themselves' : ''}${testBranch ? ' at the smoke-test branch' : ''}`,
+    details: { ...pick(p(e), ['grantId', 'change', 'principalId', 'roleCode', 'locationId']), selfGrant: e.actorId === str(p(e), 'principalId'), ...(testBranch ? { testBranch: true } : {}) },
     branchId: str(p(e), 'branchId') ?? e.branchId,
   };
 }

@@ -24,6 +24,11 @@ export interface GrantChanged {
   readonly roleCode: string;
   readonly branchId: string;
   readonly locationId: string | null;
+  /**
+   * Present, and true, only for a grant at the smoke-suite branch (B13 continued 2, ADR-0116): the report names it as
+   * abuse case 85 too, since a person granted there can trade outside the statutory sales report.
+   */
+  readonly testBranch?: true;
 }
 
 /**

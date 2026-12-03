@@ -84,6 +84,12 @@ The deployment gate. It must be fast and safe to run against production repeated
 
 It never touches non-test branches, never creates customer-visible data, and cleans up nothing it cannot reverse (the voided sale is itself the clean-up). It takes `--base-url`; it refuses to run without both smoke users configured.
 
+Built in B13 continued 2: step 1 is `test/smoke/health.smoke.spec.ts` and steps 2 to 7 are `test/smoke/trading.smoke.spec.ts`. The smoke users, their grants at `TST` and the till `SMK1` are seeded (ADR-0116, A-456; docs/DEPLOYMENT.md section 5.2). A run enrols a device on `SMK1` and opens a shift. It sells one item, has the void approved by the supervisor, then closes and signs off the shift and revokes the device. A run that fails part-way is tidied by the next one.
+
+- **Step 5:** the smoke run checks that the webhook is rejected (401, with nothing echoed back). That the rejection is recorded is proved by abuse case 5's integration test, which can read `pay.webhook_event`; the smoke user cannot.
+- **Timing:** `scripts/test-smoke.ts` fails any run over 60 seconds. Locally, all seven steps took about 3.5 seconds.
+- **Runs:** two runs against one environment need 30 seconds between them (one authenticator code per run).
+
 ### 3.6 The provider sandbox (on demand, never in CI)
 
 `test/sandbox/<provider>.sandbox.spec.ts` runs the real payment adapter against the provider's test mode (A-064, A-218): `pnpm test:sandbox`. It needs the network and the owner's test key, which the session's network proxy puts on every request to the provider's host, so the key is never in the repository, the process or a log; the adapter sends a placeholder. The Vitest project `sandbox` exists only when `PAYSTACK_SANDBOX=1`, which the script sets, so CI and every other command neither run nor skip it. Its first test refuses to go on unless the provider answers from its test domain. Raw answers, with anything key-like removed, go to `PAYSTACK_SANDBOX_LOG` outside the repository. A difference it finds is fixed in the local fake (`test/support/fake-paystack.ts`) and, test-first, in the adapter; the integration suite then proves it on every pull request.
@@ -408,6 +414,7 @@ The report is read by the owner, not by the approvers (THREAT_MODEL R1), so the 
 | 82 | api/webhooks | same |
 | 83 | api/accounting-export | same |
 | 84 | mdm/price-lookup-scope | same |
+| 85 | iam/test-branch-owner | same (B13 continued 2: every grant at the test branch carries case 85 beside 16) |
 
 The planned table below (B0) is kept for the attempts it names.
 
@@ -448,6 +455,17 @@ Scripts under `test/load/`, run against staging with the seeded performance data
 | Heavy report during counter sales | The POS write target still holds (ADR-0023) | `report-during-sales.k6.js` |
 | Offline backlog | 500 queued transactions sync exactly once | Covered by 10.3, run at volume here |
 
+How to run them (B13 continued 2):
+
+1. `pnpm load:prepare -- --clerks=50` readies the test branch on a development or test database only (A-458).
+2. `pnpm load:run -- <scenario>` runs one script with the k6 image pinned by digest, against the local stack only (A-457).
+
+The scenarios:
+
+- Users arrive over 30 seconds and then hold for 60 (A-459).
+- A counter user makes a sale every 5 to 15 seconds. `--pace=0.5` drives the tills as fast as they answer, to find a branch's ceiling.
+- Every counter sale at a branch takes that branch's receipt, order and journal series locks (ADR-0015). A branch's sales are therefore serial, and the ceiling is one sale per transaction time.
+
 Actual numbers are recorded in `docs/OPERATIONS.md`. A missed target is fixed or renegotiated in writing; it is never quietly skipped (`docs/BUILD_PROMPT.md`, B13).
 
 ### 13.2 Lighthouse (storefront; frontend repository)
@@ -459,6 +477,18 @@ Run from the frontend pipeline against staging, with the backend supplying the s
 - A **nightly ZAP baseline scan** against staging, covering the storefront, the console and the API (the OpenAPI definition is imported for the API target). High-severity findings fail the nightly job and open an issue; they must be cleared before a release. Medium findings are triaged within the sprint.
 - **Per pull request:** dependency audit, static analysis, secret scanning and container image scanning; a high or critical finding blocks the merge (SC-20, SC-21).
 - **B13:** run the baseline against staging, clear every high-severity dependency and image finding, and record the result in the session report.
+- **B13 continued 2, locally (A-460).** ZAP's API scan imported the contract and checked every operation's answers against the 106 passive rules. Safe mode was on, so there was no active attack. The API was at `http://127.0.0.1:3000`. The contract's servers were replaced by that address, and it was converted to JSON, because ZAP's YAML reader stops at 3 MB. The scan took 188 seconds over 721 URLs: FAIL 0, WARN 0, INFO 0, PASS 106. It ran without a session, so most operations answered 401 or 403; their headers and error bodies were still checked.
+
+  The command for B13 deploy against staging runs the same passive scan. The nightly job's authenticated active scan adds the console's session cookie and CSRF header through ZAP's replacer (`-z "-config replacer.full_list..."`) and drops `-S`:
+
+  ```bash
+  docker run --rm -v "$PWD/zap:/zap/wrk:rw" zaproxy/zap-stable@sha256:7840969c7c9fead565bf9734b12f49f6886db90b1d35b1f74d79710bbd081dab \
+    zap-api-scan.py -t /zap/wrk/openapi.json -f openapi -O https://api.staging.hakoremfarms.com -S -I \
+    -r zap-report.html -J zap-report.json -w zap-report.md \
+    -z "-config start.checkForUpdates=false -config callhome.telemetry.enabled=false"
+  ```
+
+  Here `openapi.json` is `contract/openapi.yaml` converted to JSON (`node -e` with the `yaml` package, as in A-460). `-O` points the scan at staging only, never production.
 
 ## 14. Schedule
 
