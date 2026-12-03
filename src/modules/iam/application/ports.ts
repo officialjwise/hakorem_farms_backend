@@ -59,6 +59,8 @@ export interface BranchRefRecord {
   readonly id: string;
   readonly code: string;
   readonly name: string;
+  /** The smoke-suite branch (`mdm.branch.is_test`, A-049): read by the test-branch Owner bootstrap (ADR-0116). */
+  readonly isTest: boolean;
 }
 
 export interface LocationRefRecord {

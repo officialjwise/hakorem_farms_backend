@@ -430,6 +430,16 @@ describe('classify: every event the projector reads raises its kind with abuse c
     expect(classify(event('iam.RoleChanged', FULL['iam.RoleChanged']!))[0]!.summary).toBe('Role MANAGER updated: 1 permission(s) added, 0 removed');
   });
 
+  it('IAM: a grant at the smoke-test branch is abuse case 85 as well as 16, an ordinary grant 16 alone (ADR-0116)', () => {
+    const [atTest] = classify(event('iam.RoleGranted', { ...FULL['iam.RoleGranted']!, testBranch: true }));
+    expect(atTest).toMatchObject({ kind: 'PERMISSION_CHANGE', sourceKind: 'GRANT_GRANTED', abuseCases: [16, 85], details: { testBranch: true } });
+    expect(atTest!.summary).toContain('at the smoke-test branch');
+    const [ordinary] = classify(event('iam.RoleGranted', FULL['iam.RoleGranted']!));
+    expect(ordinary!.abuseCases).toEqual([16]);
+    expect(ordinary!.details).not.toHaveProperty('testBranch');
+    expect(ordinary!.summary).not.toContain('smoke-test');
+  });
+
   it('removes contact and identity details at every depth, keeping words that only contain the letters', () => {
     expect(withoutPersonalData({ costing: 1, buyerTin: 'x', tin: 'y', TIN: 'z', contactPhone: '0244', ip: '1', nested: [{ email: 'a', ok: true }], sourceIp: '2', clientIp: '3' })).toEqual({ costing: 1, nested: [{ ok: true }] });
     expect(withoutPersonalData('plain')).toBe('plain');

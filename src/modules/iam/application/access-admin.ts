@@ -302,6 +302,37 @@ export class AccessAdmin {
     );
   }
 
+  /**
+   * The Owner granted at the smoke-suite branch (ADR-0116, A-456): run by the SYSTEM principal only, with no route, for
+   * a live branch flagged as test (`mdm.branch.is_test`, A-049) and a person who holds the Owner role now at another
+   * branch. A grant needs a granter holding every permission of the role at that branch (FR-IAM-022), so without this
+   * nobody could ever be granted at the test branch; with it the Owner grants the two smoke users there through
+   * `createUser` and `createGrant` like anyone else. Written through the same steps as `createGrant` (the audit event
+   * and `iam.RoleGranted`, marked `testBranch`, which the daily exception report names as abuse case 85). A person
+   * already the Owner at the branch is answered with that grant and nothing is written, so it is safe to run again.
+   */
+  bootstrapTestBranchOwner(system: Actor, body: { principalId: string; branchId: string }): Promise<{ grantId: string; created: boolean }> {
+    if (system.kind !== 'SYSTEM') {
+      throw new Error('the Owner is granted at the test branch by the SYSTEM principal only');
+    }
+    return this.translateErrors(
+      this.uow.run({ isolation: 'serializable' }, async (tx) => {
+        const branch = (await this.scopeNames.get().refs(tx, [body.branchId], [])).branches.get(body.branchId);
+        if (branch === undefined || !branch.isTest) {
+          throw new Error('refused: the Owner is bootstrapped only at a live branch flagged as the test branch');
+        }
+        const grants = await this.store.currentGrantsOf(tx, [body.principalId], this.clock.now());
+        const already = grants.find((grant) => grant.roleId === OWNER_ROLE_ID && grant.branchId === body.branchId && grant.locationId === null);
+        if (already !== undefined) return { grantId: already.id, created: false };
+        if (!grants.some((grant) => grant.roleId === OWNER_ROLE_ID)) {
+          throw new Error('refused: only a person who is the Owner at another branch is granted the Owner role at the test branch');
+        }
+        const grantId = await this.grantInside(tx, system, body.principalId, 'STAFF', { roleId: OWNER_ROLE_ID, branchId: body.branchId }, false);
+        return { grantId, created: true };
+      }),
+    );
+  }
+
   // ---------------------------------------------------------------- roles and permissions
 
   listRoles(actor: Actor | undefined, cursor: string | undefined, limit: number): Promise<Page<RoleView>> {
@@ -575,6 +606,7 @@ export class AccessAdmin {
       after: change === 'GRANTED' ? (view as never) : null,
       metadata: { change, granteePrincipalId: row.principalId, roleCode: row.roleCode, reason },
     });
+    const testBranch = (await this.scopeNames.get().refs(tx, [row.branchId], [])).branches.get(row.branchId)?.isTest === true;
     const payload: GrantChanged = {
       grantId: row.id,
       change,
@@ -582,6 +614,7 @@ export class AccessAdmin {
       roleCode: row.roleCode,
       branchId: row.branchId,
       locationId: row.locationId,
+      ...(testBranch ? { testBranch: true as const } : {}),
     };
     await this.events.publish(tx, { type: change === 'GRANTED' ? 'iam.RoleGranted' : 'iam.RoleRevoked', subjectType: 'RoleGrant', subjectId: row.id, payload });
   }
