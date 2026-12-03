@@ -235,6 +235,7 @@ Copy this into the release pull request. Every box is ticked by a person, not a 
 - [ ] Every migration file follows expand-then-contract, has a rollback or forward fix in its header, and sets `lock_timeout`
 - [ ] No new secret is needed, or the new variable is in `docs/OPERATIONS.md`, `.env.example` and both servers' files before the deploy
 - [ ] New alerts, jobs or metrics are in `docs/OPERATIONS.md`; any new failure mode has a runbook
+- [ ] A Caddyfile change passed CI's `caddy` job (`pnpm check:caddy`, ADR-0119)
 - [ ] Tests for money, stock, ledger, permissions and offline paths changed or added with the code
 
 **Before staging promotion**
@@ -247,6 +248,7 @@ Copy this into the release pull request. Every box is ticked by a person, not a 
 - [ ] The last base backup is less than 26 hours old and the WAL archive age is under 5 minutes
 - [ ] No critical alert is open; today's reconciliation jobs succeeded; no unexplained open stock exception or reconciliation break older than 7 days
 - [ ] The daily exception report has been read today
+- [ ] Once per environment, at its first deploy (B13 deploy): `docs/runbooks/link-tokens-in-old-logs.md` completed (logs and traces from before B12g's fix purged or restricted, and the live links they name revoked), recorded in the incident log
 - [ ] The time is inside the deploy window (section 4.3), or an emergency is recorded
 - [ ] If the frontend depends on a new backend field, the backend release is going first and is additive
 - [ ] Someone other than the author approves, and knows the rollback command

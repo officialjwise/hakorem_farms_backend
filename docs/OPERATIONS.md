@@ -380,13 +380,13 @@ Each alert has a warning level (an email to the alert list) and a critical level
 | Disk used (data volume) | 70 percent | 85 percent; at 92 percent the administrator acts at once | 5 min | `database-failover.md` |
 | Memory available | less than 15 percent | less than 8 percent, or any container killed for memory | 5 min | `database-failover.md` |
 | CPU | over 80 percent | over 95 percent | 15 min, 10 min | `queue-backlog.md` |
-| HTTP error rate (5xx over all requests, at least 20 requests) | more than 1 percent | more than 5 percent | 5 min | `incident-response.md` |
+| HTTP error rate (5xx over all requests, at least 20 requests) | more than 1 percent | more than 5 percent | 5 min | `incident-response.md`; a `gave up after 5 attempts` or `setting could not be read` in the API's log: `serialization-retries-exhausted.md`, `connection-pool-exhaustion.md` |
 | p95 latency, reads (non-`GET` excluded; sync, report runs, uploads and health excluded) | more than 250 ms (the objective is 300 ms) | more than 450 ms | 10 min | `queue-backlog.md` |
 | p95 latency, writes | more than 500 ms (the objective is 600 ms) | more than 900 ms | 10 min | `queue-backlog.md` |
 | External availability probe | one failure | two consecutive failures | | `incident-response.md` |
 | Database connections in use | more than 80 percent of `max_connections` | more than 95 percent | 5 min | `database-failover.md` |
 | Longest open transaction | more than 30 s | more than 120 s (it delays audit sealing) | | `audit-chain-integrity.md` |
-| Serialization retries | more than 5 percent of write requests | more than 20 percent | 10 min | `queue-backlog.md` |
+| Serialization retries | more than 5 percent of write requests | more than 20 percent | 10 min | `serialization-retries-exhausted.md`, `queue-backlog.md` |
 | Redis memory | more than 75 percent of `maxmemory` | any eviction | 5 min | `queue-backlog.md` |
 | Inbound webhook rejections (`REJECTED_SIGNATURE`) | 5 in 10 min | 20 in 10 min | | `incident-response.md` |
 | Payment provider failure rate (charge calls) | more than 20 percent | more than 50 percent, or breaker open | 5 min | `payment-provider-down.md` |
@@ -398,7 +398,7 @@ Each alert has a warning level (an email to the alert list) and a critical level
 | Offline: `REJECTED_INTEGRITY` outcome | | any | immediately | `offline-sync-conflicts.md` |
 | Offline: counter gap, stock conflict | reported on the daily exception report | | | `offline-sync-conflicts.md` |
 | Notification send failure rate | more than 20 percent | more than 50 percent | 15 min | `payment-provider-down.md` (messaging section) |
-| Certificate expiry | less than 14 days | less than 5 days | | `incident-response.md` |
+| Certificate expiry | less than 14 days | less than 5 days | | `certificate-renewal.md` |
 | Clock offset from NTP | more than 1 s | more than 5 s | 5 min | `audit-chain-integrity.md` |
 
 ## 8. Scheduled jobs
