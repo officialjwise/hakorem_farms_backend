@@ -74,6 +74,8 @@ Single-use codes for a user who has lost their TOTP device.
 
 One row per login: the device list.
 
+**Built in B13 continued 6 (migration 0422, ADR-0122, DC-27, approved by the parent session):** `trg_session_stays_revoked` lets a revoked session's `user_agent`, `ip_created` and `device_label` go to NULL, and only to NULL; every other column of a revoked row stays refused (`HK003`). The `SESSION` retention target clears the three 12 months after `absolute_expires_at`.
+
 | Column | Type | Constraints | Why |
 | --- | --- | --- | --- |
 | `id` | `uuid` | PK | Carried in the access token |
