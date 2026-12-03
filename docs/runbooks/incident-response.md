@@ -88,7 +88,7 @@ The on-box container logs roll over (250 MB per container) and the nightly archi
 # archive now, for every container, with the full output
 /opt/hakorem/bin/log-archive --now            # the same job as the nightly one, run immediately
 for c in $(docker ps -q); do docker logs --timestamps $c > /root/evidence/INC-.../$(docker inspect --format '{{.Name}}' $c | tr -d /).log 2>&1; done
-cp -a /var/log/caddy /root/evidence/INC-.../caddy
+docker logs --timestamps <caddy container> > /root/evidence/INC-.../caddy-access.log 2>&1   # filtered access log (ADR-0119)
 journalctl -u ssh -u docker --since "7 days ago" > /root/evidence/INC-.../journal.txt
 last -aiF > /root/evidence/INC-.../last.txt; lastb -aiF > /root/evidence/INC-.../lastb.txt 2>/dev/null
 cp -a /var/log/auth.log* /root/evidence/INC-.../ 2>/dev/null

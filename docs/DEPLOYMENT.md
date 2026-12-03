@@ -116,7 +116,7 @@ If two deploys are triggered at once, the second waits: the deploy script takes 
 
 ### 5.1 Caddy
 
-Caddy runs as a container with ports 80 and 443 published (TCP, and UDP 443 for HTTP/3). Certificates are obtained and renewed automatically; the issuer is fixed to Let's Encrypt so that the CAA record in section 10 is accurate. Routing by host. **The file in force is `infra/caddy/Caddyfile` in the repository** (from B13, ADR-0115); it adds the investor portal's own host `{$DOMAIN_INVESTORS}`, which serves the portal's static files and proxies the API at its own `/v1`, so the investor's `__Host-` cookie is bound to the portal's host and never sent to the API's (the API refuses each realm's session on the other's host too, `INVESTOR_PORTAL_HOST`). It writes no access log until BL-134 adds the filtered one. The block below is the original baseline, kept for its explanation:
+Caddy runs as a container with ports 80 and 443 published (TCP, and UDP 443 for HTTP/3). Certificates are obtained and renewed automatically; the issuer is fixed to Let's Encrypt so that the CAA record in section 10 is accurate. Routing by host. **The file in force is `infra/caddy/Caddyfile` in the repository** (from B13, ADR-0115); it adds the investor portal's own host `{$DOMAIN_INVESTORS}`, which serves the portal's static files and proxies the API at its own `/v1`, so the investor's `__Host-` cookie is bound to the portal's host and never sent to the API's (the API refuses each realm's session on the other's host too, `INVESTOR_PORTAL_HOST`). Its access log (BL-134, ADR-0119) is the `(access_log)` snippet, imported by the API's host, the investor portal's host and the apex: JSON on standard output, every path segment that could be a token replaced by `:redacted`, the query string replaced, and no request or response header written. CI's `caddy` job (`pnpm check:caddy`) validates and formats the file with Caddy 2.8.4, pinned by version and SHA-512, and proves the log writes no token, key, cookie or credential; a Caddyfile that has not passed it never reaches a server. The baseline's `log` block below, writing the raw URI to a file, is not what runs. The block below is the original baseline, kept for its explanation:
 
 ```caddyfile
 {
@@ -235,6 +235,7 @@ Copy this into the release pull request. Every box is ticked by a person, not a 
 - [ ] Every migration file follows expand-then-contract, has a rollback or forward fix in its header, and sets `lock_timeout`
 - [ ] No new secret is needed, or the new variable is in `docs/OPERATIONS.md`, `.env.example` and both servers' files before the deploy
 - [ ] New alerts, jobs or metrics are in `docs/OPERATIONS.md`; any new failure mode has a runbook
+- [ ] A Caddyfile change passed CI's `caddy` job (`pnpm check:caddy`, ADR-0119)
 - [ ] Tests for money, stock, ledger, permissions and offline paths changed or added with the code
 
 **Before staging promotion**
@@ -247,6 +248,7 @@ Copy this into the release pull request. Every box is ticked by a person, not a 
 - [ ] The last base backup is less than 26 hours old and the WAL archive age is under 5 minutes
 - [ ] No critical alert is open; today's reconciliation jobs succeeded; no unexplained open stock exception or reconciliation break older than 7 days
 - [ ] The daily exception report has been read today
+- [ ] Once per environment, at its first deploy (B13 deploy): `docs/runbooks/link-tokens-in-old-logs.md` completed (logs and traces from before B12g's fix purged or restricted, and the live links they name revoked), recorded in the incident log
 - [ ] The time is inside the deploy window (section 4.3), or an emergency is recorded
 - [ ] If the frontend depends on a new backend field, the backend release is going first and is additive
 - [ ] Someone other than the author approves, and knows the rollback command

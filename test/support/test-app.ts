@@ -9,6 +9,7 @@ import { createApp } from '../../src/create-app';
 import { loadConfig } from '../../src/platform/config/app-config';
 import { createLogger } from '../../src/platform/logging/logger';
 import type { TestDatabase } from './test-database';
+import { TEST_PRIVATE_BUCKET, TEST_PUBLIC_BUCKET } from './object-store-buckets';
 
 export interface TestApp {
   readonly app: INestApplication;
@@ -45,10 +46,7 @@ export const TEST_SECRETS: Readonly<Record<string, string>> = {
   ARGON2_ITERATIONS: '2',
 };
 
-/** The file store's object storage: the run's S3-compatible container, path-style, one private bucket per run. */
-export const TEST_PRIVATE_BUCKET = 'hk-test-private';
-/** The public media bucket the worker publishes photograph variants to (ADR-0045), readable by anyone. */
-export const TEST_PUBLIC_BUCKET = 'hk-test-media';
+export { TEST_PRIVATE_BUCKET, TEST_PUBLIC_BUCKET } from './object-store-buckets';
 export function objectStoreEnvironment(): Record<string, string> {
   const store = inject('objectStore');
   return {

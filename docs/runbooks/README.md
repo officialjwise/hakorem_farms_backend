@@ -18,6 +18,11 @@ Other documents they rely on: `docs/OPERATIONS.md` (alerts, jobs, backups, confi
 | [`document-rendering.md`](document-rendering.md) | A document is not archived, its archive no longer matches its hash, or the nightly numbering audit finds a gap or an orphan | Failed `doc.render` deliveries; `ARCHIVE_HASH_MISMATCH`; `billing-numbering-audit` not clean | Administrator; the Owner for tamper findings |
 | [`stock-balance-drift.md`](stock-balance-drift.md) | The nightly recompute finds a stock balance or cost pool that does not equal the movement ledger | Stock balance drift rows | Storekeeper and administrator |
 | [`offline-sync-conflicts.md`](offline-sync-conflicts.md) | Offline sales and driver records arrived with conflicts, gaps, rejections, or a device is stuck | Offline alerts; the daily exception report | Manager |
+| [`connection-pool-exhaustion.md`](connection-pool-exhaustion.md) | The API's pool runs dry in a burst; a setting read falls back to its default (BL-144) | 5xx error rate, p95 latency; the log's `setting could not be read; using its default` | Administrator |
+| [`serialization-retries-exhausted.md`](serialization-retries-exhausted.md) | A serializable write fails all five attempts and answers 500 (BL-145) | Serialization retries, 5xx error rate | Administrator, then the backend |
+| [`failed-deploy.md`](failed-deploy.md) | A deploy fails at the migration, the health wait, the smoke gate, `caddy reload` or the five-minute watch | The deploy job's failure; the availability probe | The administrator who ran the deploy |
+| [`certificate-renewal.md`](certificate-renewal.md) | Caddy cannot renew a TLS certificate | Certificate expiry | Administrator |
+| [`link-tokens-in-old-logs.md`](link-tokens-in-old-logs.md) | Customer link tokens kept in logs or traces from before B12g's fix: purge or restrict them and revoke the live links (abuse case 75) | None: run once per environment at B13 deploy, and whenever an old log store is found | Administrator, with the owner |
 
 ## Conventions
 

@@ -295,12 +295,12 @@ Principles (ADR-0022, ADR-0025, security architecture, sections 6 and 11):
 
 ## 5. Logs and traces
 
-- **Format.** Pino JSON on standard output. Fields: `time` (UTC), `level`, `msg`, `correlationId`, `traceId`, `spanId`, `actorId`, `branchId`, `module`, `route`, `status`, `durationMs`. Request and response bodies are not logged. The scrubber runs before any line leaves the process. A request's `path` is its route's template (`/v1/shop/orders/track/:token`), or, when no route matched, the path with every segment that could be a token replaced by `:redacted`; traces redact `url.path` the same way (abuse case 75, A-404). **Before B12g** the request log wrote the raw path, so a log or trace kept from an environment that served the shop's link routes holds live customer tokens: treat it as such (delete it or restrict it, and revoke what can be revoked: a receipt link with `revokeReceiptLink`, a quote link with `revokeQuoteLink`; a tracking or document link lapses with its record's own expiry). The proxy's own access log must filter those URIs too (BL-134, B13).
-- **On the box.** Docker's `json-file` driver with `max-size` 50 MB and `max-file` 5 per container, so each container keeps about 250 MB of recent output, which is a few days at normal volume. Caddy writes JSON access logs to its own rotated files, kept 30 days.
+- **Format.** Pino JSON on standard output. Fields: `time` (UTC), `level`, `msg`, `correlationId`, `traceId`, `spanId`, `actorId`, `branchId`, `module`, `route`, `status`, `durationMs`. Request and response bodies are not logged. The scrubber runs before any line leaves the process. A request's `path` is its route's template (`/v1/shop/orders/track/:token`), or, when no route matched, the path with every segment that could be a token replaced by `:redacted`; traces redact `url.path` the same way (abuse case 75, A-404). **Before B12g** the request log wrote the raw path, so a log or trace kept from an environment that served the shop's link routes holds live customer tokens: treat it as such (delete it or restrict it, and revoke what can be revoked: a receipt link with `revokeReceiptLink`, a quote link with `revokeQuoteLink`; a tracking or document link lapses with its record's own expiry). The proxy's own access log filters those URIs, every query string and every header (BL-134, ADR-0119, `pnpm check:caddy` in CI); the steps for old logs are `docs/runbooks/link-tokens-in-old-logs.md`.
+- **On the box.** Docker's `json-file` driver with `max-size` 50 MB and `max-file` 5 per container, so each container keeps about 250 MB of recent output, which is a few days at normal volume. Caddy writes its filtered JSON access log to standard output with the other containers (ADR-0119), under the same limits; the off-box archive below keeps it 90 days.
 - **Off the box.** A host cron job (`log-archive`, daily at 03:30) writes each container's last 24 hours to a compressed file under `s3://<logs bucket>/YYYY/MM/DD/<container>.log.gz`, with a bucket lifecycle of 90 days. This is what the incident runbook preserves and what lets a past incident be investigated after the on-box files have rolled over.
 - **Correlation.** The correlation id is in the response, every log line, every span, the audit event and every outbox message caused by the request. A support call starts with the id: search the logs, then `GET /audit/events?...` for the audit trail, then the order or document.
 - **Traces.** OpenTelemetry spans for HTTP, database and outbound calls, sampled at 10 percent and exported through the Sentry SDK in year one.
-- **Sentry.** Unhandled errors only, with the release set to `APP_VERSION`, no request bodies, and the scrubber as `beforeSend`. A new issue in production emails the alert list; a spike (more than 20 events of one issue in 10 minutes) pages as critical.
+- **Sentry.** Unhandled errors only, with the release set to `APP_VERSION`, no request bodies, and the scrubber as `beforeSend`, which also passes the event's URL through `redactPath` (BL-134). The SDK is not in the repository yet; `scripts/check/error-reporter.spec.ts` refuses it without that filter (ADR-0119). A new issue in production emails the alert list; a spike (more than 20 events of one issue in 10 minutes) pages as critical.
 
 ## 6. Monitoring
 
@@ -380,13 +380,13 @@ Each alert has a warning level (an email to the alert list) and a critical level
 | Disk used (data volume) | 70 percent | 85 percent; at 92 percent the administrator acts at once | 5 min | `database-failover.md` |
 | Memory available | less than 15 percent | less than 8 percent, or any container killed for memory | 5 min | `database-failover.md` |
 | CPU | over 80 percent | over 95 percent | 15 min, 10 min | `queue-backlog.md` |
-| HTTP error rate (5xx over all requests, at least 20 requests) | more than 1 percent | more than 5 percent | 5 min | `incident-response.md` |
+| HTTP error rate (5xx over all requests, at least 20 requests) | more than 1 percent | more than 5 percent | 5 min | `incident-response.md`; a `gave up after 5 attempts` or `setting could not be read` in the API's log: `serialization-retries-exhausted.md`, `connection-pool-exhaustion.md` |
 | p95 latency, reads (non-`GET` excluded; sync, report runs, uploads and health excluded) | more than 250 ms (the objective is 300 ms) | more than 450 ms | 10 min | `queue-backlog.md` |
 | p95 latency, writes | more than 500 ms (the objective is 600 ms) | more than 900 ms | 10 min | `queue-backlog.md` |
 | External availability probe | one failure | two consecutive failures | | `incident-response.md` |
 | Database connections in use | more than 80 percent of `max_connections` | more than 95 percent | 5 min | `database-failover.md` |
 | Longest open transaction | more than 30 s | more than 120 s (it delays audit sealing) | | `audit-chain-integrity.md` |
-| Serialization retries | more than 5 percent of write requests | more than 20 percent | 10 min | `queue-backlog.md` |
+| Serialization retries | more than 5 percent of write requests | more than 20 percent | 10 min | `serialization-retries-exhausted.md`, `queue-backlog.md` |
 | Redis memory | more than 75 percent of `maxmemory` | any eviction | 5 min | `queue-backlog.md` |
 | Inbound webhook rejections (`REJECTED_SIGNATURE`) | 5 in 10 min | 20 in 10 min | | `incident-response.md` |
 | Payment provider failure rate (charge calls) | more than 20 percent | more than 50 percent, or breaker open | 5 min | `payment-provider-down.md` |
@@ -398,7 +398,7 @@ Each alert has a warning level (an email to the alert list) and a critical level
 | Offline: `REJECTED_INTEGRITY` outcome | | any | immediately | `offline-sync-conflicts.md` |
 | Offline: counter gap, stock conflict | reported on the daily exception report | | | `offline-sync-conflicts.md` |
 | Notification send failure rate | more than 20 percent | more than 50 percent | 15 min | `payment-provider-down.md` (messaging section) |
-| Certificate expiry | less than 14 days | less than 5 days | | `incident-response.md` |
+| Certificate expiry | less than 14 days | less than 5 days | | `certificate-renewal.md` |
 | Clock offset from NTP | more than 1 s | more than 5 s | 5 min | `audit-chain-integrity.md` |
 
 ## 8. Scheduled jobs
