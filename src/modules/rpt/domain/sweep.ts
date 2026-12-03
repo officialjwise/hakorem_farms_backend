@@ -42,8 +42,14 @@ export interface AuditFindingRow {
   readonly after: Readonly<Record<string, unknown>> | null;
 }
 
-/** The audit actions the sweep reads: refusals and exports, integrations' keys and scopes (ADR-0112) and webhooks (ADR-0113). */
-export const AUDIT_FINDING_ACTIONS = ['AUTHORISATION_FAILURE', 'EXPORT', ...API_KEY_REFUSALS, ...API_ACCESS_CHANGES, ...WEBHOOK_FINDINGS] as const;
+/**
+ * AUD's retention and data-subject requests (ADR-0121): a deletion asked for (abuse case 87, its maker), a deletion done
+ * (87, its checker named), and a retention policy changed (88). The audit rows carry no personal data.
+ */
+const DATA_PROTECTION_FINDINGS = ['DATA_SUBJECT_ERASURE_REQUESTED', 'DATA_SUBJECT_ERASED', 'RETENTION_POLICY_CHANGED'] as const;
+
+/** The audit actions the sweep reads: refusals and exports, integrations' keys and scopes (ADR-0112), webhooks (ADR-0113) and data protection (ADR-0121). */
+export const AUDIT_FINDING_ACTIONS = ['AUTHORISATION_FAILURE', 'EXPORT', ...API_KEY_REFUSALS, ...API_ACCESS_CHANGES, ...WEBHOOK_FINDINGS, ...DATA_PROTECTION_FINDINGS] as const;
 
 /** One webhook audit row as an exception item: who, which integration and endpoint, and what was refused or sent. */
 function webhookFinding(row: AuditFindingRow, base: Pick<ExceptionDraft, 'sourceKey' | 'branchId' | 'actorId' | 'raisedAt' | 'restrictedTo'>): ExceptionDraft {
@@ -97,7 +103,7 @@ function webhookFinding(row: AuditFindingRow, base: Pick<ExceptionDraft, 'source
 }
 
 /** The document an audited export names, by the audit row's entity type; a report run otherwise. */
-const EXPORT_DOC_TYPES: Readonly<Record<string, string>> = { ImportJob: 'IMPORT_JOB', AccountingExport: 'ACCOUNTING_EXPORT' };
+const EXPORT_DOC_TYPES: Readonly<Record<string, string>> = { ImportJob: 'IMPORT_JOB', AccountingExport: 'ACCOUNTING_EXPORT', DataSubjectRequest: 'DATA_SUBJECT_REQUEST' };
 
 /** The permissions that change who may do what: a refusal of one is an attempt at a higher role (abuse case 16). */
 const ACCESS_ADMINISTRATION: readonly string[] = ['iam.grant.manage', 'iam.role.manage'];
@@ -185,14 +191,58 @@ export function auditFinding(row: AuditFindingRow): ExceptionDraft | null {
       severity: bulk ? 'REVIEW' : 'INFO',
       // An accounting export is a period's whole ledger leaving the system: abuse case 83 as well (ADR-0114).
       // A report's export is also abuse case 76: a report used to take data out (B13 continued).
-      abuseCases: row.entityType === 'AccountingExport' ? [9, 83] : row.entityType === 'ReportRun' ? [9, 76] : [9],
+      // A data-subject export is one person's data leaving the system: abuse case 86 as well (ADR-0121).
+      abuseCases: row.entityType === 'AccountingExport' ? [9, 83] : row.entityType === 'ReportRun' ? [9, 76] : row.entityType === 'DataSubjectRequest' ? [9, 86] : [9],
       subject: row.entityId === null ? null : { id: row.entityId, docType: EXPORT_DOC_TYPES[row.entityType] ?? 'REPORT_RUN' },
       amountPesewas: null,
       summary: `${String(what).toLowerCase().replaceAll('_', ' ')} exported${rows === null ? '' : `: ${rows} rows`}`,
       details: { auditEventId: row.id, module: row.module, entity: what, rowCount: rows, bulk, format: a['format'] ?? null },
     };
   }
+  if ((DATA_PROTECTION_FINDINGS as readonly string[]).includes(row.action)) {
+    return dataProtectionFinding(row, base);
+  }
   return null;
+}
+
+/** One data-protection audit row as an exception item: the request or the policy, who asked, and who approved. */
+function dataProtectionFinding(row: AuditFindingRow, base: Pick<ExceptionDraft, 'sourceKey' | 'branchId' | 'actorId' | 'raisedAt' | 'restrictedTo'>): ExceptionDraft {
+  const m = row.metadata ?? {};
+  if (row.action === 'RETENTION_POLICY_CHANGED') {
+    const shortened = m['shortened'] === true;
+    return {
+      ...base,
+      kind: 'DATA_PROTECTION',
+      sourceKind: row.action,
+      severity: shortened ? 'URGENT' : 'REVIEW',
+      abuseCases: [88],
+      subject: null,
+      amountPesewas: null,
+      summary: `The retention policy for ${text(m['dataCategory']) ?? 'a data category'} was changed${shortened ? ': its period was shortened' : ''}`,
+      details: { auditEventId: row.id, policyId: row.entityId, dataCategory: m['dataCategory'] ?? null, blocksDeletionRequest: m['blocksDeletionRequest'] ?? null, shortened, after: row.after ?? null },
+    };
+  }
+  const done = row.action === 'DATA_SUBJECT_ERASED';
+  const requestNo = text(m['requestNo']);
+  return {
+    ...base,
+    kind: 'DATA_PROTECTION',
+    sourceKind: row.action,
+    severity: 'REVIEW',
+    abuseCases: [87],
+    subject: row.entityId === null ? null : { id: row.entityId, docType: 'DATA_SUBJECT_REQUEST' },
+    amountPesewas: null,
+    summary: done ? `A data subject's personal data was erased (${requestNo ?? 'a data-subject request'})` : `A deletion of a data subject's personal data was asked for (${requestNo ?? 'a data-subject request'})`,
+    details: {
+      auditEventId: row.id,
+      requestNo,
+      subjectType: m['subjectType'] ?? null,
+      approvalRequestId: m['approvalRequestId'] ?? null,
+      requestedBy: m['requestedBy'] ?? null,
+      approvedBy: m['approvedBy'] ?? null,
+      retainedCategories: m['retainedCategories'] ?? null,
+    },
+  };
 }
 
 /** A run of the nightly audit verification that did not succeed (`platform.job_run`, ADR-0006). */

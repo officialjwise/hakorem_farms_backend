@@ -478,6 +478,38 @@ describe('the sweep: records that raise items without an event', () => {
     expect(auditFinding({ ...row, action: 'AUTHORISATION_FAILURE', metadata: { permission: 'rpt.report.export.bulk', reason: 'NO_GRANT' } })).toMatchObject({ kind: 'AUTHORISATION_FAILURE', abuseCases: [8, 76] });
   });
 
+  it('a data-subject export is BULK_EXPORT and case 86; an erasure asked or done is DATA_PROTECTION, case 87, and a policy change case 88 (ADR-0121)', () => {
+    const dsr = { ...row, module: 'aud', entityType: 'DataSubjectRequest', entityId: DOC };
+    expect(auditFinding({ ...dsr, action: 'EXPORT', after: { entity: 'DATA_SUBJECT_EXPORT', format: 'JSON', rowCount: 1, bulk: true } })).toMatchObject({
+      kind: 'BULK_EXPORT',
+      severity: 'REVIEW',
+      abuseCases: [9, 86],
+      subject: { id: DOC, docType: 'DATA_SUBJECT_REQUEST' },
+    });
+    const meta = { requestNo: 'DSR-2026-DDW-000001', kind: 'DELETION', subjectType: 'CUSTOMER', subjectId: DOC, approvalRequestId: DOC };
+    expect(auditFinding({ ...dsr, action: 'DATA_SUBJECT_ERASURE_REQUESTED', metadata: meta })).toMatchObject({
+      kind: 'DATA_PROTECTION',
+      sourceKind: 'DATA_SUBJECT_ERASURE_REQUESTED',
+      severity: 'REVIEW',
+      abuseCases: [87],
+      actorId: ACTOR,
+      subject: { id: DOC, docType: 'DATA_SUBJECT_REQUEST' },
+      summary: "A deletion of a data subject's personal data was asked for (DSR-2026-DDW-000001)",
+      details: { requestNo: 'DSR-2026-DDW-000001', subjectType: 'CUSTOMER', approvalRequestId: DOC },
+    });
+    const erased = auditFinding({ ...dsr, action: 'DATA_SUBJECT_ERASED', metadata: { ...meta, requestedBy: 'maker', approvedBy: 'checker', retainedCategories: ['FINANCIAL_DOCUMENT'] } })!;
+    expect(erased).toMatchObject({ kind: 'DATA_PROTECTION', abuseCases: [87], details: { requestedBy: 'maker', approvedBy: 'checker', retainedCategories: ['FINANCIAL_DOCUMENT'] } });
+    expect(JSON.stringify(erased)).not.toContain('subjectId');
+    const policy = { ...row, module: 'aud', entityType: 'RetentionPolicy', entityId: DOC, action: 'RETENTION_POLICY_CHANGED' };
+    expect(auditFinding({ ...policy, metadata: { dataCategory: 'CUSTOMER_PROFILE', blocksDeletionRequest: false, shortened: true } })).toMatchObject({
+      kind: 'DATA_PROTECTION',
+      severity: 'URGENT',
+      abuseCases: [88],
+      summary: 'The retention policy for CUSTOMER_PROFILE was changed: its period was shortened',
+    });
+    expect(auditFinding({ ...policy, metadata: { dataCategory: 'CART', blocksDeletionRequest: false, shortened: false } })).toMatchObject({ severity: 'REVIEW', summary: 'The retention policy for CART was changed' });
+  });
+
   it('a refused grant or role change is also case 16, someone reaching for a higher role (B13 continued)', () => {
     for (const permission of ['iam.grant.manage', 'iam.role.manage']) {
       expect(auditFinding({ ...row, action: 'AUTHORISATION_FAILURE', metadata: { permission, reason: 'SELF_GRANT' } })).toMatchObject({ kind: 'AUTHORISATION_FAILURE', abuseCases: [8, 16], actorId: ACTOR });

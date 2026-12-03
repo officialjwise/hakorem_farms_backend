@@ -1,0 +1,28 @@
+-- 0420_rpt_data_protection_kind
+-- B13 continued 5 (FR-RPT-007, FR-AUD-009, FR-AUD-010, ADR-0121): the daily exception report's DATA_PROTECTION kind, for
+-- a deletion of a person's data asked for or done and a retention policy changed (abuse cases 87 and 88). The check
+-- widens by one value; nothing else in the table changes.
+-- Rollback: forward fix only for the check itself. The down step keeps the wider check, because a narrower one would
+-- refuse the DATA_PROTECTION items already raised (the seed raises one); a later migration that retires the kind
+-- narrows it once no item of the kind is left.
+
+-- migrate:up
+ALTER TABLE rpt.exception_item DROP CONSTRAINT ck_exception_item_kind;
+ALTER TABLE rpt.exception_item ADD CONSTRAINT ck_exception_item_kind CHECK (kind IN (
+  'SALE_VOID', 'PRICE_OVERRIDE', 'REFUND', 'MORTALITY', 'STOCK_ADJUSTMENT', 'STOCK_EXCEPTION', 'UNMATCHED_PAYMENT',
+  'WEBHOOK_REJECTED', 'DRIVER_VARIANCE', 'SHIFT_OVER_SHORT', 'DEVICE_COUNTER_GAP', 'AUTHORISATION_FAILURE',
+  'BULK_EXPORT', 'CREDIT_OVERRIDE', 'PAYOUT_DETAIL_CHANGE', 'PERMISSION_CHANGE', 'YIELD_VARIANCE', 'AUDIT_INTEGRITY',
+  'RECONCILIATION_BREAK', 'SYNC_REJECTED', 'LATE_POSTING', 'QUOTE_ACCEPTED_BY_STAFF', 'CASH_DROP',
+  'MORTALITY_PHOTO_REUSED', 'DELIVERY_PHOTO_REUSED', 'CASH_HANDED_IN_LATE', 'NEGATIVE_STOCK',
+  'GOODS_RECEIPT_UNMATCHED', 'ORDER_SPLITTING', 'SUPPLIER_VARIANCE', 'SUPPLIER_CREDIT_NOTE', 'PROCESSING_REVERSAL',
+  'ASSET_DISPOSAL', 'CREDIT_NOTE', 'PAYMENT_REVERSAL', 'RECEIPT_CLAIM', 'RECEIPT_TOKEN_REFUSED',
+  'OFFLINE_SALE_REVIEW', 'BAD_DEBT_WRITE_OFF', 'WRITTEN_OFF_CUSTOMER_PAID', 'CONSENT_RECORDED_BY_STAFF',
+  'DELIVERY_FAILURE', 'DELIVERY_WRITE_OFF', 'DELIVERY_RETURN', 'DELIVERY_REASSIGNED', 'PART_DELIVERY',
+  'DELIVERY_CANCELLED', 'BACKORDER_HELD', 'SALE_RETURN', 'MESSAGE_REPORT_REJECTED', 'MESSAGE_SUPPRESSED',
+  'MESSAGE_FAILED', 'DOCUMENT_SENT', 'QUOTE_HOLD', 'QUOTE_WITHDRAWN', 'ACCEPTED_QUOTE_LAPSED',
+  'PAYMENT_AFTER_PAYOUT_CHANGE', 'CAPITAL_WITHDRAWAL', 'DISTRIBUTION', 'BACKDATED_CONTRIBUTION', 'RETENTION_RATE',
+  'LOAN_OR_GRANT', 'ACCRUAL_BLOCKED', 'OVERHEAD_ALLOCATION', 'PROJECTION_DRIFT', 'CHECKOUT_HOLDING', 'DATA_PROTECTION'));
+
+-- migrate:down
+-- The wider check stays (see the header): nothing to undo.
+SELECT 1;
