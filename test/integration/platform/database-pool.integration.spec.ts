@@ -49,8 +49,10 @@ describe('the database pool', () => {
       expect(await jitOf(api.app.get<pg.Pool>(REPORT_POOL))).toBe(serverDefault);
       expect(await jitOf(plain)).toBe(serverDefault);
       // A statement the planner costs above jit_above_cost (set-returning functions it guesses at 1000 rows each, as it
-      // guesses the stock ledger's location facts): compiled on a default pool, never on the application's pool.
-      const sql = `EXPLAIN (ANALYZE) SELECT count(*) FROM generate_series(1, (SELECT 2)) a CROSS JOIN generate_series(1, (SELECT 2)) b
+      // guesses the stock ledger's location facts): planned for JIT on a default pool, never on the application's pool.
+      // A plain EXPLAIN shows the planner's JIT decision without compiling. EXPLAIN (ANALYZE) compiled it (about 0.5 s
+      // idle) and ran past the probe's 5 s statement timeout while the whole suite loaded the machine (B13 continued 3).
+      const sql = `EXPLAIN SELECT count(*) FROM generate_series(1, (SELECT 2)) a CROSS JOIN generate_series(1, (SELECT 2)) b
                      CROSS JOIN generate_series(1, (SELECT 2)) c WHERE a <> b`;
       const plan = async (pool: pg.Pool): Promise<string> => (await pool.query<{ 'QUERY PLAN': string }>(sql)).rows.map((row) => row['QUERY PLAN']).join('\n');
       if (serverDefault === 'on') expect(await plan(plain)).toMatch(/JIT:/);
