@@ -8,8 +8,10 @@ import { createBranch, createUser, SYSTEM_PRINCIPAL, testStartTime, type TestBra
 import { startTestApp, type TestApp } from '../../support/test-app';
 import { createTestDatabase, type TestDatabase } from '../../support/test-database';
 
-// A contract kind with no policy or handler of its own yet (QUOTE_BELOW_MARGIN has both since B10's migration 0254).
-const KIND = 'DATA_DELETION';
+// A kind of this test's own: every contract kind has its policy and its handler since B13 continued 5 gave DATA_DELETION
+// both (migration 0418, ADR-0121). The database admits any upper snake case kind, and no response here is checked against
+// the contract's ApprovalKind enum.
+const KIND = 'APPROVAL_PROBE';
 let database: TestDatabase;
 let api: TestApp;
 let approvals: Approvals;

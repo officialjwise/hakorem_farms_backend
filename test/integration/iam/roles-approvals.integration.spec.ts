@@ -16,8 +16,10 @@ import { createTestDatabase, type TestDatabase } from '../../support/test-databa
  * role in the application layer (ADR-0035), nobody changes a role they hold or beyond what they hold, the maker never
  * checks, an approval binds to the subject's payload, and only the maker withdraws a request.
  */
-// A contract kind with no policy or handler of its own yet (QUOTE_BELOW_MARGIN has both since B10's migration 0254).
-const KIND = 'DATA_DELETION';
+// A kind of this test's own: every contract kind has its policy and its handler since B13 continued 5 gave DATA_DELETION
+// both (migration 0418, ADR-0121). The database admits any upper snake case kind, and no response here is checked against
+// the contract's ApprovalKind enum.
+const KIND = 'APPROVAL_PROBE';
 const APPROVER = 'iam.probe.approve';
 let database: TestDatabase;
 let api: TestApp;
