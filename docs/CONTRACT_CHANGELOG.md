@@ -5,6 +5,7 @@ Every change to `contract/openapi.yaml`, newest first. A breaking change needs a
 Version numbers follow semantic versioning: a major bump breaks an existing client, a minor bump adds operations or optional fields, a patch fixes descriptions or examples.
 
 **Read first (cold-read summary), rewritten for 2.0.0:** changes that alter an answer or a request a client already handles.
+- **2.64.0, minor, no existing shape changed:** `listReportScheduleRecipients` is new (CR-068): who a scheduled report may be sent to, ids and display names only, under `rpt.schedule.manage`; new schema `PrincipalRefPage`.
 - **2.63.0, minor, LOUD for three behaviours the owner decided on 2026-12-02 (no field, parameter, status or schema removed, renamed or retyped; no operation added; `loginStaff`, `loginCustomer` and `loginInvestor` gain the documented code `UNAUTHENTICATED`):** `resolvePrices` answers 403 on a channel its caller does not sell on at the branch (R16 closed); `loginInvestor` never answers `AUTHENTICATED` by password alone (every investor enrols and uses TOTP); with the investor portal on its own host, an investor session works only there and a staff or customer session never there. See its entry.
 - **2.62.0, minor, no existing shape of an implemented operation changed:** the planned `listAccountingExports` and `createAccountingExport` move into code with their planned shapes (FR-API-012, ADR-0114); new permissions `api.accounting_export.read` and `api.accounting_export.create` (step-up) for the Owner and the Accountant; new 422 `ACCOUNTING_EXPORT_INVALID`. Only a LOCKED or CLOSED period exports.
 - **2.61.0, minor, LOUD only for `Integration.webhookEndpointCount` (now the integration's endpoints; it was always 0):** no field, parameter or status of an implemented operation removed, renamed or retyped. Seven planned webhook operations are served.
@@ -74,6 +75,12 @@ Version numbers follow semantic versioning: a major bump breaks an existing clie
 - **1.53.0, LOUD for the Farm hand:** `reportCareMortality` and `submitCareMortalityRecord` refuse a report without its `EVIDENCE` photograph from a reporter who cannot see its value (the Farm hand), whatever the value, with 422 `MORTALITY_PHOTO_REQUIRED`. `markSupplierPaymentPaid` and the payment reads answer `paymentNo` (`SPY-…`) where it was null. Every list's single `example` is now an `examples` map (`default` and `empty`).
 - **1.50.0, LOUD:** `createOrder` answers **202 `ApprovalPending`** (kind `PRICE_OVERRIDE`) where it answered 422 `PRICE_OVERRIDE_NEEDS_APPROVAL` for a price outside the band or below list beyond the seller's limit.
 - Earlier LOUD changes, each on an operation that was still planned when it changed, are in their entries below and in "Reading 1.5.0 to 1.37.0 cold".
+
+## 2.64.0 (2026-12-03, B13 continued 4, CR-068)
+
+Minor (A-465; no migration, no new permission). No field, parameter, status or schema of an existing operation removed, renamed or retyped.
+
+- **New:** `listReportScheduleRecipients` (`GET /report-schedules/recipients`, `rpt.schedule.manage`; query `reportCode` required, `branchId`, `cursor`, `limit`), answering `PrincipalRefPage` (new: `data` of `PrincipalRef`, `page`). The active staff who may be sent the report at the branch, judged exactly as `createReportSchedule` judges each recipient, in name order. The caller must be able to run and export the report there themselves (403 otherwise, as for a schedule's maker); an unknown report is 404; a bulk report lists nobody. Who qualifies can change before the schedule is made: `createReportSchedule` judges again and may still answer `RECIPIENT_NOT_PERMITTED`.
 
 ## 2.63.0 (2026-12-02, B13, the owner's security decisions)
 

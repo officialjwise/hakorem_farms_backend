@@ -1,0 +1,89 @@
+operationId: listReportScheduleRecipients
+tags:
+  - rpt
+summary: "List who a scheduled report may be sent to"
+description: "FR-RPT-006, CR-068 (2.64.0). The active staff who may be sent `reportCode` at `branchId` (or, without it, wherever the report reads), judged exactly as `createReportSchedule` judges each recipient: they may run and export the report there now. Ids and display names only, in name order, so a schedule's maker who may not read staff accounts (`iam.user.read`) can choose recipients. The caller must manage schedules at the branch and be able to run and export the report there themselves, as a schedule's maker must (403 otherwise); a report the API does not know is 404. A bulk report is never scheduled, so it lists nobody. Who qualifies can change before the schedule is made: `createReportSchedule` judges again.\n\nPermission: `rpt.schedule.manage`."
+x-permission: rpt.schedule.manage
+x-error-codes:
+  - VALIDATION_FAILED
+  - UNAUTHENTICATED
+  - FORBIDDEN
+  - NOT_FOUND
+  - RATE_LIMITED
+parameters:
+  - name: reportCode
+    in: query
+    required: true
+    description: "The report to be scheduled, as `listReportDefinitions` names it."
+    schema:
+      type: string
+      minLength: 1
+      maxLength: 64
+  - name: branchId
+    in: query
+    required: false
+    description: "The schedule's branch. Left out, a schedule at no branch."
+    schema:
+      type: string
+      format: uuid
+  - name: cursor
+    in: query
+    required: false
+    schema:
+      type: string
+  - name: limit
+    in: query
+    required: false
+    schema:
+      $ref: "#/components/schemas/PageLimit"
+security:
+  - staffSession: []
+  - apiKey: []
+responses:
+  "200":
+    description: OK
+    headers:
+      X-Correlation-Id:
+        $ref: "#/components/headers/CorrelationId"
+    content:
+      application/json:
+        schema:
+          $ref: "#/components/schemas/PrincipalRefPage"
+        examples:
+          default:
+            value:
+              data:
+                - id: "019a7a86-5a1c-7c0e-9b7d-3c2e8f6a1d42"
+                  displayName: "Abena Owusu"
+                - id: "019a7a86-3046-711a-a652-1a7389f79351"
+                  displayName: "Akua Mensah"
+                - id: "019a7a86-7b2e-7d14-8a3f-5e1c9d0b2a63"
+                  displayName: "Efua Sarpong"
+                - id: "019a7a86-9c40-7e25-9b51-6f2dae1c3b74"
+                  displayName: "Kwame Asante"
+                - id: "019a7a86-bd52-7f36-8c62-7a3ebf2d4c85"
+                  displayName: "Yaw Boateng"
+              page:
+                nextCursor: null
+                limit: 25
+                hasMore: false
+          empty:
+            summary: "Nothing matches: no rows and no next page"
+            value:
+              data: []
+              page:
+                nextCursor: null
+                limit: 25
+                hasMore: false
+  "400":
+    $ref: "#/components/responses/BadRequest"
+  "401":
+    $ref: "#/components/responses/Unauthenticated"
+  "403":
+    $ref: "#/components/responses/Forbidden"
+  "404":
+    $ref: "#/components/responses/NotFound"
+  "429":
+    $ref: "#/components/responses/RateLimited"
+  "500":
+    $ref: "#/components/responses/InternalError"
