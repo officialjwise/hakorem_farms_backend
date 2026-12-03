@@ -41,6 +41,8 @@ async function smsTo(to: string, pattern: RegExp): Promise<string> {
   throw new Error(`no SMS to ${to}`);
 }
 
+let audHandler: unknown;
+
 beforeAll(async () => {
   provider = createServer((req, res) => {
     let body = '';
@@ -68,11 +70,17 @@ beforeAll(async () => {
   const admin = database.pool('admin');
   await admin.query("INSERT INTO iam.permission (code, module, description) VALUES ('iam.probe.approve', 'iam', 'Approve a test probe request')");
   await admin.query("INSERT INTO iam.role_permission (role_id, permission_code, created_by) VALUES ($1, 'iam.probe.approve', $2)", [ROLE_IDS.MANAGER, SYSTEM_PRINCIPAL]);
-  await admin.query("INSERT INTO iam.approval_policy (id, kind, approver_permission, created_by, updated_by) VALUES ($1, 'DATA_DELETION', 'iam.probe.approve', $2, $2)", [randomUUID(), SYSTEM_PRINCIPAL]);
-  api.app.get(Approvals).registerHandler('DATA_DELETION', { currentPayloadHash: async () => hashOf('probe'), onApproved: async () => undefined });
+  // DATA_DELETION is a contract kind (the shapes are checked against its enum), and since B13 continued 5 it has AUD's
+  // farm-wide policy and handler (migration 0418, ADR-0121). The probe takes this branch's own policy, which IAM prefers
+  // to the farm-wide one, and stands in for AUD's handler for this file only; the original is put back afterwards.
+  await admin.query("INSERT INTO iam.approval_policy (id, kind, branch_id, approver_permission, created_by, updated_by) VALUES ($1, 'DATA_DELETION', $3, 'iam.probe.approve', $2, $2)", [randomUUID(), SYSTEM_PRINCIPAL, branchId]);
+  const handlers = (api.app.get(Approvals) as unknown as { handlers: Map<string, unknown> }).handlers;
+  audHandler = handlers.get('DATA_DELETION');
+  handlers.set('DATA_DELETION', { currentPayloadHash: async () => hashOf('probe'), onApproved: async () => undefined });
 });
 
 afterAll(async () => {
+  (api.app.get(Approvals) as unknown as { handlers: Map<string, unknown> }).handlers.set('DATA_DELETION', audHandler);
   await api.close();
   await database.drop();
   await new Promise((resolve) => provider.close(resolve));

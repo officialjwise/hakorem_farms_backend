@@ -227,6 +227,7 @@ import {
 } from '../../../src/modules/fin/interface/schemas';
 import { CartLineAdd, CartLineUpdate, CheckoutStart, CheckoutUpdate, CouponApply, PlaceOrder } from '../../../src/modules/shp/interface/schemas';
 import { createCatalogue, type TestCatalogue } from '../../support/catalogue';
+import { DataRequestCreate, IdentityVerification, ReasonRequest as DataRequestReason, RetentionPolicyUpdate, SelfDataRequest } from '../../../src/modules/aud/interface/compliance-schemas';
 import { contractSchema } from '../../support/contract-schemas';
 import { consoleGet, consolePost, createBranch, createUser, enrolAndLogin, login, relaxRateLimits, testStartTime, type TestSession } from '../../support/iam';
 import { startTestApp, TEST_ORIGIN, type TestApp } from '../../support/test-app';
@@ -519,6 +520,11 @@ describe('request schemas in code and contract agree (ADR-0031)', () => {
     createWebhookEndpoint: WebhookEndpointCreate,
     updateWebhookEndpoint: WebhookEndpointUpdate,
     createAccountingExport: AccountingExportCreate,
+    updateRetentionPolicy: RetentionPolicyUpdate,
+    createDataSubjectRequest: DataRequestCreate,
+    verifyDataSubjectIdentity: IdentityVerification,
+    rejectDataSubjectRequest: DataRequestReason,
+    createMyDataRequest: SelfDataRequest,
     updateIntegration: IntegrationUpdate,
     suspendIntegration: IntegrationReason,
     resumeIntegration: IntegrationReason,
