@@ -24,6 +24,10 @@ export const SEED_STAFF = {
    * or Manager other than the person who asked to approve them.
    */
   manager2: 'efua.boakye@seed.hakoremfarms.invalid',
+  /** The smoke suite's supervisor, a Manager and the Accountant at the test branch only (B13 continued 2, `farm-smoke.ts`). */
+  smokeSupervisor: 'kojo.addo.smoke@seed.hakoremfarms.invalid',
+  /** The smoke suite's cashier, at the test branch only (B13 continued 2, `farm-smoke.ts`). */
+  smokeCashier: 'abena.ofori.smoke@seed.hakoremfarms.invalid',
 } as const;
 
 export type SeedStaffMember = keyof typeof SEED_STAFF;

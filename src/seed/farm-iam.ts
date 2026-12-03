@@ -68,7 +68,7 @@ async function dodowaId(pool: pg.Pool): Promise<string> {
 }
 
 /** The first sign-in, as a person makes it: the temporary password, then the seeded password on the challenge. */
-async function firstSignIn(app: INestApplicationContext, email: string, temporaryPassword: string, staffPassword: string): Promise<void> {
+export async function firstSignIn(app: INestApplicationContext, email: string, temporaryPassword: string, staffPassword: string): Promise<void> {
   const authentication = app.get(AuthenticationService);
   await seedContext(undefined, async () => {
     const outcome = await authentication.login('STAFF', { identifier: email, password: temporaryPassword, deviceLabel: 'Seed first sign-in' });

@@ -13,6 +13,7 @@ import { farmSeedPur } from './farm-pur';
 import { farmSeedPurRegister } from './farm-pur-register';
 import { farmSeedPurCredit } from './farm-pur-credit';
 import { farmSeedShp } from './farm-shp';
+import { farmSeedSmoke } from './farm-smoke';
 import { farmSeedQuo } from './farm-quo';
 import { farmSeedApi, farmSeedApiWebhooks } from './farm-api';
 import { farmSeedRpt, farmSeedRptRuns, farmSeedRptSchedules } from './farm-rpt';
@@ -46,6 +47,12 @@ export interface SeedOptions {
    * stay as they were.
    */
   readonly reporting?: boolean;
+  /**
+   * The smoke suite's corner at the test branch (B13 continued 2, A-456, `farm-smoke.ts`): the Owner granted there by the
+   * System, the smoke supervisor and cashier, the shop floor, the till `SMK1` and a crate of cabbages. `pnpm db:seed`
+   * always adds it, last; a test adds it only when it reads it, so the ledger and stock every other test asserts stay.
+   */
+  readonly smoke?: boolean;
 }
 
 /**
@@ -81,5 +88,6 @@ export function seedUnits(env: SeedEnvironment, options: SeedOptions = {}): read
   if (options.reporting === true && (options.investors !== true || options.tradingDay !== true)) {
     throw new Error('the reporting seed needs the investors and the trading day: pass investors and tradingDay with reporting');
   }
-  return options.reporting === true ? [...withTradingDay, farmSeedRpt(), farmSeedRptRuns(), farmSeedRptSchedules(), farmSeedApi(), farmSeedApiWebhooks()] : withTradingDay;
+  const withReporting = options.reporting === true ? [...withTradingDay, farmSeedRpt(), farmSeedRptRuns(), farmSeedRptSchedules(), farmSeedApi(), farmSeedApiWebhooks()] : withTradingDay;
+  return options.smoke === true ? [...withReporting, farmSeedSmoke(env.SEED_STAFF_PASSWORD, calendar)] : withReporting;
 }
