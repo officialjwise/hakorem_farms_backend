@@ -1,6 +1,6 @@
 # ADR-0120: The cut-over's dry run applies a whole folder in one transaction that is always rolled back, and each template carries a generated lists sheet
 
-- **Status:** Accepted (backend track, B13 continued 4; DATA_MIGRATION section 16 asked for it)
+- **Status:** Accepted (backend track, B13 continued 4; DATA_MIGRATION section 16 asked for it; approved by the owner on 2026-12-03, with A-465 to A-468)
 - **Date:** 2026-12-03
 - **Session:** B13 continued 4
 - **Deciders:** backend track

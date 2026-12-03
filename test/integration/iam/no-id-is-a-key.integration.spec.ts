@@ -86,6 +86,9 @@ const TAKES_NO_IDENTIFIER = [
   // B12 continued 15: the accounting exports are listed when the caller holds the permission at every branch each one
   // names (another's export is absent from the list: api/accounting-export).
   'listAccountingExports',
+  // B13 continued 5: the retention policies are farm-wide and few (each is changed by its id, walked); the request list is the
+  // Owner's and the Accountant's, farm-wide, every request at the home branch; one's own request names no record.
+  'listRetentionPolicies', 'listDataSubjectRequests', 'createMyDataRequest',
 ];
 
 /**

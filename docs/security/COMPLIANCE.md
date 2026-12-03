@@ -132,6 +132,8 @@ The Act's full text was downloaded from the Data Protection Commission's documen
 | **Marketing.** See section 40 above | S8 | `ntf.opt_out` |
 | **Compensation.** A person who suffers damage from a breach of the Act can claim compensation (section 43) | S8 | Not a system function |
 
+**Built in B13 continued 5** (ADR-0121, A-474 to A-478): access (`EXPORT`), deletion and correction for customers, as the table says; the deletion anonymises the customer master and its addresses, closes the storefront login and destroys the subject keys under a second person's approval, and names the retained categories. An objection is logged as a deletion or handled by blocking the customer in MDM; it has no kind of its own. Requests about suppliers, investors and staff are refused until their modules register holders (BL-149).
+
 ### 5.4 Processors the business must have a written contract with (section 29(2))
 
 Hosting provider (servers), object storage provider (documents and encrypted backups), payment provider (first adapter Paystack, A-047), SMS and WhatsApp providers, email provider, error-tracking provider. The list is repeated in `docs/OPERATIONS.md` when each is chosen (A-067).

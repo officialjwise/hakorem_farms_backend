@@ -1,0 +1,94 @@
+operationId: processDataSubjectRequest
+tags:
+  - aud
+summary: "Carry out an export, deletion or correction"
+description: "Retention and data-subject requests (FR-AUD-009, FR-AUD-010, ADR-0121, 2.65.0). Carries out a verified request. `EXPORT`: everything every holder keeps on the subject, in one JSON file stored `CONFIDENTIAL` and read by `exportFileId` through the file store's signed link; `COMPLETED` at once; a bulk export of personal data, so it needs a fresh step-up and is on the daily exception report as `BULK_EXPORT` (abuse case 86). `DELETION`: 202 with an `ApprovalPending` body of kind `DATA_DELETION`; nothing changes until a different person holding `aud.data_request.approve` approves with a fresh step-up (abuse case 87). On approval each holder anonymises its own master rows (the customer becomes `Erased customer`, `ANONYMISED`; addresses cleared and archived; a storefront login closed) and the subject's keys are destroyed, which makes the personal fields of the audit log unreadable without altering a stored byte. Orders, invoices, payments, journals, stock movements, audit events and documents are never deleted or rewritten: the categories kept for a statutory duty are named in `retainedCategories`. The request asked and the erasure done are on the daily exception report as `DATA_PROTECTION`. A rejected approval returns the request to `VERIFYING`. `CORRECTION`: the correction is made through the owning module's own audited edit; this records the request `COMPLETED`. 422 `DATA_REQUEST_INVALID` (`IDENTITY_NOT_VERIFIED`, `NOT_OPEN`, `PENDING_APPROVAL`). Never offered to an integration's key.\n\nPermission: `aud.data_request.process`.\n\nRequires step-up: a TOTP code entered within the last five minutes on this session."
+x-permission: aud.data_request.process
+x-requires-step-up: true
+x-error-codes:
+  - VALIDATION_FAILED
+  - IDEMPOTENCY_KEY_REQUIRED
+  - IDEMPOTENCY_KEY_REUSED
+  - UNAUTHENTICATED
+  - FORBIDDEN
+  - CSRF_TOKEN_INVALID
+  - ORIGIN_NOT_ALLOWED
+  - PASSWORD_CHANGE_REQUIRED
+  - TOTP_ENROLMENT_REQUIRED
+  - STEP_UP_REQUIRED
+  - NOT_FOUND
+  - DATA_REQUEST_INVALID
+  - RATE_LIMITED
+parameters:
+  - name: id
+    in: path
+    required: true
+    schema:
+      type: string
+      format: uuid
+  - $ref: "#/components/parameters/IdempotencyKey"
+  - $ref: "#/components/parameters/CsrfToken"
+security:
+  - staffSession: []
+responses:
+  "200":
+    description: OK
+    headers:
+      X-Correlation-Id:
+        $ref: "#/components/headers/CorrelationId"
+    content:
+      application/json:
+        schema:
+          $ref: "#/components/schemas/DataSubjectRequest"
+        example:
+          id: "019a7a9f-3387-7007-9540-094ef016822c"
+          requestNo: DSR-2026-DDW-000011
+          kind: EXPORT
+          subjectType: CUSTOMER
+          subject:
+            id: "019a7a87-a37a-77c3-acfc-850d3e43fdeb"
+            displayName: "Kofi Agyeman"
+          status: COMPLETED
+          receivedAt: "2026-11-01T11:00:00Z"
+          receivedVia: "Storefront account"
+          dueBy: "2026-12-01"
+          identityVerifiedBy:
+            id: "019a7a86-4f35-7afd-b035-b8ab03a83188"
+            displayName: "Kwabena Owusu"
+          approvalRequestId: null
+          retainedCategories: []
+          exportFileId: "019a7a9f-5276-79eb-af23-a78669c72064"
+          completedAt: "2026-11-04T15:00:00Z"
+          rejectionReason: null
+  "202":
+    description: "Accepted for approval. Nothing has taken effect yet."
+    content:
+      application/json:
+        schema:
+          $ref: "#/components/schemas/ApprovalPending"
+        example:
+          status: PENDING_APPROVAL
+          approvalRequestId: "019a7aa0-2aff-7f23-945b-fb0abd9e73e8"
+          kind: DATA_DELETION
+          subject:
+            id: "019a7aa0-49ee-7907-ae3f-9942374f1220"
+            docType: DATA_SUBJECT_REQUEST
+            number: DSR-2026-DDW-000012
+          summary: "Awaiting approval by a different user with the approving permission"
+          requestedAt: "2026-11-13T10:12:00Z"
+  "400":
+    $ref: "#/components/responses/BadRequest"
+  "401":
+    $ref: "#/components/responses/Unauthenticated"
+  "403":
+    $ref: "#/components/responses/Forbidden"
+  "404":
+    $ref: "#/components/responses/NotFound"
+  "409":
+    $ref: "#/components/responses/Conflict"
+  "422":
+    $ref: "#/components/responses/BusinessRuleViolation"
+  "429":
+    $ref: "#/components/responses/RateLimited"
+  "500":
+    $ref: "#/components/responses/InternalError"

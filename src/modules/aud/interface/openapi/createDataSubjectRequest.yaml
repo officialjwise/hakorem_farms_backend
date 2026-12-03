@@ -1,0 +1,79 @@
+operationId: createDataSubjectRequest
+tags:
+  - aud
+summary: "Log a data-subject request received by phone, email or in person"
+description: "Retention and data-subject requests (FR-AUD-009, FR-AUD-010, ADR-0121, 2.65.0). Logs a request received by phone, email or in person: numbered at the farm's home branch, `RECEIVED`, due 30 days after the day it was received (`dueBy`, Africa/Accra). A subject this server does not hold, or one already erased, is 422 `DATA_REQUEST_INVALID` (`SUBJECT_UNKNOWN`, `SUBJECT_ERASED`); a `receivedAt` in the future is `RECEIVED_IN_FUTURE`; a second open request of the same kind for the same subject is `ALREADY_OPEN`. In this version only `CUSTOMER` subjects are handled (`SUBJECT_TYPE_NOT_HANDLED` for the rest). Audited. Never offered to an integration's key.\n\nPermission: `aud.data_request.manage`."
+x-permission: aud.data_request.manage
+x-error-codes:
+  - VALIDATION_FAILED
+  - IDEMPOTENCY_KEY_REQUIRED
+  - IDEMPOTENCY_KEY_REUSED
+  - UNAUTHENTICATED
+  - FORBIDDEN
+  - CSRF_TOKEN_INVALID
+  - ORIGIN_NOT_ALLOWED
+  - PASSWORD_CHANGE_REQUIRED
+  - TOTP_ENROLMENT_REQUIRED
+  - DATA_REQUEST_INVALID
+  - RATE_LIMITED
+parameters:
+  - $ref: "#/components/parameters/IdempotencyKey"
+  - $ref: "#/components/parameters/CsrfToken"
+security:
+  - staffSession: []
+requestBody:
+  required: true
+  content:
+    application/json:
+      schema:
+        $ref: "#/components/schemas/DataSubjectRequestCreate"
+      example:
+        kind: DELETION
+        subjectType: CUSTOMER
+        subjectId: "019a7a87-e158-7b8a-80c2-c17c31a53a5a"
+        receivedVia: "In person at the shop"
+        receivedAt: "2026-11-13T10:00:00Z"
+responses:
+  "201":
+    description: OK
+    headers:
+      X-Correlation-Id:
+        $ref: "#/components/headers/CorrelationId"
+    content:
+      application/json:
+        schema:
+          $ref: "#/components/schemas/DataSubjectRequest"
+        example:
+          id: "019a7a9f-3387-7007-9540-094ef016822c"
+          requestNo: DSR-2026-DDW-000011
+          kind: EXPORT
+          subjectType: CUSTOMER
+          subject:
+            id: "019a7a87-a37a-77c3-acfc-850d3e43fdeb"
+            displayName: "Kofi Agyeman"
+          status: COMPLETED
+          receivedAt: "2026-11-01T11:00:00Z"
+          receivedVia: "Storefront account"
+          dueBy: "2026-12-01"
+          identityVerifiedBy:
+            id: "019a7a86-4f35-7afd-b035-b8ab03a83188"
+            displayName: "Kwabena Owusu"
+          approvalRequestId: null
+          retainedCategories: []
+          exportFileId: "019a7a9f-5276-79eb-af23-a78669c72064"
+          completedAt: "2026-11-04T15:00:00Z"
+          rejectionReason: null
+  "400":
+    $ref: "#/components/responses/BadRequest"
+  "401":
+    $ref: "#/components/responses/Unauthenticated"
+  "403":
+    $ref: "#/components/responses/Forbidden"
+  "409":
+    $ref: "#/components/responses/Conflict"
+  "422":
+    $ref: "#/components/responses/BusinessRuleViolation"
+  "429":
+    $ref: "#/components/responses/RateLimited"
+  "500":
+    $ref: "#/components/responses/InternalError"

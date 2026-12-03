@@ -95,6 +95,7 @@ Each card gives: what the module owns, its public interface (the services export
 - **Built in B12 continued 12 (CR-067, ADR-0111, A-429):** `Approvals.waitingOnSubjectsIn` (read only, authorises nothing): the request of a kind still PENDING on each subject, as `WaitingApproval`, with `status` `EXPIRED` past its expiry and `waitsOn` (the policy's approver permission at the branch and the sorted role codes that hold it there through someone other than the requester; never a person).
 - **Imports:** platform.
 - **Subscribes:** nothing.
+- **Built in B13 continued 5 (ADR-0121):** `CustomerLogins` (`describeIn`, `eraseIn`), a customer-realm login read and closed for a data-subject request (MDM's holder calls it); any other realm is refused.
 
 ### AUD: audit, compliance and administration (layer 3)
 
@@ -103,6 +104,7 @@ Each card gives: what the module owns, its public interface (the services export
 - **Imports:** platform, IAM.
 - **Subscribes:** nothing.
 - **Built in B09b continued 2 (A-277 (b)):** five settings join the catalogue, each bounded at its documented default so the owner can only make a till stricter: `pos.offline.max_hours`, `pos.offline.max_queued_sales`, `pos.offline.allow_unverified_mobile_money` (the first boolean setting), `sync.clock_tolerance_seconds` and `pay.unverified_window_days`, seeded through `SettingsAdmin`.
+- **Built in B13 continued 5 (ADR-0121, A-474 to A-478, contract 2.65.0):** `Retention` (`list`, `update`, `run`, the worker's daily `retention-run` job) and `DataSubjectRequests` (`create`, `createMine`, `verify`, `process`, `reject`, `list`, `get`, and the `DATA_DELETION` approval handler) over `aud.retention_policy`, `aud.retention_run` and `aud.data_subject_request` (migrations 0416 to 0419). AUD reaches personal data only through the holders and targets registered with the platform's `PersonalDataRegistry` and `RetentionTargets`; it registers the platform's own idempotency keys as the `IDEMPOTENCY_KEY` target. Still imports only platform and IAM.
 
 ### MDM: master data, pricing and tax (layer 3)
 
@@ -117,6 +119,7 @@ Each card gives: what the module owns, its public interface (the services export
 - **Built in B09b continued 2 (A-277, CR-038):** `PricingService.sellingUnitsIn` (the units each product is sold by on a channel's walk for a buyer with no account, each priced by its own entry, never derived; the price list versions in force), `TaxService.schemeInForceIn` (the scheme version in force on a date and its cells), `MasterDataRefs.reasonCodesOfDomainsIn` and `livePaymentMethodsOfChannelIn`, each read only in the caller's transaction, authorising nothing. POS reads them for the offline pack and for a counter line's unit.
 - **Built in B11 continued 11 by lane B (additive, A-376):** `MasterDataRefs.customerContactsIn`, a customer's own name and number by id for NTF's reminders, read when queued and when sent, never kept. No existing function changed.
 - **Added in B11 continued 13 (additive, ADR-0099):** `MasterDataRefs.partyAddressesIn` (a customer's or a supplier's phone and email by id) and `isPartyAddress` (whether a typed address is the party's own), for the document sends.
+- **Built in B13 continued 5 (ADR-0121):** `CustomerPersonalData`, the `CUSTOMER` personal data holder (describe, export with the TIN decrypted, erase by anonymising the customer and its addresses in place), registered with the platform's `PersonalDataRegistry` on module start with the home branch (`homeBranchIn`); it closes a linked storefront login through IAM's `CustomerLogins`.
 
 ### DOC: documents and media (layer 3)
 
@@ -450,6 +453,8 @@ Any other reference upward, from a lower layer to a document in a higher one, us
 | `EntitySheet` (`MdmImports.registerSheet`) | MDM | INV | MDM's imports run the dry run and the all-or-none apply of a sheet whose rows a higher module owns (ADR-0050, proposed); first INV's `OPENING_STOCK` |
 | `TillShiftCheck` (`TillShiftRegistry.register`) | PAY | POS | PAY asks, in the caller's transaction and under the shift's lock, whether cash may move into or out of a till through a shift: OPEN, of that till and branch, and the actor's own or recoverable by them; deny by default (ADR-0077, proposed) |
 | `OrderLineValuation` (`OrderLineValuationRegistry.register`) | INV | PUR | INV asks, in the receipt's transaction, what a goods receipt line that names its order line and types no value is worth: the accepted base quantity at the order line's price, rounded half-up once; deny by default (ADR-0086, proposed, CR-040) |
+| `PersonalDataHolder` (`PersonalDataRegistry.register`) | platform | MDM (`CUSTOMER`; later others, BL-149) | AUD asks every holder of a subject type, in the caller's transaction, to describe, export or erase that subject's personal data in its own tables, and destroys the subject keys each returns (ADR-0121) |
+| `RetentionTarget` (`RetentionTargets.register`) | platform | AUD for the platform's idempotency keys (later SHP, MDM, NTF, IAM, BL-150) | AUD's retention job asks the owner of a data category to purge or anonymise what is older than the cutoff, in its own tables (ADR-0121) |
 
 Adding a port needs an ADR. Ports are the exception, not a way round the layer rule.
 

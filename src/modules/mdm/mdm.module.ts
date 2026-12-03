@@ -7,7 +7,9 @@ import { Cursors } from '../../platform/http/cursor';
 import { Idempotency } from '../../platform/idempotency/idempotency';
 import { CLOCK } from '../../platform/platform.module';
 import { DocumentRegistry } from '../../platform/documents/document-registry';
-import { Approvals, Authoriser, IamModule, PRINCIPAL_NAMES, ScopeNamesRegistry, type PrincipalNames } from '../iam';
+import { Approvals, Authoriser, CUSTOMER_LOGINS, IamModule, PRINCIPAL_NAMES, ScopeNamesRegistry, type CustomerLogins, type PrincipalNames } from '../iam';
+import { PersonalDataRegistry } from '../../platform/privacy/personal-data';
+import { CustomerPersonalData, homeBranchIn } from './infrastructure/customer-personal-data';
 import { PRICE_LIST_ACTIVATION, PriceListAdmin } from './application/price-lists';
 import { PRICE_LIST_STORE, type PriceListStore } from './application/price-list-store';
 import { PricingService } from './application/pricing';
@@ -291,6 +293,11 @@ import { ImportsController } from './interface/imports.controller';
         PRICE_LIST_STORE,
       ],
     },
+    {
+      provide: CustomerPersonalData,
+      useFactory: (audit: AuditTrail, keys: SubjectKeys, logins: CustomerLogins, clock: Clock) => new CustomerPersonalData(audit, keys, logins, clock),
+      inject: [AuditTrail, SubjectKeys, CUSTOMER_LOGINS, CLOCK],
+    },
     { provide: MASTER_DATA_REFS_STORE, useClass: PgMasterDataRefsStore },
     { provide: MasterDataRefs, useFactory: (store: MasterDataRefsStore) => new MasterDataRefs(store), inject: [MASTER_DATA_REFS_STORE] },
     { provide: STOREFRONT_STORE, useFactory: (files: FileStore) => new PgStorefrontStore(files), inject: [FileStore] },
@@ -306,13 +313,20 @@ export class MdmModule implements OnModuleInit {
     @Inject(PriceListAdmin) private readonly priceLists: PriceListAdmin,
     @Inject(TaxAdmin) private readonly tax: TaxAdmin,
     @Inject(Promotions) private readonly promotions: Promotions,
+    @Inject(PersonalDataRegistry) private readonly personalData: PersonalDataRegistry,
+    @Inject(CustomerPersonalData) private readonly customers: CustomerPersonalData,
   ) {}
 
-  /** Registers MDM's implementation of IAM's ScopeNames port (ADR-0033) and MDM's approval handlers (ADR-0017). */
+  /**
+   * Registers MDM's implementation of IAM's ScopeNames port (ADR-0033), MDM's approval handlers (ADR-0017), and the
+   * customer as a holder of personal data with the home branch farm-wide records are kept at (ADR-0121).
+   */
   onModuleInit(): void {
     this.scopeNames.register(this.implementation);
     this.approvals.registerHandler(PRICE_LIST_ACTIVATION, this.priceLists);
     this.approvals.registerHandler(TAX_SCHEME_ACTIVATION, this.tax);
     this.approvals.registerHandler(PROMOTION_ACTIVATION, this.promotions);
+    this.personalData.register(this.customers);
+    this.personalData.registerHomeBranch(homeBranchIn);
   }
 }

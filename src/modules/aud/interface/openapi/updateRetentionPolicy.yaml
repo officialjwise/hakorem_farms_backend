@@ -1,0 +1,77 @@
+operationId: updateRetentionPolicy
+tags:
+  - aud
+summary: "Change a retention policy"
+description: "Retention and data-subject requests (FR-AUD-009, FR-AUD-010, ADR-0121, 2.65.0). Changes the period, the action or the legal basis of one policy at the `version` read (409 `VERSION_CONFLICT` otherwise). A category a deletion request cannot remove keeps at least 84 months and `ARCHIVE_OFFLINE` or `KEEP`: 422 `RETENTION_POLICY_INVALID` names `STATUTORY_MINIMUM` or `STATUTORY_ACTION`, and the database holds the same rule. Audited with before and after; every change is on the daily exception report as `DATA_PROTECTION` (abuse case 88). Never offered to an integration's key.\n\nPermission: `aud.retention.manage`.\n\nRequires step-up: a TOTP code entered within the last five minutes on this session."
+x-permission: aud.retention.manage
+x-error-codes:
+  - VALIDATION_FAILED
+  - IDEMPOTENCY_KEY_REQUIRED
+  - IDEMPOTENCY_KEY_REUSED
+  - UNAUTHENTICATED
+  - FORBIDDEN
+  - CSRF_TOKEN_INVALID
+  - ORIGIN_NOT_ALLOWED
+  - PASSWORD_CHANGE_REQUIRED
+  - TOTP_ENROLMENT_REQUIRED
+  - STEP_UP_REQUIRED
+  - NOT_FOUND
+  - VERSION_CONFLICT
+  - RETENTION_POLICY_INVALID
+  - RATE_LIMITED
+x-requires-step-up: true
+parameters:
+  - name: id
+    in: path
+    required: true
+    schema:
+      type: string
+      format: uuid
+  - $ref: "#/components/parameters/IdempotencyKey"
+  - $ref: "#/components/parameters/CsrfToken"
+security:
+  - staffSession: []
+requestBody:
+  required: true
+  content:
+    application/json:
+      schema:
+        $ref: "#/components/schemas/RetentionPolicyUpdate"
+      example:
+        version: 1
+        retainMonths: 24
+responses:
+  "200":
+    description: OK
+    headers:
+      X-Correlation-Id:
+        $ref: "#/components/headers/CorrelationId"
+    content:
+      application/json:
+        schema:
+          $ref: "#/components/schemas/RetentionPolicy"
+        example:
+          id: "01900000-0000-7000-8000-000000000706"
+          dataCategory: CUSTOMER_PROFILE
+          classification: CONFIDENTIAL
+          retainMonths: 24
+          actionAfter: ANONYMISE
+          legalBasis: "Contract; kept no longer than needed (Act 843 section 24), 36 months after the last order (DC-20)"
+          blocksDeletionRequest: false
+          version: 2
+  "400":
+    $ref: "#/components/responses/BadRequest"
+  "401":
+    $ref: "#/components/responses/Unauthenticated"
+  "403":
+    $ref: "#/components/responses/Forbidden"
+  "404":
+    $ref: "#/components/responses/NotFound"
+  "409":
+    $ref: "#/components/responses/Conflict"
+  "422":
+    $ref: "#/components/responses/BusinessRuleViolation"
+  "429":
+    $ref: "#/components/responses/RateLimited"
+  "500":
+    $ref: "#/components/responses/InternalError"

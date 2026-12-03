@@ -48,6 +48,11 @@ describe('0155 rolls back and applies again over archived documents', () => {
       rolledBack.push(step.name);
     }
     expect(rolledBack).toEqual([
+      '0420_rpt_data_protection_kind',
+      '0419_iam_grant_data_request_permissions',
+      '0418_iam_data_request_permissions',
+      '0417_aud_retention_and_data_requests',
+      '0416_platform_add_data_request_document',
       '0415_inv_publish_stock_exception_people',
       '0414_api_accounting_export',
       '0413_iam_grant_accounting_export_permissions',

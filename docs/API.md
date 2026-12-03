@@ -439,6 +439,8 @@ The "Source" column says where the code comes from. **Contract** means the code 
 | `API_CREDENTIAL_INVALID` | 422 | A key's rate limit outside 1 to 600 a minute (`RATE_LIMIT_RANGE`) or an expiry not ahead or more than a year ahead (`EXPIRY_RANGE`) (2.60.0) |
 | `API_CREDENTIAL_ENDED` | 422 | Rotating a key already rotated or ended, or revoking one already ended (2.60.0) |
 | `API_KEY_SHOWN_ONCE` | 422 | A replay of the request that issued a key: the key is answered once and kept nowhere (2.60.0, ADR-0112) |
+| `DATA_REQUEST_INVALID` | 422 | A data-subject request cannot take that step: `RECEIVED_IN_FUTURE`, `SUBJECT_UNKNOWN`, `SUBJECT_ERASED`, `SUBJECT_TYPE_NOT_HANDLED`, `NOT_OPEN`, `ALREADY_VERIFIED`, `IDENTITY_NOT_VERIFIED`, `PENDING_APPROVAL`, `ALREADY_OPEN` (2.65.0, ADR-0121) |
+| `RETENTION_POLICY_INVALID` | 422 | A category kept for a statutory duty would be kept under 84 months (`STATUTORY_MINIMUM`) or purged or anonymised (`STATUTORY_ACTION`) (2.65.0, ADR-0121) |
 | `TEMPERATURE_READING_INVALID` | 422 | A reading cannot be recorded: `NO_TEMPERATURE_RANGE`, `NOT_A_STOCK_LOCATION`, `IN_THE_FUTURE`, `ID_IN_USE` (1.20.0) |
 | `STOCK_UNIT_EXPIRED` | 422 | The lot is past its expiry date and cannot be sold; write it off instead (1.20.0) |
 | `STOCK_HOLD_INVALID` | 422 | A hold breaks a hold rule: `STOCK_UNIT_NOT_ACTIVE`, `ENDS_BEFORE_IT_STARTS`, `WITHDRAWAL_NEEDS_AN_END`, or on release `REASON_NOT_ALLOWED` and `RELEASED_BY_PLACER` (1.18.0) |
@@ -734,6 +736,12 @@ Users (`createUser` needs step-up and sets a temporary password; `disableUser`, 
 - **The logo** is a file uploaded as `PRODUCT_IMAGE` and scanned clean (`LOGO_NOT_USABLE` otherwise).
 - **What is public:** the trading name, the two numbers, the address, the directions and the hours appear on the shop through `getShopProfile` (SHP), to anyone. Say so beside those fields.
 - Every change is audited with the profile before and after. `updateSetting` cannot change the profile (404).
+
+**Implemented in B13 continued 5** (contract 2.65.0, FR-AUD-009, FR-AUD-010, ADR-0121, A-474 to A-478): retention policies and data-subject requests, the Owner's and the Accountant's alone (`aud.retention.read`, `aud.data_request.read`, `aud.data_request.manage`, `aud.data_request.process`, `aud.data_request.approve`; changing a policy, `aud.retention.manage`, is the Owner's), never through an integration's key.
+
+- **Retention:** `listRetentionPolicies` and `updateRetentionPolicy` (step-up, at the version read). A category a deletion request cannot remove (financial documents, audit events, stock records, order history, delivery evidence) keeps at least 84 months, archived offline or kept (422 `RETENTION_POLICY_INVALID`; the database holds the same rule). The worker's daily `retention-run` job (04:00) runs each `PURGE` or `ANONYMISE` policy that has a registered target; in this version only `IDEMPOTENCY_KEY` has one (BL-150), and each run is recorded in `aud.retention_run`.
+- **Requests:** logged by staff (`createDataSubjectRequest`) or by a signed-in customer (`createMyDataRequest`, 202, says only that it was received), numbered `DSR-<year>-<branch>-<n>` at the farm's home branch, due 30 days after the day received. `verifyDataSubjectIdentity` records how a person checked the requester is the subject; nothing is released or changed before it. `processDataSubjectRequest` (`aud.data_request.process`, step-up): an export is one CONFIDENTIAL JSON file (`exportFileId`, read through the file store's signed link); a deletion answers 202 and waits for a different holder of `aud.data_request.approve` with a step-up (`DATA_DELETION`), then anonymises the customer and their addresses, closes their storefront login and destroys their keys; a correction is made through the owning module's edit and recorded here. `rejectDataSubjectRequest` closes one with its reason. Only `CUSTOMER` subjects are handled (BL-149).
+- **Never deleted or rewritten:** orders, invoices, payments, journals, stock movements, audit events and documents keep every row; `retainedCategories` names what is kept. The export, the deletion asked and the deletion done, and every policy change, are on the daily exception report (`BULK_EXPORT`, `DATA_PROTECTION`; abuse cases 86 to 88).
 
 ### Master data (`mdm`, 70)
 

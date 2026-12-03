@@ -1,0 +1,65 @@
+operationId: getDataSubjectRequest
+tags:
+  - aud
+summary: "Get a data-subject request"
+description: "Retention and data-subject requests (FR-AUD-009, FR-AUD-010, ADR-0121, 2.65.0). One data-subject request. Never offered to an integration's key.\n\nPermission: `aud.data_request.read`."
+x-permission: aud.data_request.read
+x-error-codes:
+  - VALIDATION_FAILED
+  - UNAUTHENTICATED
+  - FORBIDDEN
+  - PASSWORD_CHANGE_REQUIRED
+  - TOTP_ENROLMENT_REQUIRED
+  - RATE_LIMITED
+  - NOT_FOUND
+parameters:
+  - name: id
+    in: path
+    required: true
+    schema:
+      type: string
+      format: uuid
+security:
+  - staffSession: []
+responses:
+  "200":
+    description: OK
+    headers:
+      X-Correlation-Id:
+        $ref: "#/components/headers/CorrelationId"
+    content:
+      application/json:
+        schema:
+          $ref: "#/components/schemas/DataSubjectRequest"
+        example:
+          id: "019a7a9f-3387-7007-9540-094ef016822c"
+          requestNo: DSR-2026-DDW-000011
+          kind: EXPORT
+          subjectType: CUSTOMER
+          subject:
+            id: "019a7a87-a37a-77c3-acfc-850d3e43fdeb"
+            displayName: "Kofi Agyeman"
+          status: COMPLETED
+          receivedAt: "2026-11-01T11:00:00Z"
+          receivedVia: "Storefront account"
+          dueBy: "2026-12-01"
+          identityVerifiedBy:
+            id: "019a7a86-4f35-7afd-b035-b8ab03a83188"
+            displayName: "Kwabena Owusu"
+          approvalRequestId: null
+          retainedCategories: []
+          exportFileId: "019a7a9f-5276-79eb-af23-a78669c72064"
+          completedAt: "2026-11-04T15:00:00Z"
+          rejectionReason: null
+  "400":
+    $ref: "#/components/responses/BadRequest"
+  "401":
+    $ref: "#/components/responses/Unauthenticated"
+  "403":
+    $ref: "#/components/responses/Forbidden"
+  "404":
+    $ref: "#/components/responses/NotFound"
+  "429":
+    $ref: "#/components/responses/RateLimited"
+  "500":
+    $ref: "#/components/responses/InternalError"

@@ -40,7 +40,10 @@ describe('the database pool', () => {
   it('runs the application and sealer pools without JIT, and leaves the reporting pool and any other pool at the server default (ADR-0117)', async () => {
     const api = await startTestApp(database);
     const sealer = createSealerPool({ DATABASE_URL_SEALER: database.url('sealer'), DB_STATEMENT_TIMEOUT_MS: 5_000 }, pino({ level: 'silent' }));
-    const plain = createPool({ connectionString: database.url('app'), applicationName: 'hakorem-jit-probe', max: 1, statementTimeoutMs: 5_000 }, pino({ level: 'silent' }));
+    // The plain pool's EXPLAIN is the first JIT use on its backend, which loads PostgreSQL's LLVM provider from disk:
+    // about 20 ms warm on the suite's image, 4.1 s cold on a fresh postgres:17.6 container, and past 5 s while the whole
+    // suite loaded the machine (local run of 2026-12-03). The probe checks the planner's decision, not its speed.
+    const plain = createPool({ connectionString: database.url('app'), applicationName: 'hakorem-jit-probe', max: 1, statementTimeoutMs: 60_000 }, pino({ level: 'silent' }));
     const jitOf = async (pool: pg.Pool): Promise<string> => (await pool.query<{ jit: string }>('SHOW jit')).rows[0]!.jit;
     try {
       const serverDefault = (await database.pool('admin').query<{ setting: string }>("SELECT boot_val AS setting FROM pg_settings WHERE name = 'jit'")).rows[0]!.setting;

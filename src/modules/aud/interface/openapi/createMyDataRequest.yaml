@@ -1,0 +1,55 @@
+operationId: createMyDataRequest
+tags:
+  - aud
+summary: "Ask for an export or deletion of my data"
+description: "Retention and data-subject requests (FR-AUD-009, FR-AUD-010, ADR-0121, 2.65.0). A signed-in storefront customer asks for an export or a deletion of their own data. The request is logged for the staff exactly as `createDataSubjectRequest` logs one, received via `Storefront account`; a person still verifies the requester's identity before anything is released or changed. The answer says only that the request was received (202), never its number or the subject's id. A second open request of the same kind is 422 `DATA_REQUEST_INVALID` (`ALREADY_OPEN`)."
+x-error-codes:
+  - VALIDATION_FAILED
+  - IDEMPOTENCY_KEY_REQUIRED
+  - IDEMPOTENCY_KEY_REUSED
+  - UNAUTHENTICATED
+  - FORBIDDEN
+  - CSRF_TOKEN_INVALID
+  - ORIGIN_NOT_ALLOWED
+  - DATA_REQUEST_INVALID
+  - RATE_LIMITED
+parameters:
+  - $ref: "#/components/parameters/IdempotencyKey"
+  - $ref: "#/components/parameters/CsrfToken"
+security:
+  - customerSession: []
+requestBody:
+  required: true
+  content:
+    application/json:
+      schema:
+        $ref: "#/components/schemas/SelfDataRequest"
+      example:
+        kind: EXPORT
+responses:
+  "202":
+    description: OK
+    headers:
+      X-Correlation-Id:
+        $ref: "#/components/headers/CorrelationId"
+    content:
+      application/json:
+        schema:
+          $ref: "#/components/schemas/Accepted"
+        example:
+          status: ACCEPTED
+          message: "We have received your request and will reply within 30 days."
+  "400":
+    $ref: "#/components/responses/BadRequest"
+  "401":
+    $ref: "#/components/responses/Unauthenticated"
+  "403":
+    $ref: "#/components/responses/Forbidden"
+  "409":
+    $ref: "#/components/responses/Conflict"
+  "422":
+    $ref: "#/components/responses/BusinessRuleViolation"
+  "429":
+    $ref: "#/components/responses/RateLimited"
+  "500":
+    $ref: "#/components/responses/InternalError"

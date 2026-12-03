@@ -73,6 +73,8 @@ export const EXCEPTION_KINDS = [
   'OVERHEAD_ALLOCATION',
   'PROJECTION_DRIFT',
   'CHECKOUT_HOLDING',
+  // Retention and data-subject requests (B13 continued 5, ADR-0121): an erasure asked or done, a retention policy changed.
+  'DATA_PROTECTION',
 ] as const;
 
 export type ExceptionKind = (typeof EXCEPTION_KINDS)[number];

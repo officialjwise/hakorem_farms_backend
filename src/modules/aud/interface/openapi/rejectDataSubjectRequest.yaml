@@ -1,0 +1,84 @@
+operationId: rejectDataSubjectRequest
+tags:
+  - aud
+summary: "Reject a data-subject request"
+description: "Retention and data-subject requests (FR-AUD-009, FR-AUD-010, ADR-0121, 2.65.0). Closes an open request with its `reason` (for example, the requester could not show they are the subject). `REJECTED` is final. 422 `DATA_REQUEST_INVALID` (`NOT_OPEN`, `PENDING_APPROVAL` while a deletion waits for its checker). Audited. Never offered to an integration's key.\n\nPermission: `aud.data_request.manage`."
+x-permission: aud.data_request.manage
+x-error-codes:
+  - VALIDATION_FAILED
+  - IDEMPOTENCY_KEY_REQUIRED
+  - IDEMPOTENCY_KEY_REUSED
+  - UNAUTHENTICATED
+  - FORBIDDEN
+  - CSRF_TOKEN_INVALID
+  - ORIGIN_NOT_ALLOWED
+  - PASSWORD_CHANGE_REQUIRED
+  - TOTP_ENROLMENT_REQUIRED
+  - NOT_FOUND
+  - DATA_REQUEST_INVALID
+  - RATE_LIMITED
+parameters:
+  - name: id
+    in: path
+    required: true
+    schema:
+      type: string
+      format: uuid
+  - $ref: "#/components/parameters/IdempotencyKey"
+  - $ref: "#/components/parameters/CsrfToken"
+security:
+  - staffSession: []
+requestBody:
+  required: true
+  content:
+    application/json:
+      schema:
+        $ref: "#/components/schemas/ReasonRequest"
+      example:
+        reason: "Counted twice in error at the morning check"
+responses:
+  "200":
+    description: OK
+    headers:
+      X-Correlation-Id:
+        $ref: "#/components/headers/CorrelationId"
+    content:
+      application/json:
+        schema:
+          $ref: "#/components/schemas/DataSubjectRequest"
+        example:
+          id: "019a7a9f-3387-7007-9540-094ef016822c"
+          requestNo: DSR-2026-DDW-000011
+          kind: EXPORT
+          subjectType: CUSTOMER
+          subject:
+            id: "019a7a87-a37a-77c3-acfc-850d3e43fdeb"
+            displayName: "Kofi Agyeman"
+          status: COMPLETED
+          receivedAt: "2026-11-01T11:00:00Z"
+          receivedVia: "Storefront account"
+          dueBy: "2026-12-01"
+          identityVerifiedBy:
+            id: "019a7a86-4f35-7afd-b035-b8ab03a83188"
+            displayName: "Kwabena Owusu"
+          approvalRequestId: null
+          retainedCategories: []
+          exportFileId: "019a7a9f-5276-79eb-af23-a78669c72064"
+          completedAt: "2026-11-04T15:00:00Z"
+          rejectionReason: null
+  "400":
+    $ref: "#/components/responses/BadRequest"
+  "401":
+    $ref: "#/components/responses/Unauthenticated"
+  "403":
+    $ref: "#/components/responses/Forbidden"
+  "404":
+    $ref: "#/components/responses/NotFound"
+  "409":
+    $ref: "#/components/responses/Conflict"
+  "422":
+    $ref: "#/components/responses/BusinessRuleViolation"
+  "429":
+    $ref: "#/components/responses/RateLimited"
+  "500":
+    $ref: "#/components/responses/InternalError"
