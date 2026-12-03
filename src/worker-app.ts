@@ -98,6 +98,17 @@ const COSTING_DRIFT_CRON = '50 2 * * *';
 /** The exception report's sweep of today and yesterday (ADR-0103): every quarter hour. */
 const EXCEPTION_SWEEP_EVERY_MS = 900_000;
 
+/** The audit sealer's own pool, a transactional one: no JIT on its sessions (ADR-0117). */
+export function createSealerPool(config: Pick<AppConfig, 'DATABASE_URL_SEALER' | 'DB_STATEMENT_TIMEOUT_MS'>, logger: Logger): pg.Pool {
+  return createPool({
+    connectionString: config.DATABASE_URL_SEALER!,
+    applicationName: 'hakorem-sealer',
+    max: SEALER_POOL_MAX,
+    statementTimeoutMs: config.DB_STATEMENT_TIMEOUT_MS,
+    jit: false,
+  }, logger);
+}
+
 /**
  * Builds and starts the worker: the application's module graph as a context (no HTTP), its own pools as hk_worker
  * and hk_sealer, the queue, the anchor store and the metrics exporter. Used by `src/worker.ts` and by the e2e stack.
@@ -105,12 +116,7 @@ const EXCEPTION_SWEEP_EVERY_MS = 900_000;
 export async function startWorker(config: AppConfig, logger: Logger, clock: Clock = systemClock): Promise<{ close(): Promise<void> }> {
   const app = await NestFactory.createApplicationContext(AppModule.forRoot(config, logger, clock), { logger: new NestPinoLogger(logger), abortOnError: false });
   app.enableShutdownHooks();
-  const sealerPool = createPool({
-    connectionString: config.DATABASE_URL_SEALER!,
-    applicationName: 'hakorem-sealer',
-    max: SEALER_POOL_MAX,
-    statementTimeoutMs: config.DB_STATEMENT_TIMEOUT_MS,
-  }, logger);
+  const sealerPool = createSealerPool(config, logger);
   const redis = new URL(config.REDIS_URL);
   const queue = new BullmqJobQueue(
     {

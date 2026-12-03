@@ -1,6 +1,10 @@
+import type pg from 'pg';
 import pino from 'pino';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createPool } from '../../../src/platform/database/database-pool';
+import { PG_POOL, REPORT_POOL } from '../../../src/platform/platform.module';
+import { createSealerPool } from '../../../src/worker-app';
+import { startTestApp } from '../../support/test-app';
 import { createTestDatabase, type TestDatabase } from '../../support/test-database';
 
 let database: TestDatabase;
@@ -30,6 +34,31 @@ describe('the database pool', () => {
       expect(rows[0]!.ok).toBe(1);
     } finally {
       await pool.end();
+    }
+  });
+
+  it('runs the application and sealer pools without JIT, and leaves the reporting pool and any other pool at the server default (ADR-0117)', async () => {
+    const api = await startTestApp(database);
+    const sealer = createSealerPool({ DATABASE_URL_SEALER: database.url('sealer'), DB_STATEMENT_TIMEOUT_MS: 5_000 }, pino({ level: 'silent' }));
+    const plain = createPool({ connectionString: database.url('app'), applicationName: 'hakorem-jit-probe', max: 1, statementTimeoutMs: 5_000 }, pino({ level: 'silent' }));
+    const jitOf = async (pool: pg.Pool): Promise<string> => (await pool.query<{ jit: string }>('SHOW jit')).rows[0]!.jit;
+    try {
+      const serverDefault = (await database.pool('admin').query<{ setting: string }>("SELECT boot_val AS setting FROM pg_settings WHERE name = 'jit'")).rows[0]!.setting;
+      expect(await jitOf(api.app.get<pg.Pool>(PG_POOL))).toBe('off');
+      expect(await jitOf(sealer)).toBe('off');
+      expect(await jitOf(api.app.get<pg.Pool>(REPORT_POOL))).toBe(serverDefault);
+      expect(await jitOf(plain)).toBe(serverDefault);
+      // A statement the planner costs above jit_above_cost (set-returning functions it guesses at 1000 rows each, as it
+      // guesses the stock ledger's location facts): compiled on a default pool, never on the application's pool.
+      const sql = `EXPLAIN (ANALYZE) SELECT count(*) FROM generate_series(1, (SELECT 2)) a CROSS JOIN generate_series(1, (SELECT 2)) b
+                     CROSS JOIN generate_series(1, (SELECT 2)) c WHERE a <> b`;
+      const plan = async (pool: pg.Pool): Promise<string> => (await pool.query<{ 'QUERY PLAN': string }>(sql)).rows.map((row) => row['QUERY PLAN']).join('\n');
+      if (serverDefault === 'on') expect(await plan(plain)).toMatch(/JIT:/);
+      expect(await plan(api.app.get<pg.Pool>(PG_POOL))).not.toMatch(/JIT:/);
+    } finally {
+      await sealer.end();
+      await plain.end();
+      await api.close();
     }
   });
 });
