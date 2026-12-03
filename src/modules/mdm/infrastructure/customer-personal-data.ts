@@ -13,6 +13,8 @@ const ERASED = 'Erased';
 /** A number in a format that is never assigned (NANP area code 000), so the NOT NULL phone of an address holds nothing. */
 const ERASED_PHONE = '+10000000000';
 const ERASE_REASON = 'Data-subject erasure';
+/** The reason a customer profile anonymised by the retention job records (ADR-0122, DC-20). */
+export const RETENTION_REASON = 'Retention period ended';
 
 const tinPlace = (customerId: string): string => `mdm.customer.tin_enc:${customerId}`;
 
@@ -112,7 +114,16 @@ export class CustomerPersonalData implements PersonalDataHolder {
     };
   }
 
-  async eraseIn(tx: Transaction, subjectId: string): Promise<Erasure> {
+  eraseIn(tx: Transaction, subjectId: string): Promise<Erasure> {
+    return this.anonymiseIn(tx, subjectId, ERASE_REASON);
+  }
+
+  /**
+   * Anonymises the customer in place, audited with the reason given: a data-subject erasure (AUD then destroys the keys
+   * returned) or the end of the customer profile's retention period (ADR-0122, which destroys no key: the audit trail
+   * keeps its own period, DC-28).
+   */
+  async anonymiseIn(tx: Transaction, subjectId: string, reason: string): Promise<Erasure> {
     const row = await this.customer(tx, subjectId, true);
     if (row === null) return { subjectKeys: [] };
     const actor = actorId();
@@ -125,7 +136,7 @@ export class CustomerPersonalData implements PersonalDataHolder {
                 directions = NULL, latitude = NULL, longitude = NULL, is_default = false, updated_at = $6, updated_by = $4,
                 deleted_at = $6, deleted_by = $4, delete_reason = $5, version = version + 1
           WHERE id = $1`,
-        [a.id, ERASED, ERASED_PHONE, actor, ERASE_REASON, now],
+        [a.id, ERASED, ERASED_PHONE, actor, reason, now],
       );
       await this.audit.record(tx, {
         module: 'mdm',
@@ -133,7 +144,7 @@ export class CustomerPersonalData implements PersonalDataHolder {
         entityType: 'CustomerAddress',
         entityId: a.id,
         before: { recipientName: a.recipient_name, recipientPhone: a.recipient_phone_e164, line1: a.line1, directions: a.directions, digitalAddress: a.digital_address, latitude: a.latitude, longitude: a.longitude },
-        after: { reason: ERASE_REASON },
+        after: { reason },
         subject,
         personalFields: ['recipientName', 'recipientPhone', 'line1', 'directions', 'digitalAddress', 'latitude', 'longitude'],
       });
@@ -151,12 +162,12 @@ export class CustomerPersonalData implements PersonalDataHolder {
       entityType: 'Customer',
       entityId: subjectId,
       before: { name: row.name, phone: row.phone_e164, email: row.email, status: row.status },
-      after: { name: ERASED_CUSTOMER_NAME, status: 'ANONYMISED', reason: ERASE_REASON },
+      after: { name: ERASED_CUSTOMER_NAME, status: 'ANONYMISED', reason },
       subject,
       personalFields: ['name', 'phone', 'email'],
     });
     if (row.principal_id === null) return { subjectKeys: [] };
-    await this.logins.eraseIn(tx, row.principal_id, actor, now);
+    await this.logins.eraseIn(tx, row.principal_id, actor, now, reason);
     return { subjectKeys: [{ type: 'CUSTOMER', id: row.principal_id }] };
   }
 

@@ -8,8 +8,9 @@ import { Idempotency } from '../../platform/idempotency/idempotency';
 import { CLOCK } from '../../platform/platform.module';
 import { DocumentRegistry } from '../../platform/documents/document-registry';
 import { Approvals, Authoriser, CUSTOMER_LOGINS, IamModule, PRINCIPAL_NAMES, ScopeNamesRegistry, type CustomerLogins, type PrincipalNames } from '../iam';
-import { PersonalDataRegistry } from '../../platform/privacy/personal-data';
+import { PersonalDataRegistry, RetentionTargets } from '../../platform/privacy/personal-data';
 import { CustomerPersonalData, homeBranchIn } from './infrastructure/customer-personal-data';
+import { CustomerProfileRetention } from './infrastructure/customer-profile-retention';
 import { PRICE_LIST_ACTIVATION, PriceListAdmin } from './application/price-lists';
 import { PRICE_LIST_STORE, type PriceListStore } from './application/price-list-store';
 import { PricingService } from './application/pricing';
@@ -298,6 +299,11 @@ import { ImportsController } from './interface/imports.controller';
       useFactory: (audit: AuditTrail, keys: SubjectKeys, logins: CustomerLogins, clock: Clock) => new CustomerPersonalData(audit, keys, logins, clock),
       inject: [AuditTrail, SubjectKeys, CUSTOMER_LOGINS, CLOCK],
     },
+    {
+      provide: CustomerProfileRetention,
+      useFactory: (registry: PersonalDataRegistry, customers: CustomerPersonalData, logins: CustomerLogins) => new CustomerProfileRetention(registry, customers, logins),
+      inject: [PersonalDataRegistry, CustomerPersonalData, CUSTOMER_LOGINS],
+    },
     { provide: MASTER_DATA_REFS_STORE, useClass: PgMasterDataRefsStore },
     { provide: MasterDataRefs, useFactory: (store: MasterDataRefsStore) => new MasterDataRefs(store), inject: [MASTER_DATA_REFS_STORE] },
     { provide: STOREFRONT_STORE, useFactory: (files: FileStore) => new PgStorefrontStore(files), inject: [FileStore] },
@@ -315,11 +321,14 @@ export class MdmModule implements OnModuleInit {
     @Inject(Promotions) private readonly promotions: Promotions,
     @Inject(PersonalDataRegistry) private readonly personalData: PersonalDataRegistry,
     @Inject(CustomerPersonalData) private readonly customers: CustomerPersonalData,
+    @Inject(RetentionTargets) private readonly retentionTargets: RetentionTargets,
+    @Inject(CustomerProfileRetention) private readonly profileRetention: CustomerProfileRetention,
   ) {}
 
   /**
    * Registers MDM's implementation of IAM's ScopeNames port (ADR-0033), MDM's approval handlers (ADR-0017), and the
-   * customer as a holder of personal data with the home branch farm-wide records are kept at (ADR-0121).
+   * customer as a holder of personal data with the home branch farm-wide records are kept at (ADR-0121), and the
+   * customer profile's retention target (ADR-0122).
    */
   onModuleInit(): void {
     this.scopeNames.register(this.implementation);
@@ -328,5 +337,7 @@ export class MdmModule implements OnModuleInit {
     this.approvals.registerHandler(PROMOTION_ACTIVATION, this.promotions);
     this.personalData.register(this.customers);
     this.personalData.registerHomeBranch(homeBranchIn);
+    // CUSTOMER_PROFILE: an idle customer no module answers for is anonymised after its period (ADR-0122).
+    this.retentionTargets.register(this.profileRetention);
   }
 }

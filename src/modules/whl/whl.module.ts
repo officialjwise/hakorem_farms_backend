@@ -8,6 +8,7 @@ import { DomainEvents } from '../../platform/events/domain-events';
 import { Cursors } from '../../platform/http/cursor';
 import { Idempotency } from '../../platform/idempotency/idempotency';
 import { CLOCK } from '../../platform/platform.module';
+import { PersonalDataRegistry } from '../../platform/privacy/personal-data';
 import { DocModule, Documents } from '../doc';
 import { FinModule, Journals } from '../fin';
 import { BilModule, Billing } from '../bil';
@@ -23,6 +24,7 @@ import { BusinessAccountsController } from './interface/business-accounts.contro
 import { STATEMENT_STORE, type StatementStore } from './application/statement-store';
 import { Statements } from './application/statements';
 import { PgStatementStore } from './infrastructure/pg-statement-store';
+import { WHL_CUSTOMER_ACTIVITY } from './infrastructure/customer-activity';
 import { AllocationsAsAt, PayModule } from '../pay';
 import { Ageing } from './application/ageing';
 import { Dunning } from './application/dunning';
@@ -198,9 +200,12 @@ export class WhlModule implements OnModuleInit {
     @Inject(CreditControl) private readonly credit: CreditControl,
     @Inject(ORDER_CONFIRMATION_POLICIES) private readonly policies: OrderConfirmationPolicy[],
     @Inject(BadDebts) private readonly badDebts: BadDebts,
+    @Inject(PersonalDataRegistry) private readonly personalData: PersonalDataRegistry,
   ) {}
 
   onModuleInit(): void {
+    // A customer profile is kept while WHL answers for them (ADR-0122).
+    this.personalData.registerActivity(WHL_CUSTOMER_ACTIVITY);
     this.events.registerConsumer(this.statements.archiveLinks);
     this.events.registerConsumer(this.accounts.paymentReleases);
     this.approvals.registerHandler(CREDIT_OVERRIDE_KIND, this.credit.approvalHandler);

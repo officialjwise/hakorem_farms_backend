@@ -83,6 +83,8 @@ Standard columns: `LEDGER`. The latest row per (`address_hash`, `channel`) is th
 
 Every message: what was sent to whom and when. Posted statuses: `SENT`, `DELIVERED`, `FAILED`, `SUPPRESSED`.
 
+**Built in B13 continued 6 (migration 0421, ADR-0122, DC-29, approved by the parent session):** `ntf.message_guard` lets `rendered_body` go from a value to NULL in any status, never back or to another value (`HK004`); every other fixed column and the final states stay as they were. The `NOTIFICATION_BODY` retention target clears it 12 months after a message is sent, delivered, failed or suppressed; a failed message without its body is not retried (`BODY_REMOVED`).
+
 | Column | Type | Constraints | Why |
 | --- | --- | --- | --- |
 | `id` | `uuid` | PK | |

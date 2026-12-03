@@ -418,6 +418,8 @@ The report is read by the owner, not by the approvers (THREAT_MODEL R1), so the 
 | 86 | aud/data-subject-requests | same (B13 continued 5, ADR-0121) |
 | 87 | aud/data-subject-requests | same (B13 continued 5, ADR-0121) |
 | 88 | aud/data-subject-requests | same (B13 continued 5, ADR-0121) |
+| 89 | aud/retention-targets | same (B13 continued 6, ADR-0122: the guard walks of migrations 0421 and 0422) |
+| 90 | aud/retention-targets | same (B13 continued 6, ADR-0122) |
 
 The planned table below (B0) is kept for the attempts it names.
 

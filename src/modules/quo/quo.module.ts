@@ -10,6 +10,7 @@ import { Cursors } from '../../platform/http/cursor';
 import { RateLimiter } from '../../platform/http/rate-limiter';
 import { Idempotency } from '../../platform/idempotency/idempotency';
 import { CLOCK } from '../../platform/platform.module';
+import { PersonalDataRegistry } from '../../platform/privacy/personal-data';
 import { Settings } from '../../platform/settings/settings';
 import { DocModule, Documents } from '../doc';
 import { Approvals, Authoriser, IamModule, PRINCIPAL_NAMES, STAFF_SESSIONS_SEEN, type PrincipalNames, type StaffSessionsSeen } from '../iam';
@@ -20,6 +21,7 @@ import { QUOTE_STORE, type QuoteStore } from './application/quote-store';
 import { QUOTE_BELOW_MARGIN_KIND, QuoteExpiry, Quotes } from './application/quotes';
 import { Rfqs } from './application/rfqs';
 import { PgQuoteStore } from './infrastructure/pg-quote-store';
+import { QUO_CUSTOMER_ACTIVITY } from './infrastructure/customer-activity';
 import { QuoteLinksController } from './interface/quote-links.controller';
 import { MyQuotesController, QuotesController, RfqsController } from './interface/quotes.controller';
 
@@ -94,9 +96,12 @@ export class QuoModule implements OnModuleInit {
     @Inject(Approvals) private readonly approvals: Approvals,
     @Inject(Quotes) private readonly quotes: Quotes,
     @Inject(DomainEvents) private readonly events: DomainEvents,
+    @Inject(PersonalDataRegistry) private readonly personalData: PersonalDataRegistry,
   ) {}
 
   onModuleInit(): void {
+    // A customer profile is kept while QUO answers for them (ADR-0122).
+    this.personalData.registerActivity(QUO_CUSTOMER_ACTIVITY);
     this.approvals.registerHandler(QUOTE_BELOW_MARGIN_KIND, this.quotes.approvalHandler);
     this.events.registerConsumer(this.quotes.archiveLinks);
   }

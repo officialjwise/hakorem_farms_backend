@@ -9,6 +9,7 @@ import { DomainEvents } from '../../platform/events/domain-events';
 import { Cursors } from '../../platform/http/cursor';
 import { Idempotency } from '../../platform/idempotency/idempotency';
 import { CLOCK, LOGGER } from '../../platform/platform.module';
+import { PersonalDataRegistry } from '../../platform/privacy/personal-data';
 import { DocModule, Documents } from '../doc';
 import { Approvals, Authoriser, IamModule, PRINCIPAL_NAMES, type PrincipalNames } from '../iam';
 import { MasterDataRefs, MdmModule, TaxService } from '../mdm';
@@ -16,6 +17,7 @@ import { BIL_LEDGER_EVENTS, Billing, CREDIT_NOTE_KIND } from './application/bill
 import { BILLING_STORE, type BillingStore } from './application/billing-store';
 import { BillingNumberingAudit } from './application/numbering-audit';
 import { PgBillingStore } from './infrastructure/pg-billing-store';
+import { BIL_CUSTOMER_ACTIVITY } from './infrastructure/customer-activity';
 import { BillingController } from './interface/billing.controller';
 
 /**
@@ -63,6 +65,7 @@ export class BilModule implements OnModuleInit {
     @Inject(Approvals) private readonly approvals: Approvals,
     @Inject(DomainEvents) private readonly events: DomainEvents,
     @Inject(Billing) private readonly billing: Billing,
+    @Inject(PersonalDataRegistry) private readonly personalData: PersonalDataRegistry,
   ) {}
 
   /**
@@ -70,6 +73,8 @@ export class BilModule implements OnModuleInit {
    * and registers the consumer that links each issued document to its archived rendering (ADR-0061).
    */
   onModuleInit(): void {
+    // A customer profile is kept while BIL answers for them (ADR-0122).
+    this.personalData.registerActivity(BIL_CUSTOMER_ACTIVITY);
     this.approvals.registerHandler(CREDIT_NOTE_KIND, this.billing.creditNoteApprovals);
     this.events.declareLedgerEvents(BIL_LEDGER_EVENTS);
     this.events.registerConsumer(this.billing.archiveLinks);

@@ -269,8 +269,12 @@ export function afterReport(current: MessageStatus, reported: ReportedStatus): '
   return reported;
 }
 
-/** A failed message may be queued again by a manager (`retryNotificationMessage`); a suppressed one never is. */
-export function judgeRetry(current: MessageStatus): 'OK' | 'SUPPRESSED' | 'NOT_FAILED' {
+/**
+ * A failed message may be queued again by a manager (`retryNotificationMessage`); a suppressed one never is, and nor is
+ * one whose body the retention job has removed (`BODY_REMOVED`, ADR-0122): there is nothing left to send.
+ */
+export function judgeRetry(current: MessageStatus, bodyRemoved = false): 'OK' | 'SUPPRESSED' | 'NOT_FAILED' | 'BODY_REMOVED' {
   if (current === 'SUPPRESSED') return 'SUPPRESSED';
-  return current === 'FAILED' ? 'OK' : 'NOT_FAILED';
+  if (current !== 'FAILED') return 'NOT_FAILED';
+  return bodyRemoved ? 'BODY_REMOVED' : 'OK';
 }

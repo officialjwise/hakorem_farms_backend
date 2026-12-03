@@ -48,6 +48,8 @@ describe('0155 rolls back and applies again over archived documents', () => {
       rolledBack.push(step.name);
     }
     expect(rolledBack).toEqual([
+      '0422_iam_session_network_retention',
+      '0421_ntf_message_body_retention',
       '0420_rpt_data_protection_kind',
       '0419_iam_grant_data_request_permissions',
       '0418_iam_data_request_permissions',

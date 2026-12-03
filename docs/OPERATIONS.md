@@ -442,7 +442,7 @@ B07 continued 2 settings (defaults in code, each a `platform.setting` row the ow
 | Daily 03:30 | `log-archive` | Host cron: uploads the last 24 hours of container logs to the logs bucket | Section 5 |
 | Daily 03:30 | `projection-compare` | Key totals in `rpt` against the modules of record | ARCHITECTURE section 8 |
 | Daily 03:50 | `session-purge` | Deletes expired sessions and refresh token rows beyond their retention | `aud.retention_policy` |
-| Daily 04:00 | `retention-run` | Applies each retention policy (purge, anonymise, archive) and writes `aud.retention_run` | ADR-0026, `aud` |
+| Daily 04:00 | `retention-run` | Applies each retention policy (purge, anonymise, archive) through the target its owning module registers (`IDEMPOTENCY_KEY`, `CART`, `CUSTOMER_PROFILE`, `NOTIFICATION_BODY`, `SESSION`, `STAFF_ACCOUNT`), one serializable transaction per policy, and writes `aud.retention_run`; a run that changed rows writes `RETENTION_RUN`, on the next daily report | ADR-0026, ADR-0121, ADR-0122, `aud` |
 | Daily 04:20 | `heartbeat` | Calls `UPTIME_MONITOR_PING_URL` after the nightly jobs | Section 6.3 |
 | Daily 05:00 | `standing-orders` | Creates the orders due today from active standing orders and records the runs | `whl` |
 | Daily 06:00 | `overdue-holds` | Places accounts past the overdue threshold on hold | DOMAIN_MODEL |

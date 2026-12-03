@@ -9,6 +9,7 @@ import { Cursors } from '../../platform/http/cursor';
 import { Idempotency } from '../../platform/idempotency/idempotency';
 import { SMS_CHANNEL, type NotificationChannel } from '../../platform/notifications/notification-channel';
 import { CLOCK, LOGGER } from '../../platform/platform.module';
+import { RetentionTargets } from '../../platform/privacy/personal-data';
 import { BilModule, Billing } from '../bil';
 import { DelModule, Slots } from '../del';
 import { DocModule, Documents } from '../doc';
@@ -37,6 +38,7 @@ import { ReminderDeliveries, Reminders, StaffNotifications } from './application
 import { Templates } from './application/templates';
 import { Triggers } from './application/triggers';
 import { PgNtfStore } from './infrastructure/pg-ntf-store';
+import { MessageBodyRetention } from './infrastructure/message-body-retention';
 import { MessagesController, MessagingWebhooksController, MyNotificationsController, OptOutsController, TemplatesController, TriggersController } from './interface/ntf.controller';
 
 /**
@@ -159,6 +161,7 @@ export class NtfModule implements OnModuleInit {
     @Inject(StaffNotifications) private readonly staff: StaffNotifications,
     @Inject(LinkMessages) private readonly links: LinkMessages,
     @Inject(DocumentSends) private readonly documentSends: DocumentSends,
+    @Inject(RetentionTargets) private readonly retentionTargets: RetentionTargets,
   ) {}
 
   onModuleInit(): void {
@@ -167,5 +170,7 @@ export class NtfModule implements OnModuleInit {
     this.events.registerConsumer(this.staff.consumer);
     this.events.registerConsumer(this.links.consumer);
     this.events.registerConsumer(this.documentSends.consumer);
+    // NOTIFICATION_BODY: a sent message's body is removed after its period (ADR-0122, migration 0421).
+    this.retentionTargets.register(new MessageBodyRetention());
   }
 }

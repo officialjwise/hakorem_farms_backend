@@ -530,6 +530,26 @@ describe('the sweep: records that raise items without an event', () => {
     }
   });
 
+  it('a retention run that changed rows is case 90: people anonymised for review, a purge for information (ADR-0122)', () => {
+    const run = { ...row, module: 'aud', entityType: 'RetentionPolicy', entityId: DOC, action: 'RETENTION_RUN' };
+    expect(auditFinding({ ...run, metadata: { dataCategory: 'CUSTOMER_PROFILE', action: 'ANONYMISE', rowsAffected: 3, cutoff: '2023-12-03T04:00:00.000Z' } })).toMatchObject({
+      kind: 'DATA_PROTECTION',
+      sourceKind: 'RETENTION_RUN',
+      severity: 'REVIEW',
+      abuseCases: [90],
+      subject: null,
+      summary: 'The retention job anonymised 3 CUSTOMER_PROFILE row(s) past their period',
+      details: { policyId: DOC, dataCategory: 'CUSTOMER_PROFILE', action: 'ANONYMISE', rowsAffected: 3, cutoff: '2023-12-03T04:00:00.000Z' },
+    });
+    expect(auditFinding({ ...run, metadata: { dataCategory: 'STAFF_ACCOUNT', action: 'ANONYMISE', rowsAffected: 1 } })).toMatchObject({ severity: 'REVIEW' });
+    expect(auditFinding({ ...run, metadata: { dataCategory: 'CART', action: 'PURGE', rowsAffected: 12 } })).toMatchObject({ severity: 'INFO', summary: 'The retention job purged 12 CART row(s) past their period' });
+    expect(auditFinding({ ...run, entityId: null, metadata: null })).toMatchObject({
+      severity: 'INFO',
+      summary: 'The retention job purged some record row(s) past their period',
+      details: { policyId: null, dataCategory: null, action: null, rowsAffected: null, cutoff: null },
+    });
+  });
+
   it('a refused grant or role change is also case 16, someone reaching for a higher role (B13 continued)', () => {
     for (const permission of ['iam.grant.manage', 'iam.role.manage']) {
       expect(auditFinding({ ...row, action: 'AUTHORISATION_FAILURE', metadata: { permission, reason: 'SELF_GRANT' } })).toMatchObject({ kind: 'AUTHORISATION_FAILURE', abuseCases: [8, 16], actorId: ACTOR });

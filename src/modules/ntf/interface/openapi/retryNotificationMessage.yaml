@@ -2,7 +2,7 @@ operationId: retryNotificationMessage
 tags:
   - ntf
 summary: "Retry a failed message"
-description: "Queues a FAILED message to be sent again, to its order's own contact as it is now, with its attempts kept; no new message is made. Only a failed message (422 `MESSAGE_NOT_RETRYABLE` `NOT_FAILED`); a suppressed one never (`SUPPRESSED`: an opt-out or a limit is never overridden). At the message's branch; audited.\n\nPermission: `ntf.message.retry`."
+description: "Queues a FAILED message to be sent again, to its order's own contact as it is now, with its attempts kept; no new message is made. Only a failed message (422 `MESSAGE_NOT_RETRYABLE` `NOT_FAILED`); a suppressed one never (`SUPPRESSED`: an opt-out or a limit is never overridden), nor one whose body was removed when its retention period ended (`BODY_REMOVED`, 12 months). At the message's branch; audited.\n\nPermission: `ntf.message.retry`."
 x-permission: ntf.message.retry
 x-error-codes:
   - VALIDATION_FAILED

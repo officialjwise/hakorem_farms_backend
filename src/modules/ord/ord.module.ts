@@ -8,6 +8,7 @@ import { DomainEvents } from '../../platform/events/domain-events';
 import { Cursors } from '../../platform/http/cursor';
 import { Idempotency } from '../../platform/idempotency/idempotency';
 import { CLOCK } from '../../platform/platform.module';
+import { PersonalDataRegistry } from '../../platform/privacy/personal-data';
 import { BilModule, Billing } from '../bil';
 import { Approvals, Authoriser, IamModule, PRINCIPAL_NAMES, type PrincipalNames } from '../iam';
 import { InvModule, Reservations, Stock, StockAdjustments, StockExceptions, StockMovements, StockQueries, StockUnits } from '../inv';
@@ -28,6 +29,7 @@ import { PRICE_OVERRIDE_KIND, PriceOverrides } from './application/price-overrid
 import { SalePosting } from './application/sale-posting';
 import { PgFulfilmentStore } from './infrastructure/pg-fulfilment-store';
 import { PgOrderStore } from './infrastructure/pg-order-store';
+import { ORD_CUSTOMER_ACTIVITY } from './infrastructure/customer-activity';
 import { PgReturnStore } from './infrastructure/pg-return-store';
 import { MyOrdersController, OrderTrackingController } from './interface/online-orders.controller';
 import { FulfilmentsController, MyOrderConsentController, OrderFulfilmentController } from './interface/fulfilments.controller';
@@ -376,6 +378,7 @@ export class OrdModule implements OnModuleInit {
     @Inject(DomainEvents) private readonly events: DomainEvents,
     @Inject(Dispatches) private readonly dispatches: Dispatches,
     @Inject(VanReturns) private readonly vanReturns: VanReturns,
+    @Inject(PersonalDataRegistry) private readonly personalData: PersonalDataRegistry,
   ) {}
 
   /**
@@ -385,6 +388,8 @@ export class OrdModule implements OnModuleInit {
    * completes issues the order's goods from the vehicle and moves it to DELIVERED (B11 continued).
    */
   onModuleInit(): void {
+    // A customer profile is kept while ORD answers for them (ADR-0122).
+    this.personalData.registerActivity(ORD_CUSTOMER_ACTIVITY);
     this.events.subscribeInTransaction('pay.PaymentCleared', (tx, event) => this.online.paymentClearedIn(tx, event));
     this.events.subscribeInTransaction('pay.PaymentFailed', (tx, event) => this.online.paymentFailedIn(tx, event));
     this.events.subscribeInTransaction('inv.ReservationExpired', (tx, event) => this.online.holdEndedIn(tx, event));

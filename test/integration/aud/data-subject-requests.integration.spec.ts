@@ -149,7 +149,7 @@ describe('the retention policies', () => {
     expect(items.find((i) => i.kind === 'DATA_PROTECTION' && i.sourceKind === 'RETENTION_POLICY_CHANGED')).toMatchObject({ severity: 'URGENT', abuseCases: [88], actor: { id: ownerUser.principalId } });
   });
 
-  it('runs the retention job: purges idempotency keys past their policy, records the run, and touches no other category', async () => {
+  it('runs the retention job: purges idempotency keys past their policy, records the run, and every other target finds nothing to do', async () => {
     const old = new Date(clock.now().getTime() - 40 * 86_400_000);
     await admin().query(
       `INSERT INTO platform.idempotency_key (id, scope, key, principal_id, request_hash, status, response_status, response_body, created_at, expires_at)
@@ -157,8 +157,9 @@ describe('the retention policies', () => {
       [randomUUID(), randomUUID(), ownerUser.principalId, old, new Date(old.getTime() + 72 * 3_600_000)],
     );
     const result = await runAsSystem({ principalId: SYSTEM_PRINCIPAL, displayName: 'Scheduler' }, randomUUID(), () => api.app.get(Retention).run({ kind: 'SYSTEM', principalId: SYSTEM_PRINCIPAL }));
-    expect(result.ran).toEqual([expect.objectContaining({ category: 'IDEMPOTENCY_KEY', action: 'PURGE', rows: 1 })]);
-    expect([...result.untargeted].sort()).toEqual(['CART', 'CUSTOMER_PROFILE', 'NOTIFICATION_BODY', 'SESSION', 'STAFF_ACCOUNT']);
+    // Every PURGE or ANONYMISE policy has a target since B13 continued 6 (ADR-0122); here only the old key is past its period.
+    expect(Object.fromEntries(result.ran.map((r) => [r.category, r.rows]))).toEqual({ CART: 0, CUSTOMER_PROFILE: 0, IDEMPOTENCY_KEY: 1, NOTIFICATION_BODY: 0, SESSION: 0, STAFF_ACCOUNT: 0 });
+    expect(result.untargeted).toEqual([]);
     expect((await admin().query("SELECT 1 FROM platform.idempotency_key WHERE scope = 'test:old'")).rows).toHaveLength(0);
     const runs = await admin().query<{ rows_affected: number }>('SELECT rows_affected FROM aud.retention_run WHERE retention_policy_id = $1', [POLICY.idempotency]);
     expect(runs.rows).toEqual([{ rows_affected: 1 }]);
