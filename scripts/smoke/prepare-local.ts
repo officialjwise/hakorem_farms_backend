@@ -60,7 +60,7 @@ async function main(): Promise<void> {
       return;
     }
     fail(
-      'the smoke supervisor already has an authenticator, but .env.smoke does not hold its secret',
+      'the smoke supervisor already has an authenticator, but .env.smoke does not hold its key',
       'start the stack again from nothing (docker compose --profile app down --volumes, then pnpm run setup)',
     );
   }
