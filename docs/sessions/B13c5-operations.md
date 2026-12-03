@@ -13,7 +13,7 @@ Date: 2026-12-03 · Branch `b13c5-operations`, from `main` at `c77fc5d` (#167, B
 | A-478 | A deletion anonymises the customer (`Erased customer`, `ANONYMISED`), overwrites and soft-deletes its addresses (region kept, phone `+10000000000`), closes the storefront login and revokes its sessions; nothing financial, stock, document or audit is touched |
 | A-479 | B13 continued 5 splits after retention and data-subject requests; the rest moves to B13 continued 6, before B13 decisions |
 
-The owner's decisions of 2026-12-03 relayed by the parent session are **recorded, not built** (commit `6bb14ae`): A-465 to A-468 and ADR-0120 approved; A-469 (the load target, 50 cashiers across the farm, the smallest VPS size measured locally and marked local estimate), A-470 (BL-148: the app never creates buckets and refuses to start if one is missing), A-471 (the Accountant's staff read narrowed to names and roles, LOUD if fields are lost) and A-472 (a minimum client version, additive, under an ADR) are items (7) to (10) of B13 decisions. The owner's plan change is recorded too (A-473): B13 deploy is on hold; the order is B13 continued 5, B13 continued 6 (this split), B13 decisions, then **B13 local** (`b13l-local-testing`), then stop and wait for the owner. This phase's own scope was not changed by either.
+The owner's decisions of 2026-12-03 relayed by the parent session are **recorded, not built** (commit `6bb14ae`): A-465 to A-468 and ADR-0120 approved; A-469 (the load target, 50 cashiers across the farm, the smallest VPS size measured locally and marked local estimate), A-470 (BL-148: the app never creates buckets and refuses to start if one is missing), A-471 (the Accountant's staff read narrowed to names and roles, LOUD if fields are lost) and A-472 (a minimum client version, additive, under an ADR) are items (7) to (10) of B13 decisions. The owner's plan change is recorded too (A-473): B13 deploy is on hold; the order is B13 continued 5, B13 continued 6 (this split), B13 decisions, then **B13 local** (`b13l-local-testing`), then stop and wait for the owner. A further owner decision is recorded the same way: B13 local allows the frontend's three local apps as origins in development only (`http://localhost:4173` the console and till, `http://127.0.0.1:4174` the investor portal, `http://localhost:3100` the shop), and a loopback origin in a production or staging configuration stops startup (item (7) of B13 local, A-473). This phase's own scope was not changed by any of them.
 
 Run as a fresh agent inside the 2026-11-15 overnight session: the parent session cannot issue /clear or /compact, so each phase starts in a new context that reads only this handoff from disk.
 
@@ -55,7 +55,15 @@ Run as a fresh agent inside the 2026-11-15 overnight session: the parent session
 
 ## Tests (this machine)
 
-The whole suite after the last code change is recorded here once it has run.
+- **`pnpm test:coverage` after the last code change** (`cf2f706`; the commits after it change documents and contract tests only): 426 files and **5,237 tests passed** in 1,064 s, statements **94.54 %**, branches **84.71 %**, functions **98.02 %**, lines **97.46 %**, every gate held (RPT's domain at 100 % branches). At or above the baseline on every figure.
+- **`pnpm test:contract`** after the last change (`6dd9af4`): 67 files, 157 tests passed. Typecheck and lint clean; `npx @redocly/cli lint contract/openapi.yaml` valid; `pnpm contract:generate` leaves no diff.
+- **Red runs on the way, each fixed at its cause and recorded:**
+  - The first whole-suite run (`8fa58a2`, started 08:00:48 UTC) had 4 failing tests in 6 files.
+    - Four came from this phase. The approval probes borrowed `DATA_DELETION` as a spare kind, so they now use a kind of their own. The identifier walk now lists three operations that take no identifier. `x-requires-step-up` on `processDataSubjectRequest` disagreed with its permission (CR-007), so carrying a request out is now its own permission, `aud.data_request.process`, requiring step-up. The retention job's name and time did not match OPERATIONS section 7, so it is now `retention-run` at 04:00.
+    - Two were flaky, both fixed in their own commits. `api/webhooks` lost abuse case 80 when the file started between about 08:08 and 08:19 UTC, because its clock crossed midnight. I reproduced this on purpose with an 08:15 start, then gave the file 18 hours of day room. `platform/database-pool`'s default-JIT probe ran past its own 5 s statement timeout while loading PostgreSQL's LLVM provider under load. I reproduced this on purpose with a 5 ms timeout; the probe pool now allows 60 s, and no CI timeout changed.
+  - The second run (`6f760db`) passed every test but missed RPT's 100 % branch gate on the new data-protection mapping. The third passed, with branches 0.01 below the baseline. Unit and integration tests for the new branches brought it back.
+  - The first contract run missed the drift count, the request schemas of the AUD operations and the approval probe beside AUD's handler; all three are fixed.
+- No test was skipped, retried or quarantined. No CI run was re-run.
 
 ## The seed
 
