@@ -75,7 +75,9 @@ Unchanged at **2.63.0**; no shape changed. The `testBranch` field is on an inter
 
 ## Tests (this machine)
 
-- **`pnpm test:coverage`** after the last code change (`8fd37aa`): 419 files, **5,185 tests passed**, in 1,054 s. Coverage was statements 94.55 %, branches 84.71 %, functions 98.02 % and lines 97.47 %, each at or above the baseline.
+- **`pnpm test:coverage`, the whole suite:**
+  - On `8fd37aa`: 419 files and 5,185 tests passed in 1,054 s, with coverage 94.55 / 84.71 / 98.02 / 97.47.
+  - After the last code change (`131f71d`, below): 419 files and **5,185 tests passed** in 1,088 s, with statements 94.54 %, branches 84.70 %, functions 98.01 % and lines 97.46 %. Each figure is at or above the baseline.
 - **New tests:**
   - `iam/test-branch-owner` (5);
   - `platform/smoke-seed` (4);
@@ -86,6 +88,8 @@ Unchanged at **2.63.0**; no shape changed. The `testBranch` field is on an inter
 - **`pnpm test:smoke -- --base-url=http://127.0.0.1:3000`:** 7 of 7 in about 3.5 s, twice. This is the local stack with the API and worker on the host.
 
 ## CI
+
+The first head, `dc44d32`, was red on both runs: push 47016457018 and pull_request 47016496236. The cause was static analysis: njsscan's `node_secret` read a `fail()` message ending in "secret" in `scripts/smoke/prepare-local.ts` as a hardcoded secret. Fix `131f71d` rewords it as "key". Both runs on `131f71d` were then green: push 47017799859 and pull_request 47017805189. Nothing was re-run or retried.
 
 A report cannot name the runs of the commit that adds it. Every run on the final head, push and pull_request, is named in the closing message to the parent session, and the pull request merges only when each one is green.
 
